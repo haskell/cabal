@@ -279,6 +279,7 @@ encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig =
           fromMaybe 0
             . (readMaybe <=< lookup "x-revision")
             . PD.customFieldsPD
+            . PD.packageHeader
             . elabPkgDescription
 
         sourceRepoToJ :: SourceRepoMaybe -> J.Value

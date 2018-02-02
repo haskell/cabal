@@ -170,7 +170,10 @@ import Distribution.Types.GenericPackageDescription as GPD
   )
 import Distribution.Types.PackageDescription
   ( PackageDescription (..)
-  , emptyPackageDescription
+  )
+import Distribution.Types.PackageHeader
+  ( PackageHeader (..)
+  , emptyPackageHeader
   )
 import Distribution.Types.PackageName.Magic
   ( fakePackageCabalFileName
@@ -588,10 +591,10 @@ fakeProjectSourcePackage projectRoot = sourcePackage
         }
     genericPackageDescription =
       emptyGenericPackageDescription
-        { GPD.packageDescription = packageDescription
+        { GPD.gpdPackageHeader = header
         }
-    packageDescription =
-      emptyPackageDescription
+    header =
+      emptyPackageHeader
         { package = fakePackageId
         , specVersion = CabalSpecV2_2
         , licenseRaw = Left SPDX.NONE

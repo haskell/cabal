@@ -170,6 +170,8 @@ library
     Distribution.Types.MungedPackageName
     Distribution.Types.PackageDescription
     Distribution.Types.PackageDescription.Lens
+    Distribution.Types.PackageHeader
+    Distribution.Types.PackageHeader.Lens
     Distribution.Types.PackageId
     Distribution.Types.PackageId.Lens
     Distribution.Types.PackageName
