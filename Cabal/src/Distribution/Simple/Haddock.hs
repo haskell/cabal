@@ -307,7 +307,7 @@ haddock_setupHooks
             mconcat
               [ libdirArgs
               , fromFlags (haddockTemplateEnv lbi (packageId pkg_descr)) flags
-              , fromPackageDescription haddockTarget pkg_descr
+              , fromPackageDescription haddockTarget (packageHeader pkg_descr)
               ]
 
     (haddockProg, version) <-
@@ -362,7 +362,7 @@ haddock_setupHooks
       -- See Note [Hi Haddock Recompilation Avoidance]
       reusingGHCCompilationArtifacts verbosity tmpFileOpts mbWorkDir lbi bi clbi version $ \haddockArtifactsDirs -> do
         mons <- preBuildComponent (preBuildHook pbci) verbosity lbi' target
-        preprocessComponent pkg_descr component lbi' clbi False verbosity suffixes
+        preprocessComponent (packageHeader pkg_descr) component lbi' clbi False verbosity suffixes
         let
           doExe com = case compToExe com of
             Just exe -> do
@@ -534,8 +534,8 @@ haddock_setupHooks
 
         return (monsAcc ++ mons, ipi)
 
-    for_ (extraDocFiles pkg_descr) $ \fpath -> do
-      files <- matchDirFileGlob verbosity (specVersion pkg_descr) mbWorkDir fpath
+    for_ (extraDocFiles (packageHeader pkg_descr)) $ \fpath -> do
+      files <- matchDirFileGlob verbosity (specVersion (packageHeader pkg_descr)) mbWorkDir fpath
       let targetDir = Dir $ unDir' (argOutputDir commonArgs) </> haddockDirName haddockTarget pkg_descr
       for_ files $
         copyFileToCwd verbosity mbWorkDir (unDir targetDir)
@@ -626,7 +626,7 @@ fromHaddockProjectFlags flags =
     , argCssFile = haddockProjectCss flags
     }
 
-fromPackageDescription :: HaddockTarget -> PackageDescription -> HaddockArgs
+fromPackageDescription :: HaddockTarget -> PackageHeader -> HaddockArgs
 fromPackageDescription _haddockTarget pkg_descr =
   mempty
     { argInterfaceFile = Flag $ haddockPath pkg_descr
@@ -773,13 +773,13 @@ fromLibrary verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget p
           <> args
             { argOutputDir =
                 Dir $ haddockLibraryDirPath haddockTarget pkg_descr lib
-            , argInterfaceFile = Flag $ haddockLibraryPath pkg_descr lib
+            , argInterfaceFile = Flag $ haddockLibraryPath (packageHeader pkg_descr) lib
             }
       args'' =
         args'
           { argHideModules = (mempty, otherModules (libBuildInfo lib))
-          , argTitle = Flag $ haddockPackageLibraryName pkg_descr lib
-          , argComponentName = toFlag (haddockPackageLibraryName' (pkgName (package pkg_descr)) (libName lib))
+          , argTitle = Flag $ haddockPackageLibraryName (packageHeader pkg_descr) lib
+          , argComponentName = toFlag (haddockPackageLibraryName' (pkgName (package (packageHeader pkg_descr))) (libName lib))
           , -- we need to accommodate for `argOutputDir`, see `haddockLibraryPath`
             argBaseUrl = case (libName lib, argBaseUrl args') of
               (LSubLibName _, Flag url) -> Flag $ ".." </> url
@@ -1595,7 +1595,7 @@ hscolour'
             pbci = SetupHooks.PreBuildComponentInputs (BuildHscolour flags) lbi target
 
           mons <- preBuildComponent (preBuildHook pbci) verbosity lbi target
-          preprocessComponent pkg_descr comp lbi clbi False verbosity suffixes
+          preprocessComponent (packageHeader pkg_descr) comp lbi clbi False verbosity suffixes
 
           let
             doExe com = case compToExe com of

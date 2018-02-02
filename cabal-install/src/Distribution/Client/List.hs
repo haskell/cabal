@@ -575,42 +575,42 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
       , license =
           combine
             Source.licenseRaw
-            source
+            sourceHeader
             Installed.license
             installed
       , maintainer =
           combine
             Source.maintainer
-            source
+            sourceHeader
             Installed.maintainer
             installed
       , author =
           combine
             Source.author
-            source
+            sourceHeader
             Installed.author
             installed
       , homepage =
           combine
             Source.homepage
-            source
+            sourceHeader
             Installed.homepage
             installed
-      , bugReports = maybe mempty Source.bugReports source
+      , bugReports = maybe mempty Source.bugReports sourceHeader
       , sourceRepo =
-          fromMaybe mempty $ (uncons Nothing (fmap Text.unpack . repoLocation) . sortBy (comparing repoKind) . sourceRepos) =<< source
+          fromMaybe mempty $ (uncons Nothing (fmap Text.unpack . repoLocation) . sortBy (comparing repoKind) . sourceRepos) =<< sourceHeader
       , -- TODO: installed package info is missing synopsis
-        synopsis = maybe mempty Source.synopsis source
+        synopsis = maybe mempty Source.synopsis sourceHeader
       , description =
           combine
             Source.description
-            source
+            sourceHeader
             Installed.description
             installed
       , category =
           combine
             Source.category
-            source
+            sourceHeader
             Installed.category
             installed
       , flags = maybe [] Source.genPackageFlags sourceGeneric
@@ -653,6 +653,7 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
       | otherwise = latestWithPref versionPref sourcePkgs
     sourceGeneric = fmap srcpkgDescription sourceSelected
     source = fmap flattenPackageDescription sourceGeneric
+    sourceHeader = fmap Source.gpdPackageHeader sourceGeneric
 
     uncons :: b -> (a -> b) -> [a] -> b
     uncons z _ [] = z

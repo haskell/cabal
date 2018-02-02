@@ -16,7 +16,7 @@ import Distribution.PackageDescription.PrettyPrint (showGenericPackageDescriptio
 import Distribution.PackageDescription.Quirks      (patchQuirks)
 import Distribution.PackageDescription
   ( GenericPackageDescription(GenericPackageDescription)
-  , packageDescription
+  , gpdPackageHeader
   , gpdScannedVersion
   , genPackageFlags
   , condLibrary
@@ -49,7 +49,7 @@ import qualified System.Clock                           as Clock
 
 import           Distribution.Compat.Lens
 import qualified Distribution.Types.GenericPackageDescription.Lens as L
-import qualified Distribution.Types.PackageDescription.Lens        as L
+import qualified Distribution.Types.PackageHeader.Lens             as L
 
 -- import Distribution.Types.BuildInfo                (BuildInfo (cppOptions))
 -- import qualified Distribution.Types.BuildInfo.Lens                 as L
@@ -253,14 +253,14 @@ roundtripTest testFieldsTransform fpath bs = do
     y0 <- parse "2nd" (toUTF8BS bs')
 
     -- strip description, there are format variations
-    let y = y0 & L.packageDescription . L.description .~ mempty
-    let x = x0 & L.packageDescription . L.description .~ mempty
+    let y = y0 & L.packageHeader . L.description .~ mempty
+    let x = x0 & L.packageHeader . L.description .~ mempty
 
     -- Note: The pattern matching is to ensure this doesn't go unnoticed when new fields are added.
     let checkField field = assertEqual' bs' (field x) (field y)
     let (GenericPackageDescription _ _ _ _ _ _ _ _ _) = x0
     sequence_
-      [ checkField packageDescription
+      [ checkField gpdPackageHeader
       , checkField gpdScannedVersion
       , checkField genPackageFlags
       , checkField condLibrary

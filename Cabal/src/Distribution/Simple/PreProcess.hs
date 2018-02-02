@@ -132,7 +132,7 @@ type PPSuffixHandler =
 --
 -- XXX: This is terrible
 preprocessComponent
-  :: PackageDescription
+  :: PackageHeader
   -> Component
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo

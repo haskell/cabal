@@ -34,7 +34,7 @@ import Distribution.InstalledPackageInfo
 import qualified Distribution.InstalledPackageInfo as Installed
 import Distribution.ModuleName
 import Distribution.Package
-import Distribution.PackageDescription (FlagAssignment, PackageDescription (..), libName)
+import Distribution.PackageDescription (FlagAssignment, PackageDescription (..), PackageHeader (..), libName)
 import Distribution.Simple.Compiler
 import Distribution.Simple.Flag
 import Distribution.Simple.LocalBuildInfo
@@ -89,7 +89,7 @@ configureComponentLocalBuildInfos
     -- NB: In single component mode, this returns a *single* component.
     -- In this graph, the graph is NOT closed.
     graph0 <- case mkComponentsGraph enabled pkg_descr of
-      Left ccycle -> dieProgress (componentCycleMsg (package pkg_descr) ccycle)
+      Left ccycle -> dieProgress (componentCycleMsg (package (packageHeader pkg_descr)) ccycle)
       Right g -> return (componentsGraphToList g)
     infoProgress $
       hang
@@ -165,7 +165,7 @@ configureComponentLocalBuildInfos
         verbosity
         (not (null promisedPkgDeps))
         uid_lookup
-        (package pkg_descr)
+        (package (packageHeader pkg_descr))
         shape_pkg_map
         graph1
 

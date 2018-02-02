@@ -23,9 +23,6 @@
 -- point to make it simpler.
 module Distribution.Types.PackageDescription
   ( PackageDescription (..)
-  , license
-  , license'
-  , buildType
   , emptyPackageDescription
   , hasPublicLib
   , hasLibs
@@ -55,7 +52,6 @@ import Distribution.Compat.Prelude
 import Prelude ()
 
 import Control.Monad ((<=<))
-import Data.Text (Text)
 
 -- lens
 
@@ -68,30 +64,20 @@ import Distribution.Types.ForeignLib
 import qualified Distribution.Types.ForeignLib.Lens as L
 import Distribution.Types.Library
 import qualified Distribution.Types.Library.Lens as L
+import qualified Distribution.Types.PackageHeader.Lens as L
 import Distribution.Types.TestSuite
 import qualified Distribution.Types.TestSuite.Lens as L
 
 import Distribution.Types.BuildInfo
-import Distribution.Types.BuildType
 import Distribution.Types.Component
 import Distribution.Types.ComponentName
 import Distribution.Types.ComponentRequestedSpec
 import Distribution.Types.Dependency
 import Distribution.Types.HookedBuildInfo
-import Distribution.Types.PackageId
-import Distribution.Types.PackageName
-import Distribution.Types.SetupBuildInfo
-import Distribution.Types.SourceRepo
+import Distribution.Types.PackageHeader
 import Distribution.Types.UnqualComponentName
 
-import Distribution.CabalSpecVersion
-import Distribution.Compiler
-import Distribution.License
 import Distribution.Package
-import Distribution.Utils.Path
-import Distribution.Version
-
-import qualified Distribution.SPDX as SPDX
 
 -- -----------------------------------------------------------------------------
 -- The PackageDescription type
@@ -102,37 +88,9 @@ import qualified Distribution.SPDX as SPDX
 -- information which is needed for the simple build system only, such as
 -- the compiler options and library name.
 data PackageDescription = PackageDescription
-  { -- the following are required by all packages:
-
-    specVersion :: CabalSpecVersion
-  -- ^ The version of the Cabal spec that this package description uses.
-  , package :: PackageIdentifier
-  , licenseRaw :: Either SPDX.License License
-  , licenseFiles :: [RelativePath Pkg File]
-  , copyright :: !Text
-  , maintainer :: !Text
-  , author :: !Text
-  , stability :: !Text
-  , testedWith :: [(CompilerFlavor, VersionRange)]
-  , homepage :: !Text
-  , pkgUrl :: !Text
-  , bugReports :: !Text
-  , sourceRepos :: [SourceRepo]
-  , synopsis :: !Text
-  -- ^ A one-line summary of this package
-  , description :: !Text
-  -- ^ A more verbose description of this package
-  , category :: !Text
-  , customFieldsPD :: [(String, String)]
-  -- ^ Custom fields starting
-  --  with x-, stored in a
-  --  simple assoc-list.
-  , buildTypeRaw :: Maybe BuildType
-  -- ^ The original @build-type@ value as parsed from the
-  -- @.cabal@ file without defaulting. See also 'buildType'.
-  --
-  -- @since 2.2
-  , setupBuildInfo :: Maybe SetupBuildInfo
+  { packageHeader :: PackageHeader
+  -- ^ The package-level fields, which this has in common with a
+  -- 'Distribution.Types.GenericPackageDescription.GenericPackageDescription'.
   , -- components
     library :: Maybe Library
   , subLibraries :: [Library]
@@ -140,15 +98,6 @@ data PackageDescription = PackageDescription
   , foreignLibs :: [ForeignLib]
   , testSuites :: [TestSuite]
   , benchmarks :: [Benchmark]
-  , -- files
-    dataFiles :: [RelativePath DataDir File]
-  -- ^ data file globs, relative to data directory
-  , dataDir :: SymbolicPath Pkg (Dir DataDir)
-  -- ^ data directory (may be absolute, or relative to package)
-  , extraSrcFiles :: [RelativePath Pkg File]
-  , extraTmpFiles :: [RelativePath Pkg File]
-  , extraDocFiles :: [RelativePath Pkg File]
-  , extraFiles :: [RelativePath Pkg File]
   }
   deriving (Generic, Show, Read, Eq, Ord, Data)
 
@@ -158,84 +107,18 @@ instance Structured PackageDescription
 instance NFData PackageDescription
 
 instance Package PackageDescription where
-  packageId = package
-
--- | The SPDX 'LicenseExpression' of the package.
---
--- @since 2.2.0.0
-license :: PackageDescription -> SPDX.License
-license = license' . licenseRaw
-
--- | See 'license'.
---
--- @since 2.2.0.0
-license' :: Either SPDX.License License -> SPDX.License
-license' = either id licenseToSPDX
-
--- | The effective @build-type@ after applying defaulting rules.
---
--- The original @build-type@ value parsed is stored in the
--- 'buildTypeRaw' field.  However, the @build-type@ field is optional
--- and can therefore be empty in which case we need to compute the
--- /effective/ @build-type@. This function implements the following
--- defaulting rules:
---
---  * For @cabal-version:2.0@ and below, default to the @Custom@
---    build-type unconditionally.
---
---  * Otherwise, if a @custom-setup@ stanza is defined, default to
---    the @Custom@ build-type; else default to @Simple@ build-type.
---
--- @since 2.2
-buildType :: PackageDescription -> BuildType
-buildType pkg
-  | specVersion pkg >= CabalSpecV2_2 =
-      fromMaybe newDefault (buildTypeRaw pkg)
-  | otherwise -- cabal-version < 2.1
-    =
-      fromMaybe Custom (buildTypeRaw pkg)
-  where
-    newDefault
-      | isNothing (setupBuildInfo pkg) = Simple
-      | otherwise = Custom
+  packageId = packageId . packageHeader
 
 emptyPackageDescription :: PackageDescription
 emptyPackageDescription =
   PackageDescription
-    { package =
-        PackageIdentifier
-          (mkPackageName "")
-          nullVersion
-    , licenseRaw = Right UnspecifiedLicense -- TODO:
-    , licenseFiles = []
-    , specVersion = CabalSpecV1_0
-    , buildTypeRaw = Nothing
-    , copyright = mempty
-    , maintainer = mempty
-    , author = mempty
-    , stability = mempty
-    , testedWith = []
-    , homepage = mempty
-    , pkgUrl = mempty
-    , bugReports = mempty
-    , sourceRepos = []
-    , synopsis = mempty
-    , description = mempty
-    , category = mempty
-    , customFieldsPD = []
-    , setupBuildInfo = Nothing
+    { packageHeader = emptyPackageHeader
     , library = Nothing
     , subLibraries = []
     , foreignLibs = []
     , executables = []
     , testSuites = []
     , benchmarks = []
-    , dataFiles = []
-    , dataDir = sameDirectory
-    , extraSrcFiles = []
-    , extraTmpFiles = []
-    , extraDocFiles = []
-    , extraFiles = []
     }
 
 -- ---------------------------------------------------------------------------
@@ -456,54 +339,14 @@ getComponent pkg cname = fromMaybe missingComponent (lookupComponent pkg cname)
 -- Traversal Instances
 
 instance L.HasBuildInfos PackageDescription where
-  traverseBuildInfos
-    f
-    ( PackageDescription
-        a1
-        a2
-        a3
-        a4
-        a5
-        a6
-        a7
-        a8
-        a9
-        a10
-        a11
-        a12
-        a13
-        a14
-        a15
-        a16
-        a17
-        a18
-        a19
-        x1
-        x2
-        x3
-        x4
-        x5
-        x6
-        a20
-        a21
-        a22
-        a23
-        a24
-        a25
-      ) =
-      PackageDescription a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19
-        <$> (traverse . L.buildInfo) f x1 -- library
-        <*> (traverse . L.buildInfo) f x2 -- sub libraries
-        <*> (traverse . L.buildInfo) f x3 -- executables
-        <*> (traverse . L.buildInfo) f x4 -- foreign libs
-        <*> (traverse . L.buildInfo) f x5 -- test suites
-        <*> (traverse . L.buildInfo) f x6 -- benchmarks
-        <*> pure a20 -- data files
-        <*> pure a21 -- data dir
-        <*> pure a22 -- extra src files
-        <*> pure a23 -- extra temp files
-        <*> pure a24 -- extra doc files
-        <*> pure a25 -- extra files
+  traverseBuildInfos f (PackageDescription h x1 x2 x3 x4 x5 x6) =
+    PackageDescription h
+      <$> (traverse . L.buildInfo) f x1 -- library
+      <*> (traverse . L.buildInfo) f x2 -- sub libraries
+      <*> (traverse . L.buildInfo) f x3 -- executables
+      <*> (traverse . L.buildInfo) f x4 -- foreign libs
+      <*> (traverse . L.buildInfo) f x5 -- test suites
+      <*> (traverse . L.buildInfo) f x6 -- benchmarks
 
 instance L.HasLibraries PackageDescription where
   traverseLibraries f s =
@@ -522,3 +365,6 @@ instance L.HasTestSuites PackageDescription where
 
 instance L.HasBenchmarks PackageDescription where
   traverseBenchmarks f s = fmap (\x -> s{benchmarks = x}) (traverse f (benchmarks s))
+
+instance L.HasPackageHeader PackageDescription where
+  packageHeader f s = fmap (\x -> s{packageHeader = x}) (f (packageHeader s))
