@@ -46,3 +46,6 @@ foreignLibVersionLinux f s = fmap (\x -> s{T.foreignLibVersionLinux = x}) (f (T.
 foreignLibModDefFile :: Lens' ForeignLib [RelativePath Source File]
 foreignLibModDefFile f s = fmap (\x -> s{T.foreignLibModDefFile = x}) (f (T.foreignLibModDefFile s))
 {-# INLINE foreignLibModDefFile #-}
+
+class HasForeignLibs a where
+  traverseForeignLibs :: Traversal' a ForeignLib
