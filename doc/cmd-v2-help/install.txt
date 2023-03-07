@@ -21,7 +21,7 @@ Flags for install:
  -v[n], --verbose[=n]         # Control verbosity (n is 0--3, default
                                 verbosity level is 1)
  --builddir=DIR               # The directory where Cabal puts generated build
-                                files (default dist)
+                                files (default dist-newstyle)
  --keep-temp-files            # Keep temporary files.
  --ghc                        # Compile with GHC
  -w PATH or -wPATH, --with-compiler=PATH

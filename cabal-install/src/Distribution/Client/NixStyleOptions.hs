@@ -5,6 +5,7 @@
 module Distribution.Client.NixStyleOptions
   ( NixStyleFlags (..)
   , nixStyleOptions
+  , describeBuilddirOption
   , configureOptionNames
   , excludedConfigureOptionNames
   , installOptionNames
@@ -29,6 +30,7 @@ import Distribution.Simple.Setup
   )
 import Distribution.Solver.Types.ConstraintSource (ConstraintSource (..))
 
+import Distribution.Client.DistDirLayout (defaultDistDirectory)
 import Distribution.Client.ProjectFlags
   ( ProjectFlags (..)
   , defaultProjectFlags
@@ -68,8 +70,9 @@ nixStyleOptions commandOptions showOrParseArgs =
     configFlags
     set1
     -- See Note [v2 Hidden Flags]
-    ( selectOptions configureOptionNames isProgramOptionName $
-        configureOptions showOrParseArgs
+    ( describeBuilddirOption
+        . selectOptions configureOptionNames isProgramOptionName
+        $ configureOptions showOrParseArgs
     )
     ++ liftOptions
       configExFlags
@@ -109,6 +112,15 @@ nixStyleOptions commandOptions showOrParseArgs =
 -- | Keep the options whose name is listed or satisfies the predicate.
 selectOptions :: [String] -> (String -> Bool) -> [OptionField a] -> [OptionField a]
 selectOptions names p = filter (\o -> optionName o `elem` names || p (optionName o))
+
+-- | Describe the @--builddir@ option with the default of nix-style commands.
+-- The option comes from @Setup@, whose help gives the default of @Setup@.
+describeBuilddirOption :: [OptionField a] -> [OptionField a]
+describeBuilddirOption =
+  describeOption "builddir" $
+    "The directory where Cabal puts generated build files (default "
+      ++ defaultDistDirectory
+      ++ ")"
 
 -- | Replace the description of the named option. The v1 commands describe
 -- some options in terms that do not fit the nix-style commands.
