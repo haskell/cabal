@@ -927,8 +927,8 @@ installFLib
   -> ForeignLib
   -> IO ()
 installFLib verbosity lbi targetDir builtDir _pkg flib = do
-  let isShared = (foreignLibIsShared flib)
-      name = (flibTargetName lbi flib)
+  let isShared = foreignLibIsShared flib
+      name = flibTargetName lbi flib
       src = builtDir </> name
       dst = targetDir </> name
   createDirectoryIfMissingVerbose verbosity True targetDir
@@ -938,8 +938,17 @@ installFLib verbosity lbi targetDir builtDir _pkg flib = do
     then installExecutableFile verbosity src dst
     else installOrdinaryFile verbosity src dst
 
-  -- Now install appropriate symlinks if library is versioned
+  -- Install COFF import library (.dll.a) if exists
   let (Platform _ os) = hostPlatform lbi
+  when (os == Windows && isShared) $ do
+    let impName = name <.> "a"
+        impSrc = builtDir </> impName
+        impDst = targetDir </> impName
+    impSrcExists <- doesFileExist impSrc
+    when impSrcExists $
+      installOrdinaryFile verbosity impSrc impDst
+
+  -- Now install appropriate symlinks if library is versioned
   unless (null (foreignLibVersion flib os)) $ do
     when (os /= Linux) $ dieWithException verbosity CantInstallForeignLib
 #ifndef mingw32_HOST_OS
@@ -1017,10 +1026,11 @@ installLib verbosity lbi targetDir dynlibTargetDir bytecodeTargetDir _builtDir p
         installOrdinary builtDir targetDir profileLibName
         whenGHCi $ installOrdinary builtDir targetDir ghciProfLibName
       ProfDynWay -> do
-        installShared
+        let dynlibName = mkProfSharedLibName platform compiler_id uid
+        installSharedAndAux
           builtDir
           dynlibTargetDir
-          (mkProfSharedLibName platform compiler_id uid)
+          dynlibName
       DynWay -> do
         if
             -- The behavior for "extra-bundled-libraries" changed in version 2.5.0.
@@ -1028,10 +1038,11 @@ installLib verbosity lbi targetDir dynlibTargetDir bytecodeTargetDir _builtDir p
             | specVersion pkg < CabalSpecV3_0 -> do
                 forM_ (Text.pack (getHSLibraryName uid) : extraBundledLibs (libBuildInfo lib)) $ \l -> do
                   forM_ (mempty : extraDynLibFlavours (libBuildInfo lib)) $ \f -> do
-                    installShared
+                    let dynlibName = mkGenericSharedLibName platform compiler_id (Text.unpack $ l <> f)
+                    installSharedAndAux
                       builtDir
                       dynlibTargetDir
-                      (mkGenericSharedLibName platform compiler_id (Text.unpack $ l <> f))
+                      dynlibName
             | otherwise -> do
                 forM_ (mempty : extraDynLibFlavours (libBuildInfo lib)) $ \f -> do
                   let dynlibName =
@@ -1039,7 +1050,7 @@ installLib verbosity lbi targetDir dynlibTargetDir bytecodeTargetDir _builtDir p
                           platform
                           compiler_id
                           (getHSLibraryName uid ++ Text.unpack f)
-                  installShared
+                  installSharedAndAux
                     builtDir
                     dynlibTargetDir
                     dynlibName
@@ -1054,8 +1065,10 @@ installLib verbosity lbi targetDir dynlibTargetDir bytecodeTargetDir _builtDir p
                     forM_ builtDirFiles $ \file ->
                       when (l' `isPrefixOf` file) $ do
                         isFile <- doesFileExist (i $ builtDir </> makeRelativePathEx file)
-                        when isFile $
-                          installShared builtDir dynlibTargetDir file
+                        when isFile $ do
+                          if isAuxFile file
+                            then installOrdinary builtDir dynlibTargetDir file
+                            else installShared builtDir dynlibTargetDir file
   where
     -- See Note [Symbolic paths] in Distribution.Utils.Path
     i = interpretSymbolicPathLBI lbi
@@ -1063,26 +1076,40 @@ installLib verbosity lbi targetDir dynlibTargetDir bytecodeTargetDir _builtDir p
     builtDir = componentBuildDir lbi clbi
     mbWorkDir = mbWorkDirLBI lbi
 
-    install isShared shouldStrip srcDir dstDir name = do
+    install optional isShared shouldStrip srcDir dstDir name = do
       let src = i $ srcDir </> makeRelativePathEx name
           dst = dstDir </> name
 
-      createDirectoryIfMissingVerbose verbosity True dstDir
+      srcExists <- doesFileExist src
+      when (not optional || srcExists) $ do
+        createDirectoryIfMissingVerbose verbosity True dstDir
 
-      if isShared
-        then installExecutableFile verbosity src dst
-        else installOrdinaryFile verbosity src dst
+        if isShared
+          then installExecutableFile verbosity src dst
+          else installOrdinaryFile verbosity src dst
 
-      when (shouldStrip && stripLibs lbi) $
-        Strip.stripLib
-          verbosity
-          platform
-          (withPrograms lbi)
-          dst
+        when (shouldStrip && stripLibs lbi) $
+          Strip.stripLib
+            verbosity
+            platform
+            (withPrograms lbi)
+            dst
 
-    installOrdinary = install False True
-    installOrdinaryNoStrip = install False False
-    installShared = install True True
+    installOptionalOrdinary = install True False True
+    installOrdinary = install False False True
+    installOrdinaryNoStrip = install False False False
+    installShared = install False True True
+
+    -- Install a shared library. On windows, also installs the auxiliary import
+    -- library (.dll.a) located next to the shared library (.dll) if it exists.
+    installSharedAndAux srcDir dstDir name = do
+      installShared srcDir dstDir name
+      -- Windows: also install any *.dll.a files
+      when (platform_os == Windows) $
+        installOptionalOrdinary srcDir dstDir (name <.> "a")
+
+    -- Is the file a auxiliary file i.e. a windows import library
+    isAuxFile file = platform_os == Windows && ".dll.a" `isSuffixOf` file
 
     copyModuleFiles ext = do
       files <- findModuleFilesCwd verbosity mbWorkDir [builtDir] [ext] (allLibModules lib clbi)
