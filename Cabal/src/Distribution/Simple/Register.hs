@@ -166,7 +166,7 @@ generateOne verbHandles pkg lib lbi clbi regFlags =
         withPackageDB lbi
           ++ maybeToList (flagToMaybe (regPackageDB regFlags))
     distPref = fromFlag $ setupDistPref common
-    CommonSetupVerbosity verbosity = (verbHandles, common)
+    verbosity = commonSetupVerbosity verbHandles common
     mbWorkDir = flagToMaybe $ setupWorkingDir common
 
 registerAll
@@ -227,7 +227,7 @@ registerAll verbHandles pkg lbi regFlags ipis =
         withPackageDB lbi
           ++ maybeToList (flagToMaybe (regPackageDB regFlags))
     common = registerCommonFlags regFlags
-    CommonSetupVerbosity verbosity = (verbHandles, common)
+    verbosity = commonSetupVerbosity verbHandles common
     mbWorkDir = mbWorkDirLBI lbi
 
     writeRegistrationFileOrDirectory = do
@@ -716,7 +716,7 @@ unregisterWithHandles verbHandles pkg lbi regFlags = do
   let pkgid = packageId pkg
       common = registerCommonFlags regFlags
       genScript = fromFlag (regGenScript regFlags)
-      CommonSetupVerbosity verbosity = (verbHandles, common)
+      verbosity = commonSetupVerbosity verbHandles common
       packageDb =
         fromFlagOrDefault
           (registrationPackageDB (withPackageDB lbi))
