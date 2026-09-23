@@ -1425,11 +1425,10 @@ finalCheckPackage
     )
   hookedBuildInfo =
     do
-      let common = configCommonFlags cfg
-          verbosity = configSetupVerbosity verbHandles cfg
+      let verbosity = configSetupVerbosity verbHandles cfg
           pkgRoot =
             interpretSymbolicPath
-              (flagToMaybe $ setupWorkingDir common)
+              (flagToMaybe . setupWorkingDir $ configCommonFlags cfg)
               (sameDirectory :: SymbolicPath Pkg (Dir Pkg))
 
       checkCompilerProblems verbosity comp pkg_descr enabled
