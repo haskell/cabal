@@ -594,7 +594,9 @@ configureCompiler
     --  1. Call 'clearUnconfiguredPrograms' to ensure the consistency between
     --     the first run (in-memory) and when deserialising from cache.
     --  2. Add on auxiliary unconfigured programs to the ProgramDb
-    --     (e.g. ghc-pkg, hsc2hs, haddock, ar, ld...).
+    --     (e.g. ghc-pkg, hsc2hs, haddock, ar, ld...), and pkg-config, which
+    --     the solver runs. Not all the builtin programs: the whole ProgramDb
+    --     is configured project-wide, ignoring per-package search paths.
     --  3. Record the user-specified locations of these programs: for the
     --     toolchain programs, those of the project as a whole, and for the
     --     other programs, those given for all packages. Then configure the
@@ -613,7 +615,7 @@ configureCompiler
           verbosity
           hc
           ( userSpecifyPaths (Map.toList compilerProgramPaths)
-              . Cabal.addCompilerPrograms hc
+              . Cabal.restoreCompilerProgDb hc [pkgConfigProgram]
               $ clearUnconfiguredPrograms hcProgDb
           )
           hcPkg
