@@ -81,8 +81,6 @@ libraryConfigureInputsFromElabPackage
   -> ElaboratedSharedConfig
   -> ElaboratedReadyPackage
   -> InstalledPackageIndex
-  -> [String]
-  -- ^ targets
   -> LibraryConfigureInputs
 libraryConfigureInputsFromElabPackage
   verbHandles
@@ -96,8 +94,7 @@ libraryConfigureInputsFromElabPackage
     , pkgConfigPackageSources = sources
     }
   (ReadyPackage pkg)
-  ipi
-  userTargets =
+  ipi =
     LibraryConfigureInputs
       { verbosityHandles = verbHandles
       , compiler = compil
@@ -118,8 +115,7 @@ libraryConfigureInputsFromElabPackage
             _ -> Nothing
       , localBuildConfig =
           LBC.LocalBuildConfig
-            { LBC.extraConfigArgs = userTargets
-            , LBC.withPrograms = progDb
+            { LBC.withPrograms = progDb
             , LBC.withBuildOptions = elabBuildOptions pkg
             }
       , packageDBStack = elabBuildPackageDBStack pkg

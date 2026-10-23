@@ -797,7 +797,6 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
              elabSharedConfig
              elabReadyPkg
              ipi
-             extraArgs
           )
           flags
       let progs0 = LBI.withPrograms lbi0
