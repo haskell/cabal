@@ -807,7 +807,6 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
              elabSharedConfig
              elabReadyPkg
              ipi
-             extraArgs
           )
           flags
       let mbWorkDir = useWorkingDir options
