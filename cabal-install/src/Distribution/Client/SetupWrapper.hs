@@ -29,6 +29,8 @@ module Distribution.Client.SetupWrapper
   , SetupRunnerRes
   , RightFlagsForPhase
   , setupWrapper
+  , readPersistedLocalBuildInfo
+  , userCommonFlags
   , SetupScriptOptions (..)
   , SetupDependencies (..)
   , setupDependencies
@@ -163,6 +165,7 @@ import Distribution.Utils.NubList
   ( toNubListR
   )
 import Distribution.Types.LocalBuildInfo ( LocalBuildInfo )
+import qualified Distribution.Types.LocalBuildInfo as LBI
 import Distribution.Verbosity
 import Distribution.Client.Errors
 import qualified Distribution.Client.InLibrary as InLibrary
@@ -742,15 +745,26 @@ setupWrapper
   -> SetupScriptOptions
   -> Maybe PackageDescription
   -> CommandUI flags
-  -> (Version -> IO flags)
-  -- ^ produce command flags given the Cabal library version
+  -> (Version -> CommonSetupFlags -> IO flags)
+  -- ^ produce command flags given the Cabal library version and the common
+  -- flags of the command
+  --
+  -- The common flags given here are the only source of the location of the
+  -- package (its working directory and dist directory), which is that of
+  -- the 'SetupScriptOptions'.
   -> (Version -> [String])
   -> SetupRunnerArgs setupSpec
   -> IO (SetupRunnerRes setupSpec)
 setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
   setup <- getSetup verbosity options mpkg (inLibraryMethod wrapperArgs)
   let version = setupVersion setup
-  flags <- getFlags version
+      commonFlags =
+        defaultCommonSetupFlags
+          { setupVerbosity = toFlag $ verbosityFlags verbosity
+          , setupWorkingDir = maybeToFlag $ useWorkingDir options
+          , setupDistPref = toFlag $ useDistPref options
+          }
+  flags <- getFlags version commonFlags
   let
     verbHandles = verbosityHandles verbosity
     extraArgs = getExtraArgs version
@@ -809,12 +823,10 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
              ipi
           )
           flags
-      let mbWorkDir = useWorkingDir options
-          distPref = useDistPref options
       -- Write the LocalBuildInfo to disk. This is needed, for instance, if we
       -- skip re-configuring; we retrieve the LocalBuildInfo stored on disk from
       -- the previous invocation of 'configure' and pass it to 'build'.
-      writePersistBuildConfig mbWorkDir distPref lbi
+      writePersistBuildConfig lbi
       return (Just lbi)
     LibraryMethod (InLibraryPostConfigureArgs sPhase lbi) ->
       case sPhase of
@@ -825,6 +837,39 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
         STestPhase     -> InLibrary.test     verbHandles flags lbi extraArgs
         SBenchPhase    -> InLibrary.bench    verbHandles flags lbi extraArgs
         SRegisterPhase -> InLibrary.register             flags lbi extraArgs
+
+-- | The common flags of a command whose flags were given by the user on the
+-- command line: the common flags given by 'setupWrapper', with the user's
+-- options that do not concern the location of the package.
+userCommonFlags
+  :: CommonSetupFlags
+  -- ^ the common flags given by the user
+  -> CommonSetupFlags
+  -- ^ the common flags given by 'setupWrapper'
+  -> CommonSetupFlags
+userCommonFlags user common =
+  common
+    { setupVerbosity = setupVerbosity common <> setupVerbosity user
+    , setupCabalFilePath = setupCabalFilePath user
+    , setupKeepTempFiles = setupKeepTempFiles user
+    }
+
+-- | Read the 'LocalBuildInfo' saved by a previous in-library configure.
+readPersistedLocalBuildInfo
+  :: Maybe (SymbolicPath CWD (Dir Pkg))
+  -- ^ the working directory of the package
+  -> SymbolicPath Pkg (Dir Dist)
+  -- ^ the dist directory of the package
+  -> IO (Either ConfigStateFileError LocalBuildInfo)
+readPersistedLocalBuildInfo mbWorkDir distPref =
+  fmap restorePrograms <$> tryGetPersistBuildConfig mbWorkDir distPref
+  where
+    -- Unconfigured programs are not serialised; restore the builtin ones.
+    restorePrograms lbi =
+      lbi
+        { LBI.withPrograms =
+            restoreCompilerProgDb (LBI.compiler lbi) builtinPrograms (LBI.withPrograms lbi)
+        }
 
 {- Note [Constructing the ProgramDb]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

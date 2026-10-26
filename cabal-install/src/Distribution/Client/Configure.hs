@@ -47,6 +47,7 @@ import Distribution.Client.SetupWrapper
   , SetupScriptOptions (..)
   , defaultSetupScriptOptions
   , setupWrapper
+  , userCommonFlags
   )
 import Distribution.Client.SolverInstallPlan (SolverInstallPlan)
 import Distribution.Client.Targets
@@ -135,7 +136,7 @@ import Distribution.Version
   )
 
 import Distribution.Client.Errors
-import Distribution.Verbosity (verbosityFlags, verbosityLevel)
+import Distribution.Verbosity (verbosityLevel)
 
 -- | Choose the Cabal version such that the setup scripts compiled against this
 -- version will support the given command-line flags. Currently, it implements no
@@ -206,7 +207,12 @@ configure
           (setupScriptOptions installedPkgIndex Nothing)
           Nothing
           configureCommand
-          (const (return configFlags))
+          ( \_ common ->
+              return
+                configFlags
+                  { configCommonFlags = userCommonFlags (configCommonFlags configFlags) common
+                  }
+          )
           (const extraArgs)
           NotInLibrary
       Right installPlan0 ->
@@ -243,6 +249,7 @@ configure
           comp
           platform
           progdb
+          (flagToMaybe $ configWorkingDir configFlags)
           ( fromFlagOrDefault
               (useDistPref defaultSetupScriptOptions)
               (setupDistPref $ configCommonFlags configFlags)
@@ -260,6 +267,8 @@ configureSetupScript
   -> Compiler
   -> Platform
   -> ProgramDb
+  -> Maybe (SymbolicPath CWD (Dir Pkg))
+  -- ^ the working directory of the package
   -> SymbolicPath Pkg (Dir Dist)
   -> VersionRange
   -> Maybe Lock
@@ -271,6 +280,7 @@ configureSetupScript
   comp
   platform
   progdb
+  mbWorkDir
   distPref
   cabalVersion
   lock
@@ -286,7 +296,7 @@ configureSetupScript
       , useProgramDb = progdb
       , useDistPref = distPref
       , useLoggingHandle = Nothing
-      , useWorkingDir = Nothing
+      , useWorkingDir = mbWorkDir
       , -- The program DB was made by 'mkProgramDb', so we can recover the
         -- program search dirs by looking there.
         useProgramSearchDirs = [dir | ProgramSearchPathDir dir <- getProgramSearchPath progdb]
@@ -508,19 +518,19 @@ configurePackage
       scriptOptions
       (Just pkg)
       configureCommand
-      (return . configureFlags)
+      (\version common -> return $ configureFlags common version)
       (const extraArgs)
       NotInLibrary
     where
       gpkg :: PkgDesc.GenericPackageDescription
       gpkg = srcpkgDescription spkg
-      configureFlags :: Version -> ConfigFlags
-      configureFlags =
+      configureFlags :: CommonSetupFlags -> Version -> ConfigFlags
+      configureFlags common =
         filterConfigureFlags
           configFlags
             { configCommonFlags =
-                (configCommonFlags configFlags)
-                  { setupVerbosity = toFlag $ verbosityFlags verbosity
+                (userCommonFlags (configCommonFlags configFlags) common)
+                  { setupVerbosity = setupVerbosity common
                   }
             , configIPID =
                 if isJust (flagToMaybe (configIPID configFlags))
