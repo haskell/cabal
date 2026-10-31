@@ -106,6 +106,7 @@ module Distribution.Simple.Utils
   , installMaybeExecutableFiles
   , installDirectoryContents
   , copyDirectoryRecursive
+  , copyDirectoryRecursiveWithMetadata
 
     -- * File permissions
   , doesExecutableExist
@@ -260,6 +261,7 @@ import GHC.Stack (HasCallStack)
 import Numeric (showFFloat)
 import System.Directory
   ( Permissions (executable)
+  , copyFileWithMetadata
   , createDirectory
   , doesDirectoryExist
   , doesFileExist
@@ -1876,11 +1878,28 @@ installDirectoryContents verbosity srcDir destDir = withFrozenCallStack $ do
 
 -- | Recursively copy the contents of one directory to another path.
 copyDirectoryRecursive :: Verbosity -> FilePath -> FilePath -> IO ()
-copyDirectoryRecursive verbosity srcDir destDir = withFrozenCallStack $ do
+copyDirectoryRecursive = copyDirectoryRecursiveWith copyFile
+
+-- | Recursively copy the contents of one directory to another path preserving
+-- meta data of each file.
+copyDirectoryRecursiveWithMetadata
+  :: Verbosity
+  -> FilePath
+  -> FilePath
+  -> IO ()
+copyDirectoryRecursiveWithMetadata = copyDirectoryRecursiveWith copyFileWithMetadata
+
+copyDirectoryRecursiveWith
+  :: (FilePath -> FilePath -> IO ())
+  -> Verbosity
+  -> FilePath
+  -> FilePath
+  -> IO ()
+copyDirectoryRecursiveWith doCopy verbosity srcDir destDir = withFrozenCallStack $ do
   info verbosity ("copy directory '" ++ srcDir ++ "' to '" ++ destDir ++ "'.")
   srcFiles <- getDirectoryContentsRecursive srcDir
   copyFilesWith
-    (const copyFile)
+    (const doCopy)
     verbosity
     destDir
     [ (srcDir, f)
