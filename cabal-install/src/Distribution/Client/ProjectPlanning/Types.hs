@@ -292,6 +292,9 @@ data ElaboratedConfiguredPackage = ElaboratedConfiguredPackage
   , elabDumpBuildInfo :: DumpBuildInfo
   , elabProgramPaths :: Map String FilePath
   , elabProgramArgs :: Map String [String]
+  , elabHaddockProgramArgs :: [String]
+  -- ^ GHC arguments cabal-install adds for documentation. Passed to each
+  -- Setup invocation, separately from the user's 'elabProgramArgs'.
   , elabProgramPathExtra :: [FilePath]
   , elabConfiguredProgramsHash :: HashValue
   -- ^ Hash of the configured programs in 'pkgConfigCompilerProgs'. This

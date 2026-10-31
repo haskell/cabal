@@ -42,7 +42,7 @@ import qualified Data.Set as Set
 -- and 'updatePackageBuildFileMonitor'.
 data PackageFileMonitor = PackageFileMonitor
   { pkgFileMonitorConfig :: FileMonitor ElaboratedConfiguredPackage ()
-  , pkgFileMonitorBuild :: FileMonitor (Set ComponentName) BuildResultMisc
+  , pkgFileMonitorBuild :: FileMonitor (Set ComponentName, Set String) BuildResultMisc
   , pkgFileMonitorReg :: FileMonitor () (Maybe InstalledPackageInfo)
   }
 
@@ -72,8 +72,9 @@ newPackageFileMonitor
       , pkgFileMonitorBuild =
           FileMonitor
             { fileMonitorCacheFile = distPackageCacheFile dparams "build"
-            , fileMonitorKeyValid = \componentsToBuild componentsAlreadyBuilt ->
+            , fileMonitorKeyValid = \(componentsToBuild, artifactsRequired) (componentsAlreadyBuilt, artifactsBuilt) ->
                 componentsToBuild `Set.isSubsetOf` componentsAlreadyBuilt
+                  && artifactsRequired `Set.isSubsetOf` artifactsBuilt
             , fileMonitorCheckIfOnlyValueChanged = True
             }
       , pkgFileMonitorReg =
@@ -101,6 +102,11 @@ packageFileMonitorKeyValues elab =
 
     -- Additionally we null out the parts that don't affect the configure step because they're simply
     -- about how tests or benchmarks are run
+    --
+    -- We also null out elabHaddockProgramArgs: it is passed to each Setup
+    -- invocation and recorded in the build monitor key instead. The user's
+    -- own GHC arguments are in elabProgramArgs and still trigger
+    -- a reconfigure.
 
     -- TODO there may be more things to null here too, in the future.
 
@@ -113,6 +119,7 @@ packageFileMonitorKeyValues elab =
         , elabReplTarget = []
         , elabHaddockTargets = []
         , elabBuildHaddocks = False
+        , elabHaddockProgramArgs = []
         , elabTestMachineLog = Nothing
         , elabTestHumanLog = Nothing
         , elabTestShowDetails = Nothing
@@ -164,7 +171,7 @@ checkPackageFileMonitorChanged
               checkFileMonitorChanged
                 pkgFileMonitorBuild
                 srcdir
-                buildComponents
+                (buildComponents, buildArtifacts)
             regChanged <-
               checkFileMonitorChanged
                 pkgFileMonitorReg
@@ -172,10 +179,12 @@ checkPackageFileMonitorChanged
                 ()
             let mreg = changedToMaybe regChanged
             case (buildChanged, regChanged) of
-              (MonitorChanged (MonitoredValueChanged prevBuildComponents), _) ->
+              (MonitorChanged (MonitoredValueChanged (prevBuildComponents, prevBuildArtifacts)), _) ->
                 return (Left (BuildStatusBuild mreg buildReason))
                 where
-                  buildReason = BuildReasonExtraTargets prevBuildComponents
+                  buildReason
+                    | buildArtifacts `Set.isSubsetOf` prevBuildArtifacts = BuildReasonExtraTargets prevBuildComponents
+                    | otherwise = BuildReasonDocumentation
               (MonitorChanged monitorReason, _) ->
                 return (Left (BuildStatusBuild mreg buildReason))
                 where
@@ -205,6 +214,7 @@ checkPackageFileMonitorChanged
                   (docsResult, testsResult) = buildResult
     where
       (pkgconfig, buildComponents) = packageFileMonitorKeyValues pkg
+      buildArtifacts = Set.fromList (elabHaddockProgramArgs pkg)
       changedToMaybe :: MonitorChanged a b -> Maybe b
       changedToMaybe (MonitorChanged _) = Nothing
       changedToMaybe (MonitorUnchanged x _) = Just x
@@ -250,7 +260,7 @@ updatePackageBuildFileMonitor
       srcdir
       (Just timestamp)
       monitors
-      buildComponents'
+      (buildComponents', Set.fromList (elabHaddockProgramArgs pkg))
       buildResult
     where
       (_pkgconfig, buildComponents) = packageFileMonitorKeyValues pkg
