@@ -2368,7 +2368,13 @@ elaborateInstallPlan
             -- Kept apart from elabProgramArgs so that the GHC arguments for
             -- them are passed per invocation, outside the configuration key.
             elabDocArtifacts =
-              Set.fromList [HiDocs | elabBuildHaddocks]
+              Set.fromList $
+                [HiDocs | elabBuildHaddocks]
+                  ++ [ HieFiles
+                     | elabBuildHaddocks
+                     , elabHaddockLinkedSource
+                     , compilerVersion compiler >= mkVersion [8, 8]
+                     ]
 
             -- Older custom Setups cannot accept invocation-only defaults.
             -- Persist them there, retaining the corresponding reconfiguration.
@@ -2524,7 +2530,7 @@ elaborateInstallPlan
             elabHaddockBenchmarks = perPkgOptionFlag False pkgid packageConfigHaddockBenchmarks
             elabHaddockInternal = perPkgOptionFlag False pkgid packageConfigHaddockInternal
             elabHaddockCss = perPkgOptionMaybe pkgid packageConfigHaddockCss
-            elabHaddockLinkedSource = perPkgOptionFlag False pkgid packageConfigHaddockLinkedSource
+            elabHaddockLinkedSource = perPkgOptionFlag elabBuildHaddocks pkgid packageConfigHaddockLinkedSource
             elabHaddockQuickJump = perPkgOptionFlag False pkgid packageConfigHaddockQuickJump
             elabHaddockHscolourCss = perPkgOptionMaybe pkgid packageConfigHaddockHscolourCss
             elabHaddockContents = perPkgOptionMaybe pkgid packageConfigHaddockContents
