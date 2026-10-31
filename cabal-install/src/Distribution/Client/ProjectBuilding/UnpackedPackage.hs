@@ -570,10 +570,19 @@ buildInplaceUnpackedPackage
           PBBuildPhase{runBuild} ->
             whenRebuild $ withFileMonitor runBuild
           PBReplPhase{runRepl} ->
-            withFileMonitor runRepl
+            -- A multi-repl session only writes the GHC arguments here, and
+            -- 'CmdRepl' checks the artifacts around the session itself.
+            withReplArtifactsCheck pkgshared distDirLayout [pkg] $
+              void runRepl
+                `onException` invalidatePackageRegFileMonitor packageFileMonitor
           PBHaddockPhase{runHaddock} -> do
-            withFileMonitor runHaddock
-            updatePackageDocsFileMonitor packageFileMonitor (getSymbolicPath srcdir) pkg
+            -- Haddock does not complete a build, but the files it reports are
+            -- monitored to decide when to run it again.
+            timestamp <- beginUpdateFileMonitor
+            monitors <-
+              runHaddock
+                `onException` invalidatePackageRegFileMonitor packageFileMonitor
+            updatePackageDocsFileMonitor packageFileMonitor (getSymbolicPath srcdir) timestamp pkg monitors
             let haddockTarget = elabHaddockForHackage pkg
             when (haddockTarget == Cabal.ForHackage) $ do
               let dest = distDirectory </> name <.> "tar.gz"

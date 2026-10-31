@@ -26,9 +26,13 @@ import Distribution.Simple.LocalBuildInfo
   ( ComponentName (..)
   )
 import Distribution.Simple.Setup (HaddockTarget (ForDevelopment))
-import Distribution.Simple.Utils (removeFileForcibly)
+import Distribution.Simple.Utils (getDirectoryContentsRecursive, removeFileForcibly)
 
+import Control.Exception (finally)
 import qualified Data.Set as Set
+import Data.Time (UTCTime)
+import System.Directory (doesDirectoryExist, getModificationTime)
+import System.FilePath ((</>))
 
 -----------------------------
 -- Package change detection
@@ -384,10 +388,56 @@ updatePackageBuildFileMonitor
 -- Ephemeral commands can supply their own output settings (e.g. the index URLs
 -- used by haddock-project); these must not replace the settings remembered for
 -- normal builds. Explicit Haddock targets run unconditionally anyway.
-updatePackageDocsFileMonitor :: PackageFileMonitor -> FilePath -> ElaboratedConfiguredPackage -> IO ()
-updatePackageDocsFileMonitor PackageFileMonitor{pkgFileMonitorDocs} srcdir pkg =
+updatePackageDocsFileMonitor
+  :: PackageFileMonitor
+  -> FilePath
+  -> MonitorTimestamp
+  -> ElaboratedConfiguredPackage
+  -> [MonitorFilePath]
+  -> IO ()
+updatePackageDocsFileMonitor PackageFileMonitor{pkgFileMonitorDocs} srcdir timestamp pkg monitors =
   unless (pkgHasEphemeralBuildTargets pkg) $
-    updateFileMonitor pkgFileMonitorDocs srcdir Nothing [] (haddockDocSettings pkg) ()
+    updateFileMonitor pkgFileMonitorDocs srcdir (Just timestamp) monitors (haddockDocSettings pkg) ()
+
+-- | Invalidate 'pkgFileMonitorBuild' by removing its cache file, so that the
+-- next 'checkPackageFileMonitorChanged' treats it as a first run and builds
+-- the package again.
+invalidatePackageBuildFileMonitor :: PackageFileMonitor -> IO ()
+invalidatePackageBuildFileMonitor PackageFileMonitor{pkgFileMonitorBuild} =
+  removeFileForcibly (fileMonitorCacheFile pkgFileMonitorBuild)
+
+-- | Run a repl session and invalidate the build cache of each package whose
+-- build directory the session changed, e.g. with @-fobject-code@, even if the
+-- session fails.
+withReplArtifactsCheck
+  :: ElaboratedSharedConfig
+  -> DistDirLayout
+  -> [ElaboratedConfiguredPackage]
+  -> IO a
+  -> IO a
+withReplArtifactsCheck shared distDirLayout pkgs runRepl = do
+  artifactsBefore <- traverse buildArtifacts pkgs
+  runRepl `finally` for_ (zip pkgs artifactsBefore) invalidateIfChanged
+  where
+    dparams = elabDistDirParams shared
+
+    -- The files in the directory in which the package's components are
+    -- compiled, with their modification times.
+    buildArtifacts :: ElaboratedConfiguredPackage -> IO [(FilePath, UTCTime)]
+    buildArtifacts pkg = do
+      let dir = distBuildDirectory distDirLayout (dparams pkg) </> "build"
+      exists <- doesDirectoryExist dir
+      if not exists
+        then return []
+        else do
+          files <- getDirectoryContentsRecursive dir
+          for (sort files) $ \file -> (,) file <$> getModificationTime (dir </> file)
+
+    invalidateIfChanged :: (ElaboratedConfiguredPackage, [(FilePath, UTCTime)]) -> IO ()
+    invalidateIfChanged (pkg, artifactsBefore) = do
+      artifactsAfter <- buildArtifacts pkg
+      when (artifactsAfter /= artifactsBefore) $
+        invalidatePackageBuildFileMonitor (newPackageFileMonitor shared distDirLayout (dparams pkg))
 
 updatePackageRegFileMonitor
   :: PackageFileMonitor
