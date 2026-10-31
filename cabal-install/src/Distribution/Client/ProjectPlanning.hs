@@ -3435,11 +3435,11 @@ hasValidHaddockTargets ElaboratedConfiguredPackage{..}
     componentHasHaddocks (ComponentTarget name _) =
       case name of
         CLibName LMainLibName -> hasHaddocks
-        CLibName (LSubLibName _) -> elabHaddockInternal && hasHaddocks
-        CFLibName _ -> elabHaddockForeignLibs && hasHaddocks
-        CExeName _ -> elabHaddockExecutables && hasHaddocks
-        CTestName _ -> elabHaddockTestSuites && hasHaddocks
-        CBenchName _ -> elabHaddockBenchmarks && hasHaddocks
+        CLibName LSubLibName{} -> elabHaddockInternal && hasHaddocks
+        CFLibName{} -> elabHaddockForeignLibs && hasHaddocks
+        CExeName{} -> elabHaddockExecutables && hasHaddocks
+        CTestName{} -> elabHaddockTestSuites && hasHaddocks
+        CBenchName{} -> elabHaddockBenchmarks && hasHaddocks
       where
         hasHaddocks = not (null (elabPkgDescription ^. componentModules name))
 
