@@ -548,7 +548,9 @@ convertLegacyGlobalConfig
       configExFlags' = defaultConfigExFlags <> configExFlags
       installFlags' = defaultInstallFlags <> installFlags
       clientInstallFlags' = defaultClientInstallFlags <> clientInstallFlags
-      haddockFlags' = defaultHaddockFlags <> haddockFlags
+      -- Leave haddock-hyperlink-source unset, so that elaborateInstallPlan can
+      -- default it to packageConfigDocumentation
+      haddockFlags' = defaultHaddockFlags{haddockLinkedSource = NoFlag} <> haddockFlags
       testFlags' = defaultTestFlags <> testFlags
       benchmarkFlags' = defaultBenchmarkFlags <> benchmarkFlags
       projectFlags' = defaultProjectFlags <> projectFlags
