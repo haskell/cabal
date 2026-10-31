@@ -2365,11 +2365,17 @@ elaborateInstallPlan
             elabBuildHaddocks =
               perPkgOptionFlag False pkgid packageConfigDocumentation
 
-            -- `documentation: true` should imply `-haddock` for GHC
+            -- Kept apart from elabProgramArgs so that the GHC arguments for
+            -- them are passed per invocation, outside the configuration key.
+            elabDocArtifacts =
+              Set.fromList [HiDocs | elabBuildHaddocks]
+
+            -- Older custom Setups cannot accept invocation-only defaults.
+            -- Persist them there, retaining the corresponding reconfiguration.
             addHaddockIfDocumentationEnabled :: ConfiguredProgram -> ConfiguredProgram
             addHaddockIfDocumentationEnabled cp@ConfiguredProgram{..} =
-              if programId == "ghc" && elabBuildHaddocks
-                then cp{programOverrideArgs = "-haddock" : programOverrideArgs}
+              if programId == "ghc" && setupCliVersion elabSetupScriptCliVersion < mkVersion [3, 19]
+                then cp{programOverrideArgs = docArtifactGhcArgs elabDocArtifacts ++ programOverrideArgs}
                 else cp
 
             elabPkgSourceLocation = srcloc
@@ -4381,7 +4387,7 @@ setupHsBuildFlags par_strat elab _ common =
     { buildCommonFlags = common
     , buildProgramPaths = mempty -- unused, set at configure time
     , buildProgramArgs = mempty -- unused, set at configure time
-    , buildProgramPrependArgs = mempty
+    , buildProgramPrependArgs = setupHsHaddockProgramArgs elab
     , buildNumJobs = mempty -- TODO: [nice to have] sometimes want to use toFlag (Just numBuildJobs),
     , buildUseSemaphore =
         if setupCliVersion (elabSetupScriptCliVersion elab) >= mkVersion [3, 11, 0, 0]
@@ -4389,6 +4395,35 @@ setupHsBuildFlags par_strat elab _ common =
             par_strat
           else mempty
     }
+
+-- | Supply defaults without repeating or overriding the configured arguments.
+-- The fallback for older Setup versions is handled during elaboration.
+setupHsHaddockProgramArgs :: ElaboratedConfiguredPackage -> [(String, [String])]
+setupHsHaddockProgramArgs elab = setupHsGhcPrependArgs elab (elabDocArtifacts elab)
+
+-- | Of the documentation artifacts chosen during elaboration, a repl only gets
+-- 'HiDocs', which @:doc@ needs: with 'HieFiles', GHCi would write over the
+-- HIE files of the build. ('elabBuildHaddocks' is unset for a repl target,
+-- which is not documented itself.)
+setupHsReplProgramArgs :: ElaboratedConfiguredPackage -> [(String, [String])]
+setupHsReplProgramArgs elab =
+  setupHsGhcPrependArgs elab (Set.delete HieFiles (elabDocArtifacts elab))
+
+-- | GHC arguments for @--ghc-prepend-option@, which Setup versions older than
+-- 3.19 do not know.
+setupHsGhcPrependArgs :: ElaboratedConfiguredPackage -> Set DocArtifact -> [(String, [String])]
+setupHsGhcPrependArgs elab artifacts
+  | setupCliVersion (elabSetupScriptCliVersion elab) >= mkVersion [3, 19]
+  , not (null artifacts) =
+      [("ghc", docArtifactGhcArgs artifacts)]
+  | otherwise = []
+
+-- | The GHC arguments that make compilation produce the given artifacts.
+docArtifactGhcArgs :: Set DocArtifact -> [String]
+docArtifactGhcArgs = map ghcArg . Set.toList
+  where
+    ghcArg HiDocs = "-haddock"
+    ghcArg HieFiles = "-fwrite-ide-info"
 
 setupHsBuildArgs :: ElaboratedConfiguredPackage -> [String]
 setupHsBuildArgs elab@(ElaboratedConfiguredPackage{elabPkgOrComp = ElabPackage _})
@@ -4441,12 +4476,12 @@ setupHsReplFlags
   -> ElaboratedSharedConfig
   -> Cabal.CommonSetupFlags
   -> Cabal.ReplFlags
-setupHsReplFlags _ sharedConfig common =
+setupHsReplFlags elab sharedConfig common =
   Cabal.ReplFlags
     { replCommonFlags = common
     , replProgramPaths = mempty -- unused, set at configure time
     , replProgramArgs = mempty -- unused, set at configure time
-    , replProgramPrependArgs = mempty
+    , replProgramPrependArgs = setupHsReplProgramArgs elab
     , replReload = mempty -- only used as callback from repl
     , replReplOptions = pkgConfigReplOptions sharedConfig -- runtime override for repl flags
     }
@@ -4495,7 +4530,7 @@ setupHsHaddockFlags
   -> Cabal.CommonSetupFlags
   -> Cabal.HaddockFlags
 setupHsHaddockFlags
-  (ElaboratedConfiguredPackage{..})
+  elab@(ElaboratedConfiguredPackage{..})
   BuildTimeSettings
     { buildSettingHaddockProgramPaths
     , buildSettingHaddockProgramArgs
@@ -4505,7 +4540,7 @@ setupHsHaddockFlags
       { haddockCommonFlags = common
       , haddockProgramPaths = buildSettingHaddockProgramPaths
       , haddockProgramArgs = buildSettingHaddockProgramArgs
-      , haddockProgramPrependArgs = mempty
+      , haddockProgramPrependArgs = setupHsHaddockProgramArgs elab
       , haddockHoogle = toFlag elabHaddockHoogle
       , haddockHtml = toFlag elabHaddockHtml
       , haddockHtmlLocation = maybeToFlag elabHaddockHtmlLocation
@@ -4659,7 +4694,7 @@ packageHashConfigInputs shared@ElaboratedSharedConfig{..} pkg =
     , pkgHashStripLibs = stripLibs
     , pkgHashStripExes = stripExes
     , pkgHashDebugInfo = withDebugInfo
-    , pkgHashProgramArgs = elabProgramArgs
+    , pkgHashProgramArgs = foldr insertHaddockProgramArgs elabProgramArgs (setupHsHaddockProgramArgs pkg)
     , pkgHashExtraLibDirs = elabExtraLibDirs
     , pkgHashExtraLibDirsStatic = elabExtraLibDirsStatic
     , pkgHashExtraFrameworkDirs = elabExtraFrameworkDirs
@@ -4689,6 +4724,15 @@ packageHashConfigInputs shared@ElaboratedSharedConfig{..} pkg =
   where
     ElaboratedConfiguredPackage{..} = normaliseConfiguredPackage shared pkg
     LBC.BuildOptions{..} = elabBuildOptions
+
+    -- Hash the documentation flags that Setup 3.19 and later get for each
+    -- invocation where older Setups have them among the configured
+    -- arguments, right after -hide-all-packages, so that the hash does not
+    -- depend on the Setup version.
+    insertHaddockProgramArgs (prog, args) =
+      Map.alter (Just . afterHideAllPackages args . fromMaybe []) prog
+    afterHideAllPackages args ("-hide-all-packages" : rest) = "-hide-all-packages" : args ++ rest
+    afterHideAllPackages args rest = args ++ rest
 
 -- | Given the 'InstalledPackageIndex' for a nix-style package store, and an
 -- 'ElaboratedInstallPlan', replace configured source packages by installed

@@ -38,6 +38,7 @@ module Distribution.Client.ProjectPlanning.Types
   , BuildStyle (..)
   , MemoryOrDisk (..)
   , isInplaceBuildStyle
+  , DocArtifact (..)
   , CabalFileText
   , NotPerComponentReason (..)
   , NotPerComponentBuildType (..)
@@ -292,6 +293,10 @@ data ElaboratedConfiguredPackage = ElaboratedConfiguredPackage
   , elabDumpBuildInfo :: DumpBuildInfo
   , elabProgramPaths :: Map String FilePath
   , elabProgramArgs :: Map String [String]
+  , elabDocArtifacts :: Set DocArtifact
+  -- ^ What compilation is asked to produce for documentation. The GHC
+  -- arguments for it are passed to each Setup invocation, separately from the
+  -- user's 'elabProgramArgs'.
   , elabProgramPathExtra :: [FilePath]
   , elabConfiguredProgramsHash :: HashValue
   -- ^ Hash of the configured programs in 'pkgConfigCompilerProgs'. This
@@ -878,6 +883,20 @@ instance Monoid BuildStyle where
 
 instance Binary BuildStyle
 instance Structured BuildStyle
+
+-- | Something Haddock can reuse, which GHC only produces when asked to.
+data DocArtifact
+  = -- | Documentation stored in the interface (@.hi@) files
+    HiDocs
+  | -- | HIE files, for hyperlinked source
+    HieFiles
+  deriving (Eq, Ord, Show, Generic)
+
+-- Note: the order of the 'DocArtifact' constructors is the order of the GHC
+-- arguments for them, which are part of the package hash.
+
+instance Binary DocArtifact
+instance Structured DocArtifact
 
 type CabalFileText = LBS.ByteString
 
