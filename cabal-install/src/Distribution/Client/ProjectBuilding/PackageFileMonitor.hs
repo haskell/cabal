@@ -26,9 +26,13 @@ import Distribution.Simple.LocalBuildInfo
   ( ComponentName (..)
   )
 import Distribution.Simple.Setup (HaddockTarget (ForDevelopment))
-import Distribution.Simple.Utils (removeFileForcibly)
+import Distribution.Simple.Utils (getDirectoryContentsRecursive, removeFileForcibly)
 
+import Control.Exception (finally)
 import qualified Data.Set as Set
+import Data.Time (UTCTime)
+import System.Directory (doesDirectoryExist, getModificationTime)
+import System.FilePath ((</>))
 
 -----------------------------
 -- Package change detection
@@ -358,6 +362,9 @@ updatePackageBuildFileMonitor
   pkgBuildStatus
   monitors
   buildResult =
+    -- Called only for the compilation phase, including compilation required
+    -- by ephemeral commands. Never leave an old successful build cache valid
+    -- after replacing its artifacts.
     updateFileMonitor
       pkgFileMonitorBuild
       srcdir
@@ -381,19 +388,66 @@ updatePackageBuildFileMonitor
             buildComponents `Set.union` prevBuildComponents
           _ -> buildComponents
 
--- | Remember the persistent documentation configuration after Haddock succeeds.
+-- | Remember the persistent documentation configuration after Haddock succeeds,
+-- together with the files that the Haddock phase reported, e.g. the inputs of
+-- pre-build rules for documentation, so that changing one of them runs Haddock
+-- again. The files of the package itself are monitored by the build.
+--
 -- Ephemeral commands can supply their own output settings (e.g. the index URLs
 -- used by haddock-project); these must not replace the settings remembered for
 -- normal builds. Explicit Haddock targets run unconditionally anyway.
-updatePackageDocsFileMonitor :: PackageFileMonitor -> FilePath -> ElaboratedConfiguredPackage -> IO ()
-updatePackageDocsFileMonitor PackageFileMonitor{pkgFileMonitorDocs} srcdir pkg =
+updatePackageDocsFileMonitor
+  :: PackageFileMonitor
+  -> FilePath
+  -> MonitorTimestamp
+  -> ElaboratedConfiguredPackage
+  -> [MonitorFilePath]
+  -> IO ()
+updatePackageDocsFileMonitor PackageFileMonitor{pkgFileMonitorDocs} srcdir timestamp pkg monitors =
   unless (pkgHasEphemeralBuildTargets pkg) $
-    -- TODO: monitor the files that only Haddock reads, e.g. the
-    -- extra-doc-files and those reported by the Haddock phase (which are
-    -- discarded by 'withoutBuildMonitor'). Only the documentation settings
-    -- are monitored, so changing such a file does not regenerate the
-    -- documentation of a build with documentation enabled.
-    updateFileMonitor pkgFileMonitorDocs srcdir Nothing [] (haddockDocSettings pkg) ()
+    updateFileMonitor pkgFileMonitorDocs srcdir (Just timestamp) monitors (haddockDocSettings pkg) ()
+
+-- | Invalidate 'pkgFileMonitorBuild' by removing its cache file, so that the
+-- next 'checkPackageFileMonitorChanged' treats it as a first run and builds
+-- the package again.
+invalidatePackageBuildFileMonitor :: PackageFileMonitor -> IO ()
+invalidatePackageBuildFileMonitor PackageFileMonitor{pkgFileMonitorBuild} =
+  removeFileForcibly (fileMonitorCacheFile pkgFileMonitorBuild)
+
+-- | Run a repl session for the given packages, and invalidate the build cache
+-- of each package whose compilation artifacts the session changed, even if it
+-- fails. A repl does not complete a normal build, but GHCi can write over the
+-- artifacts of the build, e.g. with @-fobject-code@. A repl that only
+-- interprets the code keeps the build caches.
+withReplArtifactsCheck
+  :: ElaboratedSharedConfig
+  -> DistDirLayout
+  -> [ElaboratedConfiguredPackage]
+  -> IO a
+  -> IO a
+withReplArtifactsCheck shared distDirLayout pkgs runRepl = do
+  artifactsBefore <- traverse buildArtifacts pkgs
+  runRepl `finally` for_ (zip pkgs artifactsBefore) invalidateIfChanged
+  where
+    dparams = elabDistDirParams shared
+
+    -- The files in the directory in which the package's components are
+    -- compiled, with their modification times.
+    buildArtifacts :: ElaboratedConfiguredPackage -> IO [(FilePath, UTCTime)]
+    buildArtifacts pkg = do
+      let dir = distBuildDirectory distDirLayout (dparams pkg) </> "build"
+      exists <- doesDirectoryExist dir
+      if not exists
+        then return []
+        else do
+          files <- getDirectoryContentsRecursive dir
+          for (sort files) $ \file -> (,) file <$> getModificationTime (dir </> file)
+
+    invalidateIfChanged :: (ElaboratedConfiguredPackage, [(FilePath, UTCTime)]) -> IO ()
+    invalidateIfChanged (pkg, artifactsBefore) = do
+      artifactsAfter <- buildArtifacts pkg
+      when (artifactsAfter /= artifactsBefore) $
+        invalidatePackageBuildFileMonitor (newPackageFileMonitor shared distDirLayout (dparams pkg))
 
 updatePackageRegFileMonitor
   :: PackageFileMonitor
