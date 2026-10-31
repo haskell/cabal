@@ -79,11 +79,12 @@ import qualified Data.Set as Set
 import Control.Concurrent (threadDelay)
 import Control.Exception hiding (assert)
 import Control.Monad
+import GHC.IO.Handle (hDuplicate, hDuplicateTo)
 import GHC.ResponseFile (unescapeArgs)
 import System.Directory
 import System.Environment (setEnv)
 import System.FilePath
-import System.IO (hPutStrLn, readFile', stderr, stdout)
+import System.IO (IOMode (ReadMode), hClose, hPutStrLn, readFile', stderr, stdin, stdout, withFile)
 import qualified System.Info
 import System.Process (callProcess)
 
@@ -214,6 +215,8 @@ tests config =
       "Documentation in the repl"
       AllFinish
       [ testCase "documentation flags" (testDocumentationReplFlags config)
+      , testCase "build cache" (testReplBuildCache config)
+      , testCase "build cache of a session" (testReplSessionBuildCache config)
       ]
   , dependentTestGroup
       "Documentation build cache"
@@ -221,6 +224,7 @@ tests config =
       [ testCase "documentation flags" (testDocumentationFlags config)
       , testCase "hyperlinked source" (testHyperlinkedSourceArtifacts config)
       , testCase "Haddock output settings" (testHaddockOutputSettings config)
+      , testCase "documenting packages" (testHaddockBuildCache config)
       ]
   , dependentTestGroup
       "haddock-project"
@@ -3015,6 +3019,69 @@ testDocumentationReplFlags config = withDocumentationProject testdir config $ \b
   where
     testdir = "documentation-cache/library"
 
+-- | A repl that does not write over the compilation artifacts of a build,
+-- here one that only writes the GHC arguments, keeps its build cache.
+testReplBuildCache :: ProjectConfig -> Assertion
+testReplBuildCache config = withDocumentationProject "documentation-cache/library" config $ \buildDir -> do
+  let buildCache = buildDir </> "cache" </> "build"
+  _ <- buildAllPackages
+  doesFileExist buildCache >>= assertBool "build cache after a build"
+  _ <- replArguments "lib:p"
+  doesFileExist buildCache >>= assertBool "build cache after a repl"
+
+-- | A repl session that only interprets the code keeps the build caches of the
+-- units it loads, while one with @-fobject-code@, which writes over their
+-- compilation artifacts, removes them, with one unit and with several.
+testReplSessionBuildCache :: ProjectConfig -> Assertion
+testReplSessionBuildCache config = withDocumentationProject "documentation-cache/library" config $ \buildDir -> do
+  -- The build directory of the library of q is next to that of p.
+  let buildCache dir = dir </> "cache" </> "build"
+      pCache = buildCache buildDir
+      qCache = buildCache (takeDirectory buildDir </> "q-0.1")
+      sessions =
+        [ ("single unit", [], ["lib:p"], [pCache])
+        , ("multiple units", ["--enable-multi-repl"], ["lib:p", "lib:q"], [pCache, qCache])
+        ]
+  for_ sessions $ \(name, args, targets, caches) -> do
+    let assertCaches expected what =
+          for_ caches $ \cache ->
+            doesFileExist cache >>= assertEqual (name ++ ": " ++ cache ++ " " ++ what) expected
+    _ <- buildAllPackages
+    assertCaches True "after a build"
+    replSession args targets
+    assertCaches True "after an interpreted repl session"
+    _ <- buildAllPackages
+    assertCaches True "after a build"
+    -- A GHCi that is not dynamically linked, as on Windows, finds the object
+    -- files of the build up to date, so force it to compile them again.
+    replSession (args ++ ["--repl-options=-fobject-code", "--repl-options=-fforce-recomp"]) targets
+    assertCaches False "after a repl session with -fobject-code"
+
+-- | Run a repl session on targets of the project in the current directory,
+-- with the given arguments. GHCi reads an empty input, so it loads the
+-- targets and quits.
+replSession :: [String] -> [String] -> IO ()
+replSession args targets = do
+  setFlags <- case commandParseArgs CmdRepl.replCommand False args of
+    CommandReadyToGo (setFlags, []) -> return setFlags
+    _ -> assertFailure ("Could not parse " ++ unwords args)
+  void . withEmptyStdin . hCapture [stdout, stderr] $
+    CmdRepl.replAction
+      (setFlags (NixStyleOptions.updNixStyleCommonSetupFlags (const documentationCommonFlags) (commandDefaultFlags CmdRepl.replCommand)))
+      targets
+      defaultGlobalFlags{globalStoreDir = Flag "store"}
+
+-- | Run an action with the standard input, which child processes such as GHCi
+-- inherit, read from an empty file in the build directory of the project in
+-- the current directory. Windows has no null device that 'withFile' can open.
+withEmptyStdin :: IO a -> IO a
+withEmptyStdin action = do
+  let input = "dist-newstyle" </> "empty-input"
+  createDirectoryIfMissing True (takeDirectory input)
+  writeFile input ""
+  bracket (hDuplicate stdin) (\saved -> hDuplicateTo saved stdin >> hClose saved) $ \_ ->
+    withFile input ReadMode $ \h -> hDuplicateTo h stdin >> action
+
 -- | Documentation adds flags to the compiler invocations, not to the package
 -- configuration: enabling it compiles again, but does not reconfigure. The
 -- same flag given explicitly is a configuration change.
@@ -3107,3 +3174,40 @@ testHaddockOutputSettings config = withDocumentationProject testdir config $ \bu
   assertBool same ("Up to date" `isInfixOf` same)
   where
     testdir = "documentation-cache/library"
+
+-- | Document all packages of the project in the current directory, returning
+-- the output.
+documentAllPackages :: IO String
+documentAllPackages =
+  fst
+    <$> hCapture
+      [stdout, stderr]
+      ( CmdHaddock.haddockAction
+          (NixStyleOptions.updNixStyleCommonSetupFlags (const documentationCommonFlags) (commandDefaultFlags CmdHaddock.haddockCommand))
+          ["all"]
+          defaultGlobalFlags{globalStoreDir = Flag "store"}
+      )
+
+-- | Documenting all packages after a build must leave the build up to date.
+assertBuildUpToDateAfterHaddock :: Assertion
+assertBuildUpToDateAfterHaddock = do
+  writeLocalConfig ["documentation: True"]
+  _ <- buildAllPackages
+  _ <- documentAllPackages
+  output <- buildAllPackages
+  assertBool output ("Up to date" `isInfixOf` output)
+
+-- | Documenting packages compiles the libraries that other targets need, but
+-- does not complete a build: a later build must be up to date, unless the
+-- compiled source has changed since.
+testHaddockBuildCache :: ProjectConfig -> Assertion
+testHaddockBuildCache config = withDocumentationProject "documentation-cache/library" config $ \_ -> do
+  assertBuildUpToDateAfterHaddock
+  -- p is compiled for q while documenting. After an edit compiled this way
+  -- is reverted, a build must compile p again.
+  original <- BS.readFile ("p" </> "P.hs")
+  BS.writeFile ("p" </> "P.hs") (original <> "\n-- edited\n")
+  _ <- documentAllPackages
+  BS.writeFile ("p" </> "P.hs") original
+  reverted <- buildAllPackages
+  assertBool reverted ("Compiling P" `isInfixOf` reverted)
