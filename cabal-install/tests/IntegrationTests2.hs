@@ -225,6 +225,7 @@ tests config =
       , testCase "hyperlinked source" (testHyperlinkedSourceArtifacts config)
       , testCase "Haddock output settings" (testHaddockOutputSettings config)
       , testCase "cabal haddock" (testHaddockBuildCache config)
+      , testCase "cabal haddock with a sublibrary dependency" (testHaddockSublibraryBuildCache config)
       ]
   , dependentTestGroup
       "haddock-project"
@@ -3212,3 +3213,9 @@ testHaddockBuildCache config = withDocumentationProject "documentation-cache/lib
   BS.writeFile ("p" </> "P.hs") original
   reverted <- buildAllPackages
   assertBool reverted ("Compiling P" `isInfixOf` reverted)
+
+-- | A build after cabal haddock is up to date when q depends on a sublibrary
+-- of p, which cabal haddock compiles for q but does not document.
+testHaddockSublibraryBuildCache :: ProjectConfig -> Assertion
+testHaddockSublibraryBuildCache config =
+  withDocumentationProject "documentation-cache/sublibrary" config (const assertBuildUpToDateAfterHaddock)
