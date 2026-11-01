@@ -83,7 +83,6 @@ import Distribution.Simple.Setup.Haddock (HaddockTarget (ForDevelopment))
 import Distribution.Simple.Setup.Register
 import Distribution.Simple.Utils
 import Distribution.System
-import Distribution.Utils.MapAccum
 import Distribution.Utils.Path
 import Distribution.Verbosity as Verbosity
 import Distribution.Version
@@ -91,6 +90,11 @@ import System.Directory
 import System.FilePath (isAbsolute)
 
 import qualified Data.ByteString.Lazy.Char8 as BS.Char8
+<<<<<<< HEAD
+=======
+import qualified Data.Text as T
+import Data.Traversable (mapAccumM)
+>>>>>>> 31f1038 (Drop support of GHC 9.4 and base-4.17)
 
 -- -----------------------------------------------------------------------------
 -- Registration

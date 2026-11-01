@@ -149,7 +149,6 @@ import qualified Distribution.Client.SolverInstallPlan as SolverInstallPlan
 
 import Distribution.CabalSpecVersion
 import Distribution.Utils.LogProgress
-import Distribution.Utils.MapAccum
 import Distribution.Utils.NubList
 import Distribution.Utils.Path hiding
   ( (<.>)
@@ -234,6 +233,11 @@ import Data.List (deleteBy, groupBy)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map as Map
 import qualified Data.Set as Set
+<<<<<<< HEAD
+=======
+import qualified Data.Text as Text
+import Data.Traversable (mapAccumM)
+>>>>>>> 31f1038 (Drop support of GHC 9.4 and base-4.17)
 import Distribution.Client.Errors
 import Distribution.Solver.Types.ProjectConfigPath
 import System.Directory (getCurrentDirectory)

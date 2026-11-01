@@ -1,11 +1,11 @@
+<<<<<<< HEAD
 {-# LANGUAGE CPP           #-}
 {-# LANGUAGE FlexibleInstances #-}
+=======
+>>>>>>> 31f1038 (Drop support of GHC 9.4 and base-4.17)
 {-# OPTIONS_GHC -Wno-orphans #-}
 module Test.QuickCheck.Instances.Cabal () where
 
-#if !MIN_VERSION_base(4,18,0)
-import Control.Applicative        (liftA2)
-#endif
 import Data.Bits                  (countLeadingZeros, finiteBitSize, shiftL, shiftR)
 import Data.Char                  (isAlphaNum, isDigit, toLower)
 import Data.List                  (intercalate, (\\))
