@@ -3279,6 +3279,17 @@ will be passed via environment variables:
    whether flag ``<flag>`` is enabled. Note that any any non-alpha-numeric
    characters in the flag name are replaced with ``_``.
 
+.. warning::
+
+   The ``configure`` script is **not** passed the installation directories
+   (``--prefix``, ``--bindir``, ``--libdir``, ``--dynlibdir``, ``--datadir``,
+   ``--libexecdir``, ``--sysconfdir``), as these can differ between the
+   components of the package. To refer to the files installed by a package,
+   use the ``Paths_``\ *pkgname* module (see :ref:`accessing-data-files`).
+
+   .. versionchanged:: 3.20
+      Previous versions of Cabal passed these options.
+
 The build information file should have the following structure:
 
     *buildinfo*
