@@ -103,9 +103,9 @@ import Distribution.Simple.Program
 import Distribution.Simple.Program.Db
   ( ProgramDb (..)
   , lookupProgramByName
-  , modifyProgramSearchPath
   , prependProgramSearchPath
   , updateConfiguredProgs
+  , userSpecifiedPath
   )
 import Distribution.Simple.Program.GHC (GhcFeature (..), ghcSupports)
 import Distribution.Simple.Setup.Common as Setup
@@ -1119,7 +1119,8 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
             externBuildToolDeps ++ unknownBuildTools
 
   programDb1 <-
-    configureAllKnownPrograms (modifyVerbosityFlags lessVerbose verbosity) programDb0
+    configureBuildTools (modifyVerbosityFlags lessVerbose verbosity) requiredBuildTools programDb0
+      >>= configureAllKnownPrograms (modifyVerbosityFlags lessVerbose verbosity)
       >>= configureRequiredPrograms verbosity requiredBuildTools
 
   (pkg_descr2, programDb2) <-
@@ -1601,9 +1602,8 @@ mkPromisedDepsSet comps = Map.fromList [((packageName pn, CLibName ln), p) | p@(
 -- arguments.
 mkProgramDb :: VerbosityHandles -> ConfigFlags -> ProgramDb -> IO ProgramDb
 mkProgramDb verbHandles cfg initialProgramDb = do
-  programDb <-
-    modifyProgramSearchPath (getProgramSearchPath initialProgramDb ++) -- We need to have the paths to programs installed by build-tool-depends before all other paths
-      <$> prependProgramSearchPath verbosity searchpath [] initialProgramDb
+  -- See (B), (E) and (P) in Note [Program search paths]
+  programDb <- prependProgramSearchPath verbosity searchpath [] initialProgramDb
   pure
     . userSpecifyArgss (configProgramArgs cfg)
     . userSpecifyPaths (configProgramPaths cfg)
@@ -1612,12 +1612,63 @@ mkProgramDb verbHandles cfg initialProgramDb = do
     verbosity = mkVerbosity verbHandles $ fromFlagOrDefault normal (configVerbosity cfg)
     searchpath = fromNubList (configProgramPathExtra cfg)
 
--- Note. We try as much as possible to _prepend_ rather than postpend the extra-prog-path
--- so that we can override the system path. However, in a v2-build, at this point, the "system" path
--- has already been extended by both the built-tools-depends paths, as well as the program-path-extra
--- so for v2 builds adding it again is entirely unnecessary. However, it needs to get added again _anyway_
--- so as to take effect for v1 builds or standalone calls to Setup.hs
--- In this instance, the lesser evil is to not allow it to override the system path.
+{- Note [Program search paths]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Within Cabal, configuration (of a package or of a single component within a
+package) produces a program search path (see 'progSearchPath'). It is used:
+
+  1. When configuring a program, to find its location
+     (see 'configureUnconfiguredProgram').
+  2. When running a program: 'programOverrideEnv' modifies the environment a
+     program runs in so that it gets a PATH that reflects the search path we
+     used to locate the program when we configured it.
+
+Program lookup proceeds as follows, in order of precedence:
+
+  (O) The explicit override, if there was one (e.g. "--with-happy=<path>").
+
+      The override is given by 'configProgramPaths' (one entry per --with-PROG flag)
+      and recorded in the 'ProgramDb' by 'userSpecifyPaths'.
+
+  (B) The build tool specified in 'build-tool-depends'. This includes both
+      internal and external build tools.
+
+  (C) If the program comes bundled with the compiler, the program found next to
+      the compiler (e.g. `ghc-pkg` next to where we found `ghc`).
+      See 'guessToolFromGhcPath'.
+
+  (E) The program found in the search paths given with --extra-prog-path,
+      e.g. '--extra-prog-path=/opt/llvm/bin'.
+
+  (P) The program found in the PATH environment variable.
+
+We arrange this as follows:
+
+  1. Cabal puts internal build tools at the front of the program search path,
+     and configures them as the programs of the same name, with
+     'addInternalBuildTools'. (This is a bit of a special case, as it happens
+     when building, not at configure time.)
+  2. The rest of B & E is seen by Cabal as a single list that it gets given
+     (see 'configProgramPathExtra'), which comes before P in the program search
+     path. The caller must put the directories of external build tools first in
+     this list.
+  3. C is not part of the program search path: a program that comes bundled
+     with the compiler has a 'programFindLocation' that looks next to the
+     compiler before the program search path (see 'guessToolFromGhcPath').
+  4. The build tools that a package requires are looked for in the directories
+     of B and E first (see 'configureBuildTools'). Technically this does mean
+     that, for build tools specifically, E comes before C. This doesn't really
+     matter in practice; e.g. when using cabal-install the build tools will have
+     been already built and placed in the appropriate directory, so we never
+     fall back to E.
+
+B takes precedence over C, E and P to ensure that build tools that were solved
+for are used (e.g. to ensure the build tool has the exact version requested by
+the user, as in #9756).
+C takes precedence over E and P so that the programs bundled with the compiler
+match the compiler (e.g. `haddock` and `ghc-pkg`).
+E takes precedence over P to allow users to customise program locations.
+-}
 
 -- -----------------------------------------------------------------------------
 -- Helper functions for configure
@@ -2446,6 +2497,39 @@ combinedConstraints constraints dependencies installedPackages = do
 
 -- -----------------------------------------------------------------------------
 -- Configuring program dependencies
+
+-- | Configure the build tools required by a package.
+--
+-- A build tool overrides a program of the same name that comes bundled with
+-- the compiler: see (B) in Note [Program search paths].
+configureBuildTools
+  :: Verbosity
+  -> [LegacyExeDependency]
+  -> ProgramDb
+  -> IO ProgramDb
+configureBuildTools verbosity deps progdb0 =
+  foldM configureBuildTool progdb0 deps
+  where
+    searchDirs =
+      [dir | dir@(ProgramSearchPathDir _) <- getProgramSearchPath progdb0]
+    configureBuildTool progdb (LegacyExeDependency toolName _) =
+      case lookupKnownProgram toolName progdb of
+        Nothing -> return progdb
+        Just prog
+          | isJust (userSpecifiedPath prog progdb) -> return progdb
+          | otherwise -> do
+              location <- findProgramOnSearchPath verbosity searchDirs toolName
+              case location of
+                Nothing -> return progdb
+                Just (path, _)
+                  -- The same program was already configured: nothing to do.
+                  | fmap programPath (lookupProgram prog progdb) == Just path ->
+                      return progdb
+                  | otherwise ->
+                      configureProgram
+                        verbosity
+                        prog{programFindLocation = \_ _ -> return location}
+                        progdb
 
 configureRequiredPrograms
   :: Verbosity
