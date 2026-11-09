@@ -1219,11 +1219,17 @@ feature was added.
     :synopsis: Add directories to program search path.
     :since: 1.18
 
-    A list of directories to search for extra required programs. Most
-    users should not need this, as programs like ``happy`` and ``alex``
-    will automatically be installed and added to the path. This can be
-    useful if a ``Custom`` setup script relies on an exotic extra
-    program.
+    A list of directories to search for extra required programs, before the
+    directories in ``PATH``. Most users should not need this, as programs like
+    ``happy`` and ``alex`` will automatically be installed, and the build tools
+    of a package (``build-tool-depends``) are found before the programs in
+    these directories.
+
+    The programs that Cabal runs for a package also get these directories in
+    their ``PATH``. They are not added to the ``PATH`` of the ``Setup`` script
+    itself (when it is built against Cabal 3.20 or later): a ``Custom`` setup
+    script that relies on an exotic extra program should look it up in the
+    program database that Cabal configured.
 
     The command line variant of this flag is ``--extra-prog-path=PATH``,
     which can be specified multiple times.
