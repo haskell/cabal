@@ -575,6 +575,9 @@ data GhcOptions = GhcOptions
 
     ghcOptGHCiScripts :: [FilePath]
   -- ^ Extra GHCi startup scripts; the @-ghci-script@ flag
+  , ghcOptGHCiLoadInitialTargets :: Flag Bool
+  -- ^ Whether the initial given targets should be immediately
+  -- loaded on GHCi startup.
   , ------------------------
     -- Redirecting outputs
 
@@ -1016,14 +1019,17 @@ renderGhcOptions comp _platform@(Platform _arch os) opts
           concat
             [ ["-ghci-script", Text.pack script] | script <- ghcOptGHCiScripts opts
             ]
+        , concat
+            [ replLoadInitialTargetsFlag | compilerSupportsLoadInitialTargets
+            ]
         , ---------------
           -- Inputs
 
           -- Specify the input file(s) first, so that in ghci the `main-is` module is
           -- in scope instead of the first module defined in `other-modules`.
-          map (Text.pack . u) $ flags ghcOptInputFiles
+          concat [map (Text.pack . u) $ flags ghcOptInputFiles | not omitHaskellSources]
         , concat [["-x", "hs", Text.pack (u script)] | script <- flags ghcOptInputScripts]
-        , [Text.pack (prettyShow modu) | modu <- flags ghcOptInputModules]
+        , [Text.pack (prettyShow modu) | not omitHaskellSources, modu <- flags ghcOptInputModules]
         , concat [["-o", Text.pack (u out)] | out <- flag ghcOptOutputFile]
         , concat [["-dyno", Text.pack out] | out <- flag ghcOptOutputDynFile]
         , -- unit files
@@ -1042,6 +1048,28 @@ renderGhcOptions comp _platform@(Platform _arch os) opts
     flag flg = flagToList (flg opts)
     flags flg = fromNubListR . flg $ opts
     flagBool flg = fromFlagOrDefault False (flg opts)
+
+    compilerSupportsLoadInitialTargets =
+      case compilerCompatVersion GHC comp of
+        -- GHC 9.14 is the first version which supports `-fload-initial-targets` flag.
+        Just version -> version >= mkVersion [9, 14, 1]
+        Nothing -> False
+
+    -- By default, we load all targets.
+    shouldLoadInitialTargets =
+      fromFlagOrDefault True (ghcOptGHCiLoadInitialTargets opts)
+
+    replLoadInitialTargetsFlag =
+      case ghcOptGHCiLoadInitialTargets opts of
+        NoFlag -> []
+        Flag True -> ["-fload-initial-targets"]
+        Flag False -> ["-fno-load-initial-targets"]
+
+    omitHaskellSources =
+      -- If the user requests `--repl-no-load` (i.e. `-fno-load-initial-targets`),
+      -- but the ghc version doesn't support the flag `-fno-load-initial-targets`, then
+      -- we omit Haskell sources such as modules and file targets to emulate the flag.
+      not shouldLoadInitialTargets && not compilerSupportsLoadInitialTargets
 
 verbosityOpts :: VerbosityLevel -> [Text]
 verbosityOpts verbosity
