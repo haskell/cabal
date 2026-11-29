@@ -883,7 +883,7 @@ resolveDependencies platform comp pkgConfigDB params = do
             enableBj
             solveExes
             order
-            verbosity
+            (verbosity >= Verbose)
             (PruneAfterFirstSuccess False)
         )
         platform
