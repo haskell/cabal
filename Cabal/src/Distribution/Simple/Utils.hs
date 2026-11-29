@@ -301,6 +301,7 @@ import System.IO
   , stderr
   , stdin
   , stdout
+  , withBinaryFile
   )
 import System.IO.Error
 import System.IO.Unsafe
@@ -2073,8 +2074,11 @@ rewriteFileEx verbosity path =
 rewriteFileLBS :: Verbosity -> FilePath -> BS.ByteString -> IO ()
 rewriteFileLBS verbosity path newContent =
   flip catchIO mightNotExist $ do
-    existingContent <- annotateIO verbosity $ BS.readFile path
-    _ <- evaluate (BS.length existingContent)
+    existingContent <- annotateIO verbosity $
+      withBinaryFile path ReadMode $ \h -> do
+        content <- BS.hGetContents h
+        _ <- evaluate (BS.length content)
+        return content
     unless (existingContent == newContent) $
       annotateIO verbosity $
         writeFileAtomic path newContent
