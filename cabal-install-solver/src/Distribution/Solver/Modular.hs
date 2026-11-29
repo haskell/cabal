@@ -69,7 +69,7 @@ import Distribution.System
          ( Platform(..) )
 import Distribution.Simple.Setup
          ( BooleanFlag(..) )
-import Distribution.Simple.Utils
+import Distribution.Utils.Generic
     ( ordNubBy )
 import Distribution.Verbosity
 import Distribution.Solver.Modular.Message ( renderSummarizedMessage )
