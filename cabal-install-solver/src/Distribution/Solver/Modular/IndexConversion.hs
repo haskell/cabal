@@ -22,7 +22,7 @@ import Distribution.Types.MungedPackageId            -- from Cabal
 import Distribution.Types.MungedPackageName          -- from Cabal
 import Distribution.PackageDescription               -- from Cabal
 import Distribution.PackageDescription.Configuration
-import qualified Distribution.Simple.PackageIndex as SI
+import Distribution.Solver.Types.InstalledPackages
 import Distribution.System
 
 import           Distribution.Solver.Types.ComponentDeps
@@ -58,7 +58,7 @@ import qualified Distribution.Types.BuildInfo.Lens as L
 -- explicitly requested.
 convPIs :: OS -> Arch -> CompilerInfo -> Map PN [LabeledPackageConstraint]
         -> ShadowPkgs -> StrongFlags -> SolveExecutables
-        -> SI.InstalledPackageIndex -> CI.PackageIndex (SourcePackage loc)
+        -> InstalledPackages -> CI.PackageIndex (SourcePackage loc)
         -> Index
 convPIs os arch comp constraints sip strfl solveExes iidx sidx =
   mkIndex $
@@ -66,15 +66,16 @@ convPIs os arch comp constraints sip strfl solveExes iidx sidx =
 
 -- | Convert a Cabal installed package index to the simpler,
 -- more uniform index format of the solver.
-convIPI' :: ShadowPkgs -> SI.InstalledPackageIndex -> [(PN, I, PInfo)]
+convIPI' :: ShadowPkgs -> InstalledPackages -> [(PN, I, PInfo)]
 convIPI' (ShadowPkgs sip) idx =
     -- apply shadowing whenever there are multiple installed packages with
     -- the same version
     [ maybeShadow (convIP idx pkg)
     -- IMPORTANT to get internal libraries. See
     -- Note [Index conversion with internal libraries]
-    | (_, pkgs) <- SI.allPackagesBySourcePackageIdAndLibName idx
-    , (maybeShadow, pkg) <- zip (id : repeat shadow) pkgs ]
+    | byLibName <- M.elems (installedPackagesBySourcePackageIdAndLibName idx)
+    , pkgs <- M.elems byLibName
+    , (maybeShadow, pkg) <- zip (id : repeat shadow) (toList pkgs) ]
   where
 
     -- shadowing is recorded in the package info
@@ -90,7 +91,7 @@ convId ipi = (pn, I ver $ Inst $ IPI.installedUnitId ipi)
         pn = encodeCompatPackageName mpn
 
 -- | Convert a single installed package into the solver-specific format.
-convIP :: SI.InstalledPackageIndex -> IPI.InstalledPackageInfo -> (PN, I, PInfo)
+convIP :: InstalledPackages -> IPI.InstalledPackageInfo -> (PN, I, PInfo)
 convIP idx ipi =
   case traverse (convIPId (DependencyReason pn M.empty S.empty) comp idx) (IPI.depends ipi) of
         Left u    -> (pn, i, PInfo [] M.empty M.empty (Just (Broken u)))
@@ -144,9 +145,9 @@ convIP idx ipi =
 -- May return Nothing if the package can't be found in the index. That
 -- indicates that the original package having this dependency is broken
 -- and should be ignored.
-convIPId :: DependencyReason PN -> Component -> SI.InstalledPackageIndex -> UnitId -> Either UnitId (FlaggedDep PN)
+convIPId :: DependencyReason PN -> Component -> InstalledPackages -> UnitId -> Either UnitId (FlaggedDep PN)
 convIPId dr comp idx ipid =
-  case SI.lookupUnitId idx ipid of
+  case M.lookup ipid (installedPackagesByUnitId idx) of
     Nothing  -> Left ipid
     Just ipi -> let (pn, i) = convId ipi
                     name = ExposedLib LMainLibName  -- TODO: Handle sub-libraries.
