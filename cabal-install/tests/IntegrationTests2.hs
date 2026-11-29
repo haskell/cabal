@@ -226,6 +226,7 @@ tests config =
       , testCase "Haddock output settings" (testHaddockOutputSettings config)
       , testCase "cabal haddock" (testHaddockBuildCache config)
       , testCase "cabal haddock with a sublibrary dependency" (testHaddockSublibraryBuildCache config)
+      , testCase "cabal haddock with a chain of dependencies" (testHaddockDependencyChainBuildCache config)
       ]
   , dependentTestGroup
       "haddock-project"
@@ -3219,3 +3220,10 @@ testHaddockBuildCache config = withDocumentationProject "documentation-cache/lib
 testHaddockSublibraryBuildCache :: ProjectConfig -> Assertion
 testHaddockSublibraryBuildCache config =
   withDocumentationProject "documentation-cache/sublibrary" config (const assertBuildUpToDateAfterHaddock)
+
+-- | A build after cabal haddock is up to date, also for a chain of
+-- dependencies within the project: q depends on p:dependency, which
+-- depends on p.
+testHaddockDependencyChainBuildCache :: ProjectConfig -> Assertion
+testHaddockDependencyChainBuildCache config =
+  withDocumentationProject "documentation-cache/chain" config (const assertBuildUpToDateAfterHaddock)
