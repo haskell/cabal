@@ -15,7 +15,7 @@ main = setupAndCabalTest $ do
     assertOutputDoesNotContain "unknown section type"
         =<< setup' "configure" ["--enable-benchmarks"]
     lbi <- getLocalBuildInfoM
-    let (gotBenchmarkName, gotBenchmark) = head $ Map.toList $ benchmarks (localPkgDescr lbi)
+    let (gotBenchmarkName, gotBenchmark) = head $ Map.toList $ benchmarks (packageComponents (localPkgDescr lbi))
     assertEqual "benchmarkName"
                 (mkComponentNameOf "dummy")
                 gotBenchmarkName

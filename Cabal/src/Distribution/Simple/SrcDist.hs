@@ -43,6 +43,10 @@ module Distribution.Simple.SrcDist
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Compat.Lens (over)
+import qualified Distribution.Types.BuildInfo.Lens as L
+import qualified Distribution.Types.Library.Lens as L
+
 import Distribution.ModuleName
 import Distribution.Package
 import Distribution.PackageDescription
@@ -289,11 +293,11 @@ listPackageSources' verbosity rip mbWorkDir pkg_descr pps =
     cwd = maybe "." getSymbolicPath mbWorkDir
     -- We have to deal with all libs and executables, so we have local
     -- versions of these functions that ignore the 'buildable' attribute:
-    withAllLib action = traverse action (allLibraries pkg_descr)
-    withAllFLib action = traverse action (foreignLibs pkg_descr)
-    withAllExe action = traverse action (executables pkg_descr)
-    withAllTest action = traverse action (testSuites pkg_descr)
-    withAllBenchmark action = traverse action (benchmarks pkg_descr)
+    withAllLib action = traverse action (allLibraries (packageComponents pkg_descr))
+    withAllFLib action = traverse action (foreignLibs (packageComponents pkg_descr))
+    withAllExe action = traverse action (executables (packageComponents pkg_descr))
+    withAllTest action = traverse action (testSuites (packageComponents pkg_descr))
+    withAllBenchmark action = traverse action (benchmarks (packageComponents pkg_descr))
 
 -- | Prepare a directory tree of source files.
 prepareTree
@@ -411,11 +415,7 @@ filterAutogenModules pkg_descr0 =
   mapLib filterAutogenModuleLib $
     mapAllBuildInfo filterAutogenModuleBI pkg_descr0
   where
-    mapLib f pkg =
-      pkg
-        { library = fmap f (library pkg)
-        , subLibraries = fmap f (subLibraries pkg)
-        }
+    mapLib = over L.traverseLibraries
     filterAutogenModuleLib lib =
       lib
         { exposedModules = filter (filterFunction (libBuildInfo lib)) (exposedModules lib)
@@ -612,18 +612,4 @@ tarBallName = prettyShow . packageId
 mapAllBuildInfo
   :: (BuildInfo -> BuildInfo)
   -> (PackageDescription -> PackageDescription)
-mapAllBuildInfo f pkg =
-  pkg
-    { library = fmap mapLibBi (library pkg)
-    , subLibraries = fmap mapLibBi (subLibraries pkg)
-    , foreignLibs = fmap mapFLibBi (foreignLibs pkg)
-    , executables = fmap mapExeBi (executables pkg)
-    , testSuites = fmap mapTestBi (testSuites pkg)
-    , benchmarks = fmap mapBenchBi (benchmarks pkg)
-    }
-  where
-    mapLibBi lib = lib{libBuildInfo = f (libBuildInfo lib)}
-    mapFLibBi flib = flib{foreignLibBuildInfo = f (foreignLibBuildInfo flib)}
-    mapExeBi exe = exe{buildInfo = f (buildInfo exe)}
-    mapTestBi tst = tst{testBuildInfo = f (testBuildInfo tst)}
-    mapBenchBi bm = bm{benchmarkBuildInfo = f (benchmarkBuildInfo bm)}
+mapAllBuildInfo = over L.traverseBuildInfos

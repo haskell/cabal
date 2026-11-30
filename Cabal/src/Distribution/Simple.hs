@@ -813,14 +813,14 @@ sanityCheckHookedBuildInfo
   :: Verbosity -> PackageDescription -> HookedBuildInfo -> IO ()
 sanityCheckHookedBuildInfo
   verbosity
-  (PackageDescription{library = Nothing})
+  (PackageDescription{packageComponents = PackageComponents{library = Nothing}})
   (Just _, _) =
     dieWithException verbosity NoLibraryForPackage
 sanityCheckHookedBuildInfo verbosity pkg_descr (_, hookExes)
   | exe1 : _ <- nonExistent =
       dieWithException verbosity $ SanityCheckHookedBuildInfo exe1
   where
-    nonExistent = filter (`Map.notMember` executables pkg_descr) (ordNub (map fst hookExes))
+    nonExistent = filter (`Map.notMember` executables (packageComponents pkg_descr)) (ordNub (map fst hookExes))
 sanityCheckHookedBuildInfo _ _ _ = return ()
 
 -- | Try to read the 'localBuildInfoFile'
@@ -1155,7 +1155,7 @@ defaultInstallHook_setupHooks inst_hooks verbHandles pkg_descr localbuildinfo _ 
           , regPackageDB = installPackageDB flags
           , registerCommonFlags = installCommonFlags flags
           }
-  when (hasLibs pkg_descr) $
+  when (hasLibs (packageComponents pkg_descr)) $
     registerWithHandles verbHandles pkg_descr localbuildinfo registerFlags
 
 defaultBuildHook
@@ -1202,7 +1202,7 @@ defaultRegHook
   -> RegisterFlags
   -> IO ()
 defaultRegHook verbHandles pkg_descr localbuildinfo _ flags
-  | hasLibs pkg_descr =
+  | hasLibs (packageComponents pkg_descr) =
       registerWithHandles verbHandles pkg_descr localbuildinfo flags
   | otherwise =
       setupMessage

@@ -661,12 +661,10 @@ testTargetSelectorAmbiguous reportSubCase = do
               { gpdPackageHeader = emptyPackageHeader{package = pkgid}
               , gpdScannedVersion = Nothing
               , genPackageFlags = []
-              , condLibrary = Nothing
-              , condSubLibraries = mempty
-              , condForeignLibs = mempty
-              , condExecutables = (`CondNode` []) <$> Map.fromList exes
-              , condTestSuites = mempty
-              , condBenchmarks = mempty
+              , gpdComponents =
+                  (emptyPackageComponents :: PackageComponents (CondTree ConfVar))
+                    { executables = (`CondNode` []) <$> Map.fromList exes
+                    }
               }
         }
       where

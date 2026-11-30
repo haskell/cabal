@@ -428,7 +428,7 @@ depsFromProjectContext verbosity projectConfig = do
 depsFromPkgDesc :: Verbosity -> PackageId -> GenericPackageDescription -> ComponentTarget -> IO [CandidateOutdatedDependency]
 depsFromPkgDesc verbosity pkgId gpd t@(ComponentTarget cname _subtarget) = do
   let pd = flattenPackageDescription gpd
-      bd = targetBuildDepends (componentBuildInfo (getComponent pd cname))
+      bd = targetBuildDepends (componentBuildInfo (getComponent (packageComponents pd) cname))
   debug
     verbosity
     "Reading the list of dependencies from the package description"

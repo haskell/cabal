@@ -361,7 +361,7 @@ mkTargetInfo pkg_descr _lbi clbi =
     , -- NB: @pkg_descr@, not @localPkgDescr lbi@!
       targetComponent =
         getComponent
-          pkg_descr
+          (packageComponents pkg_descr)
           (componentLocalName clbi)
     }
 

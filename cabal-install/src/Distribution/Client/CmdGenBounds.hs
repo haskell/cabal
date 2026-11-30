@@ -207,7 +207,7 @@ getBoundsForComponent tgt pkg pkgVersionMap =
     boundsResult = GenBoundsResult (packageId pkg) tgt
 
 buildInfoForTarget :: PackageDescription -> ComponentTarget -> BuildInfo
-buildInfoForTarget pd (ComponentTarget cname _) = componentBuildInfo $ getComponent pd cname
+buildInfoForTarget pd (ComponentTarget cname _) = componentBuildInfo $ getComponent (packageComponents pd) cname
 
 -- | This defines what a 'TargetSelector' means for the @gen-bounds@ command.
 -- Copy of selectPackageTargets from CmdBuild.hs

@@ -143,7 +143,7 @@ install_setupHooks
       copydest = fromFlag (copyDest flags)
 
       checkHasLibsOrExes =
-        unless (hasLibs pkg_descr || hasForeignLibs pkg_descr || hasExes pkg_descr) $
+        unless (hasLibs (packageComponents pkg_descr) || hasForeignLibs (packageComponents pkg_descr) || hasExes (packageComponents pkg_descr)) $
           warn verbosity "No executables and no library found. Nothing to do."
 
 -- | Copy package global files.

@@ -53,7 +53,7 @@ needElaboratedConfiguredPackage elab =
 
 needElaboratedPackage :: ElaboratedConfiguredPackage -> ElaboratedPackage -> Rebuild ()
 needElaboratedPackage elab epkg =
-  traverse_ (needComponent (packageHeader pkg_descr)) (enabledComponents pkg_descr enabled)
+  traverse_ (needComponent (packageHeader pkg_descr)) (enabledComponents (packageComponents pkg_descr) enabled)
   where
     pkg_descr :: PackageDescription
     pkg_descr = elabPkgDescription elab
@@ -71,7 +71,7 @@ needElaboratedComponent elab ecomp =
     pkg_descr :: PackageDescription
     pkg_descr = elabPkgDescription elab
     mb_comp :: Maybe Component
-    mb_comp = fmap (getComponent pkg_descr) (compComponentName ecomp)
+    mb_comp = fmap (getComponent (packageComponents pkg_descr)) (compComponentName ecomp)
 
 needComponent :: PackageHeader -> Component -> Rebuild ()
 needComponent pkg_descr comp =

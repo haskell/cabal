@@ -150,8 +150,15 @@ import Distribution.Types.ComponentName
 -- For amendGPD
 import Distribution.PackageDescription
        (CondTree (..))
+#if MIN_VERSION_Cabal(3,19,0)
+import Distribution.Types.GenericPackageDescription
+       (GenericPackageDescription (gpdComponents))
+import Distribution.Types.PackageComponents
+       (PackageComponents (testSuites))
+#else
 import Distribution.Types.GenericPackageDescription
        (GenericPackageDescription (condTestSuites))
+#endif
 
 import Distribution.Version
        (mkVersion)
@@ -617,7 +624,9 @@ amendGPD _ gpd = gpd
 #else
 amendGPD testSuiteName gpd = gpd
 #if MIN_VERSION_Cabal(3,19,0)
-    { condTestSuites = Map.mapWithKey (\n t -> snd (f (n, t))) (condTestSuites gpd)
+    { gpdComponents = (gpdComponents gpd)
+        { testSuites = Map.mapWithKey (\n t -> snd (f (n, t))) (testSuites (gpdComponents gpd))
+        }
 #else
     { condTestSuites = map f (condTestSuites gpd)
 #endif

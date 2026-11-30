@@ -180,6 +180,7 @@ import Distribution.Client.Version
 import Distribution.Package (packageId)
 import Distribution.PackageDescription
   ( BuildType (..)
+  , PackageDescription (packageComponents)
   , buildable
   )
 
@@ -1038,7 +1039,7 @@ componentNamesFromLBI verbosity mbWorkDir distPref targetsDescr compPred = do
             map LBI.componentName
               . filter (buildable . LBI.componentBuildInfo)
               . filter compPred
-              $ LBI.pkgComponents pkgDescr
+              $ LBI.pkgComponents (packageComponents pkgDescr)
       if null names
         then do
           notice verbosity $

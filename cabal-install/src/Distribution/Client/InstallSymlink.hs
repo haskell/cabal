@@ -185,7 +185,7 @@ symlinkBinaries
             _ -> False
         , let pkg :: PackageDescription
               pkg = pkgDescription cpkg
-        , (publicExeName, exe) <- Map.toList (PackageDescription.executables pkg)
+        , (publicExeName, exe) <- Map.toList (PackageDescription.executables (PackageDescription.packageComponents pkg))
         , PackageDescription.buildable (PackageDescription.buildInfo exe)
         ]
 
@@ -215,7 +215,7 @@ symlinkBinaries
         defaultDirs <-
           InstallDirs.defaultInstallDirs
             (fromFlagOrDefault defaultUserInstall (configUserInstall configFlags))
-            (PackageDescription.hasLibs pkg)
+            (PackageDescription.hasLibs (PackageDescription.packageComponents pkg))
         let templateDirs =
               InstallDirs.combineInstallDirs
                 fromFlagOrDefault

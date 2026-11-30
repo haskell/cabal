@@ -115,8 +115,9 @@ import Distribution.Types.ComponentName
 import qualified Distribution.Types.Executable as PD
   ( buildInfo
   )
+import qualified Distribution.Types.PackageComponents as PD (PackageComponents (executables))
 import qualified Distribution.Types.PackageDescription as PD
-  ( executables
+  ( packageComponents
   )
 import Distribution.Types.UnitId
   ( UnitId
@@ -321,7 +322,7 @@ runAction flags targetAndArgs globalFlags = do
       internalToolDepsOfThisExe
         | ElabPackage{} <- elabPkgOrComp pkg
         , let pkg_descr = elabPkgDescription pkg
-        , Just thisExe <- Map.lookup (ComponentNameOf selectedComponent) $ PD.executables pkg_descr
+        , Just thisExe <- Map.lookup (ComponentNameOf selectedComponent) $ PD.executables (PD.packageComponents pkg_descr)
         , let thisExeBI = PD.buildInfo thisExe =
             [ binDirectoryFor (distDirLayout baseCtx) (elaboratedShared buildCtx) pkg depExeNm
             | depExe <- getAllInternalToolDependencies pkg_descr thisExeBI

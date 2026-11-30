@@ -33,8 +33,8 @@ md5Check proxy md5Int = structureHash proxy @?= md5FromInteger md5Int
 
 md5CheckGenericPackageDescription :: Proxy GenericPackageDescription -> Assertion
 md5CheckGenericPackageDescription proxy = md5Check proxy
-    0xe4f033345a3765c9b3182f669467bea4
+    0x89aabd76972e80ec926c73248a2dfaa4
 
 md5CheckLocalBuildInfo :: Proxy LocalBuildInfo -> Assertion
 md5CheckLocalBuildInfo proxy = md5Check proxy
-    0xb5c239bdbbf28023ca1188f40a3daf3a
+    0x6033022957eb2ae90fe0e76aee7d6e57

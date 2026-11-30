@@ -75,7 +75,7 @@ test args verbHandles pkg_descr lbi0 flags = do
       machineTemplate = fromFlag $ testMachineLog flags
       testLogDir = distPref </> makeRelativePathEx "test"
       testNames = args
-      pkgTests = PD.testSuites pkg_descr
+      pkgTests = PD.testSuites (PD.packageComponents pkg_descr)
       enabledTests = LBI.enabledTestLBIs pkg_descr lbi
       -- We must add the internalPkgDB to the package database stack to lookup
       -- the path to HPC dirs of libraries local to this package
@@ -120,11 +120,11 @@ test args verbHandles pkg_descr lbi0 flags = do
                 , logFile = ""
                 }
 
-  unless (PD.hasTests pkg_descr) $ do
+  unless (PD.hasTests (PD.packageComponents pkg_descr)) $ do
     notice verbosity "Package has no test suites."
     exitSuccess
 
-  when (PD.hasTests pkg_descr && null enabledTests) $
+  when (PD.hasTests (PD.packageComponents pkg_descr) && null enabledTests) $
     dieWithException verbosity NoTestSuitesEnabled
 
   testsToRun <- case testNames of

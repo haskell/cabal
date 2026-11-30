@@ -498,7 +498,7 @@ pkgComponentInfo pkg =
     , cinfoCxxFiles = map getSymbolicPath $ cxxSources bi
     , cinfoJsFiles = map getSymbolicPath $ jsSources bi
     }
-  | c <- pkgComponents pkg
+  | c <- pkgComponents (packageComponents pkg)
   , let bi = componentBuildInfo c
   ]
 
@@ -1051,7 +1051,7 @@ checkBuildTargets
               Just reason -> Right (cname, reason)
             | target <- targets
             , let target'@(cname, _) = swizzleTarget target
-            , let comp = getComponent pkg_descr cname
+            , let comp = getComponent (packageComponents pkg_descr) cname
             ]
 
     case disabled of

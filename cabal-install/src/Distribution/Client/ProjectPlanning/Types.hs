@@ -409,7 +409,7 @@ elabRequiresRegistration elab =
       -- target actually depends on lib:cpphs.
       build_target
         || ( elabBuildStyle elab == BuildAndInstall
-              && Cabal.hasPublicLib (elabPkgDescription elab)
+              && Cabal.hasPublicLib (Cabal.packageComponents (elabPkgDescription elab))
            )
         -- the next sub-condition below is currently redundant
         -- (see discussion in #5604 for more details), but it's
@@ -433,7 +433,7 @@ elabRequiresRegistration elab =
         else -- Empty build targets mean we build /everything/;
         -- that means we have to look more carefully to see
         -- if there is anything to register
-          Cabal.hasLibs (elabPkgDescription elab)
+          Cabal.hasLibs (Cabal.packageComponents (elabPkgDescription elab))
     -- NB: this means we DO NOT reregister if you just built a
     -- single file
     is_lib_target (ComponentTarget cn WholeComponent) = is_lib cn

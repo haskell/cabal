@@ -115,7 +115,8 @@ import Distribution.Fields
   , readFields
   )
 import Distribution.PackageDescription
-  ( ignoreConditions
+  ( PackageComponents (..)
+  , ignoreConditions
   )
 import Distribution.PackageDescription.FieldGrammar
   ( executableFieldGrammar
@@ -604,7 +605,7 @@ fakeProjectSourcePackage projectRoot = sourcePackage
 -- | Find the path of an exe that has been relocated with a "-o" option
 movedExePath :: ExecutableName -> DistDirLayout -> ElaboratedSharedConfig -> ElaboratedConfiguredPackage -> Maybe FilePath
 movedExePath selectedComponent distDirLayout elabShared elabConfigured = do
-  exe <- Map.lookup selectedComponent . executables $ elabPkgDescription elabConfigured
+  exe <- Map.lookup selectedComponent . executables . packageComponents $ elabPkgDescription elabConfigured
   let CompilerId flavor _ = (compilerId . pkgConfigCompiler) elabShared
   opts <- lookup flavor (perCompilerFlavorToList . options $ buildInfo exe)
   let projectRoot = distProjectRootDirectory distDirLayout

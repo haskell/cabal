@@ -1189,7 +1189,7 @@ configuredPackageProblems
             --
             filter
               ((/= thisPkgName) . dependencyName)
-              (PD.enabledBuildDepends resolvedPkg compSpec)
+              (PD.enabledBuildDepends (PD.packageComponents resolvedPkg) compSpec)
               ++ maybe [] PD.setupDepends (PD.setupBuildInfo (PD.packageHeader resolvedPkg))
           Left _ ->
             error "configuredPackageInvalidDeps internal error"

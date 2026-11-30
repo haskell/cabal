@@ -620,7 +620,7 @@ generateCode codeGens nm pdesc bi lbi clbi verbosity = do
   unless (null codeGens) $ createDirectoryIfMissingVerbose verbosity True $ i tgtDir
   (tgtDir,) . concat <$> mapM go codeGens
   where
-    allLibs = toList (library pdesc) ++ Map.elems (subLibraries pdesc)
+    allLibs = toList (library (packageComponents pdesc)) ++ Map.elems (subLibraries (packageComponents pdesc))
     dependencyLibs = filter (const True) allLibs -- intersect with componentPackageDeps of clbi
     srcDirs = concatMap (hsSourceDirs . libBuildInfo) dependencyLibs
     nm' = unComponentNameOf nm
@@ -856,10 +856,13 @@ testSuiteLibV09AsLibAndExe
               (packageHeader pkg_descr)
                 { package = (package (packageHeader pkg_descr)){pkgName = pkgName'}
                 }
-          , executables = mempty
-          , testSuites = mempty
-          , library = Just lib
-          , subLibraries = mempty
+          , packageComponents =
+              (packageComponents pkg_descr)
+                { executables = mempty
+                , testSuites = mempty
+                , library = Just lib
+                , subLibraries = mempty
+                }
           }
       ipi = inplaceInstalledPackageInfo ForDevelopment inplaceDir distPref pkg (mkAbiHash "") LMainLibName lib lbi libClbi
       testLibDep =

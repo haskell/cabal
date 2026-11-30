@@ -20,7 +20,7 @@ main = setupTest $ do
         =<< setup' "configure" []
     lbi <- getLocalBuildInfoM
 
-    let Just gotLib = library (localPkgDescr lbi)
+    let Just gotLib = library (packageComponents (localPkgDescr lbi))
         bi = libBuildInfo gotLib
     assertEqual "defaultLanguage" (Just Haskell2010) (defaultLanguage bi)
     forM_ (targetBuildDepends bi) $ \(Dependency pn vr _) ->

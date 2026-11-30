@@ -898,7 +898,7 @@ preprocessExtras verbosity comp lbi = case comp of
     -- foobar/foo.c, this test will incorrectly exclude it.  But I
     -- didn't want to break BC...
     not_sub p = and [not (pre `isPrefixOf` p) | pre <- component_dirs]
-    component_dirs = component_names (localPkgDescr lbi)
+    component_dirs = component_names (packageComponents (localPkgDescr lbi))
     -- TODO: libify me
     component_names pkg_descr =
       map unComponentNameOf (Map.keys (subLibraries pkg_descr))

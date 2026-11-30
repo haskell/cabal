@@ -28,37 +28,43 @@ import Distribution.Types.PackageDescription (PackageDescription)
 import Distribution.Types.TestSuite (TestSuite, testModules)
 import Distribution.Types.TestSuite.Lens (testBuildInfo)
 
+import Distribution.Types.PackageComponents (PackageComponents)
+import qualified Distribution.Types.PackageComponents.Lens as PC
 import qualified Distribution.Types.PackageDescription as T
 
 library :: Lens' PackageDescription (Maybe Library)
-library f s = fmap (\x -> s{T.library = x}) (f (T.library s))
+library = packageComponents . PC.library
 {-# INLINE library #-}
 
 subLibraries :: Lens' PackageDescription (Map SubLibraryName Library)
-subLibraries f s = fmap (\x -> s{T.subLibraries = x}) (f (T.subLibraries s))
+subLibraries = packageComponents . PC.subLibraries
 {-# INLINE subLibraries #-}
 
 executables :: Lens' PackageDescription (Map ExecutableName Executable)
-executables f s = fmap (\x -> s{T.executables = x}) (f (T.executables s))
+executables = packageComponents . PC.executables
 {-# INLINE executables #-}
 
 foreignLibs :: Lens' PackageDescription (Map ForeignLibName ForeignLib)
-foreignLibs f s = fmap (\x -> s{T.foreignLibs = x}) (f (T.foreignLibs s))
+foreignLibs = packageComponents . PC.foreignLibs
 {-# INLINE foreignLibs #-}
 
 testSuites :: Lens' PackageDescription (Map TestSuiteName TestSuite)
-testSuites f s = fmap (\x -> s{T.testSuites = x}) (f (T.testSuites s))
+testSuites = packageComponents . PC.testSuites
 {-# INLINE testSuites #-}
 
 benchmarks :: Lens' PackageDescription (Map BenchmarkName Benchmark)
-benchmarks f s = fmap (\x -> s{T.benchmarks = x}) (f (T.benchmarks s))
+benchmarks = packageComponents . PC.benchmarks
 {-# INLINE benchmarks #-}
+
+packageComponents :: Lens' PackageDescription (PackageComponents Identity)
+packageComponents f s = fmap (\x -> s{T.packageComponents = x}) (f (T.packageComponents s))
+{-# INLINE packageComponents #-}
 
 -- | @since 3.0.0.0
 allLibraries :: Traversal' PackageDescription Library
-allLibraries f pd = mk <$> traverse f (T.library pd) <*> traverse f (T.subLibraries pd)
+allLibraries f pd = mk <$> traverse f (pd ^. library) <*> traverse f (pd ^. subLibraries)
   where
-    mk l ls = pd{T.library = l, T.subLibraries = ls}
+    mk l ls = pd & library .~ l & subLibraries .~ ls
 
 -- | @since 2.4
 componentModules :: Monoid r => ComponentName -> Getting r PackageDescription [ModuleName]

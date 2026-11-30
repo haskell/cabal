@@ -59,7 +59,7 @@ bench args verbHandles pkg_descr lbi flags = do
   curDir <- LBI.absoluteWorkingDirLBI lbi
   let verbosity = mkVerbosity verbHandles (fromFlag $ benchmarkVerbosity flags)
       benchmarkNames = args
-      pkgBenchmarks = PD.benchmarks pkg_descr
+      pkgBenchmarks = PD.benchmarks (PD.packageComponents pkg_descr)
       enabledBenchmarks = LBI.enabledBenchLBIs pkg_descr lbi
       mbWorkDir = flagToMaybe $ benchmarkWorkingDir flags
       i = interpretSymbolicPath mbWorkDir -- See Note [Symbolic paths] in Distribution.Utils.Path
@@ -123,11 +123,11 @@ bench args verbHandles pkg_descr lbi flags = do
         where
           name = unComponentNameOf bmName
 
-  unless (PD.hasBenchmarks pkg_descr) $ do
+  unless (PD.hasBenchmarks (PD.packageComponents pkg_descr)) $ do
     notice verbosity "Package has no benchmarks."
     exitSuccess
 
-  when (PD.hasBenchmarks pkg_descr && null enabledBenchmarks) $
+  when (PD.hasBenchmarks (PD.packageComponents pkg_descr) && null enabledBenchmarks) $
     dieWithException verbosity EnableBenchMark
 
   bmsToRun <- case benchmarkNames of

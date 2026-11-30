@@ -22,6 +22,7 @@ import Distribution.Types.BuildInfo
 import Distribution.Types.ComponentName
 import Distribution.Types.ComponentNameOf
 import Distribution.Types.LibraryName
+import Distribution.Types.PackageComponents
 
 import qualified Distribution.Types.BuildInfo.Lens as L
 
@@ -86,21 +87,13 @@ componentName (CBench n _) = CBenchName n
 
 -- | Sort components by kind: the main library, if any, and the others by
 -- name. A later component of the same kind and name replaces an earlier one.
-partitionComponents
-  :: [Component]
-  -> ( Maybe Library
-     , Map SubLibraryName Library
-     , Map ForeignLibName ForeignLib
-     , Map ExecutableName Executable
-     , Map TestSuiteName TestSuite
-     , Map BenchmarkName Benchmark
-     )
-partitionComponents = foldl' add (Nothing, mempty, mempty, mempty, mempty, mempty)
+partitionComponents :: [Component] -> PackageComponents Identity
+partitionComponents = foldl' add emptyPackageComponents
   where
-    add (l, ls, fs, es, ts, bs) c = case c of
-      CLib LMainLibName x -> (Just x, ls, fs, es, ts, bs)
-      CLib (LSubLibName n) x -> (l, Map.insert n x ls, fs, es, ts, bs)
-      CFLib n x -> (l, ls, Map.insert n x fs, es, ts, bs)
-      CExe n x -> (l, ls, fs, Map.insert n x es, ts, bs)
-      CTest n x -> (l, ls, fs, es, Map.insert n x ts, bs)
-      CBench n x -> (l, ls, fs, es, ts, Map.insert n x bs)
+    add pc c = case c of
+      CLib LMainLibName x -> pc{library = Just x}
+      CLib (LSubLibName n) x -> pc{subLibraries = Map.insert n x (subLibraries pc)}
+      CFLib n x -> pc{foreignLibs = Map.insert n x (foreignLibs pc)}
+      CExe n x -> pc{executables = Map.insert n x (executables pc)}
+      CTest n x -> pc{testSuites = Map.insert n x (testSuites pc)}
+      CBench n x -> pc{benchmarks = Map.insert n x (benchmarks pc)}

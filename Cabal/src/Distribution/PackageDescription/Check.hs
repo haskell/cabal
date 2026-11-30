@@ -232,12 +232,14 @@ checkGenericPackageDescription
           packageHeader_
           _gpdScannedVersion_
           genPackageFlags_
-          condLibrary_
-          condSubLibraries_
-          condForeignLibs_
-          condExecutables_
-          condTestSuites_
-          condBenchmarks_
+          ( PackageComponents
+              condLibrary_
+              condSubLibraries_
+              condForeignLibs_
+              condExecutables_
+              condTestSuites_
+              condBenchmarks_
+            )
         ) =
     do
       -- § Description and names.
@@ -972,17 +974,8 @@ pd2gpd pd = gpd
     gpd =
       emptyGenericPackageDescription
         { gpdPackageHeader = packageHeader pd
-        , condLibrary = fmap t2c (library pd)
-        , condSubLibraries = fmap t2c (subLibraries pd)
-        , condForeignLibs = fmap t2c (foreignLibs pd)
-        , condExecutables = fmap t2c (executables pd)
-        , condTestSuites = fmap t2c (testSuites pd)
-        , condBenchmarks = fmap t2c (benchmarks pd)
+        , gpdComponents = unconditionalComponents (packageComponents pd)
         }
-
-    -- From target to simple, unconditional CondTree.
-    t2c :: a -> CondTree ConfVar a
-    t2c a = CondNode a []
 
 -- checkMissingDocs will check that we don’t have an interesting file
 -- (changes.txt, Changelog.md, NEWS, etc.) in our work-tree which is not

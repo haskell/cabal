@@ -1096,7 +1096,7 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
         | fromFlagOrDefault False $ configIgnoreBuildTools cfg =
             []
         | otherwise = do
-            bi <- enabledBuildInfos pkg_descr0 enabled
+            bi <- enabledBuildInfos (packageComponents pkg_descr0) enabled
             -- First, we collect any tool dep that we know is external. This is,
             -- in practice:
             --
@@ -1139,7 +1139,7 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
     defaultInstallDirs'
       use_external_internal_deps
       (fromFlagOrDefault True (configUserInstall cfg))
-      (hasLibs pkg_descr2)
+      (hasLibs (packageComponents pkg_descr2))
   let
     installDirs =
       combineInstallDirs
@@ -1351,13 +1351,18 @@ addExtraIncludeLibDirsFromConfigFlags pkg_descr cfg =
                 <> extraBi
           }
    in pkg_descr
-        { library = modifyLib `fmap` library pkg_descr
-        , subLibraries = modifyLib <$> subLibraries pkg_descr
-        , executables = modifyExecutable <$> executables pkg_descr
-        , foreignLibs = modifyForeignLib <$> foreignLibs pkg_descr
-        , testSuites = modifyTestsuite <$> testSuites pkg_descr
-        , benchmarks = modifyBenchmark <$> benchmarks pkg_descr
+        { packageComponents =
+            PackageComponents
+              { library = modifyLib <$> library pc
+              , subLibraries = modifyLib <$> subLibraries pc
+              , executables = modifyExecutable <$> executables pc
+              , foreignLibs = modifyForeignLib <$> foreignLibs pc
+              , testSuites = modifyTestsuite <$> testSuites pc
+              , benchmarks = modifyBenchmark <$> benchmarks pc
+              }
         }
+  where
+    pc = packageComponents pkg_descr
 
 finalCheckPackage
   :: VerbosityHandles
@@ -1400,7 +1405,7 @@ finalCheckPackage
       -- TODO: Move this into a helper function.
       let langlist =
             ordNub $
-              mapMaybe defaultLanguage (enabledBuildInfos pkg_descr enabled)
+              mapMaybe defaultLanguage (enabledBuildInfos (packageComponents pkg_descr) enabled)
       let langs = unsupportedLanguages comp langlist
       unless (null langs) $
         dieWithException verbosity $
@@ -1409,14 +1414,14 @@ finalCheckPackage
             ordNub $
               concatMap
                 allExtensions
-                (enabledBuildInfos pkg_descr enabled)
+                (enabledBuildInfos (packageComponents pkg_descr) enabled)
       let exts = unsupportedExtensions comp extlist
       unless (null exts) $
         dieWithException verbosity $
           UnsupportedLanguageExtension (packageId pkg_descr) (compilerId comp) (map prettyShow exts)
 
       -- Check foreign library build requirements
-      let flibs = [flib | CFLib _ flib <- enabledComponents pkg_descr enabled]
+      let flibs = [flib | CFLib _ flib <- enabledComponents (packageComponents pkg_descr) enabled]
       let unsupportedFLibs = unsupportedForeignLibs comp compPlatform flibs
       unless (null unsupportedFLibs) $
         dieWithException verbosity $
@@ -1573,7 +1578,7 @@ configureComponents
             where
               relNote = case buildOS of
                 Windows
-                  | not (hasLibs pkg_descr)
+                  | not (hasLibs (packageComponents pkg_descr))
                       && isNothing isPrefixRelative ->
                       "  (fixed location)"
                 _ -> ""
@@ -1854,16 +1859,16 @@ checkCompilerProblems verbosity comp pkg_descr enabled = do
     ( renamingPackageFlagsSupported comp
         || all
           (all (isDefaultIncludeRenaming . mixinIncludeRenaming) . mixins)
-          (enabledBuildInfos pkg_descr enabled)
+          (enabledBuildInfos (packageComponents pkg_descr) enabled)
     )
     $ dieWithException verbosity CompilerDoesn'tSupportThinning
   when
-    ( any (not . null . reexportedModules) (allLibraries pkg_descr)
+    ( any (not . null . reexportedModules) (allLibraries (packageComponents pkg_descr))
         && not (reexportedModulesSupported comp)
     )
     $ dieWithException verbosity CompilerDoesn'tSupportReexports
   when
-    ( any (not . null . signatures) (allLibraries pkg_descr)
+    ( any (not . null . signatures) (allLibraries (packageComponents pkg_descr))
         && not (backpackSupported comp)
     )
     $ dieWithException verbosity CompilerDoesn'tSupportBackpack
@@ -1888,7 +1893,7 @@ selectDependencies
           partitionEithers $
             concat
               [ fmap (dep,) <$> status
-              | dep <- enabledBuildDepends pkg_descr enableSpec
+              | dep <- enabledBuildDepends (packageComponents pkg_descr) enableSpec
               , let status =
                       selectDependency
                         (package (packageHeader pkg_descr))
@@ -2561,22 +2566,25 @@ configurePkgconfigPackages verbosity pkg_descr progdb enabled
           (orLaterVersion $ mkVersion [0, 9, 0])
           progdb
       traverse_ requirePkg allpkgs
-      mlib' <- traverse addPkgConfigBILib (library pkg_descr)
-      libs' <- traverse addPkgConfigBILib (subLibraries pkg_descr)
-      exes' <- traverse addPkgConfigBIExe (executables pkg_descr)
-      tests' <- traverse addPkgConfigBITest (testSuites pkg_descr)
-      benches' <- traverse addPkgConfigBIBench (benchmarks pkg_descr)
+      mlib' <- traverse addPkgConfigBILib (library (packageComponents pkg_descr))
+      libs' <- traverse addPkgConfigBILib (subLibraries (packageComponents pkg_descr))
+      exes' <- traverse addPkgConfigBIExe (executables (packageComponents pkg_descr))
+      tests' <- traverse addPkgConfigBITest (testSuites (packageComponents pkg_descr))
+      benches' <- traverse addPkgConfigBIBench (benchmarks (packageComponents pkg_descr))
       let pkg_descr' =
             pkg_descr
-              { library = mlib'
-              , subLibraries = libs'
-              , executables = exes'
-              , testSuites = tests'
-              , benchmarks = benches'
+              { packageComponents =
+                  (packageComponents pkg_descr)
+                    { library = mlib'
+                    , subLibraries = libs'
+                    , executables = exes'
+                    , testSuites = tests'
+                    , benchmarks = benches'
+                    }
               }
       return (pkg_descr', progdb')
   where
-    allpkgs = concatMap pkgconfigDepends (enabledBuildInfos pkg_descr enabled)
+    allpkgs = concatMap pkgconfigDepends (enabledBuildInfos (packageComponents pkg_descr) enabled)
     pkgconfig =
       getDbProgramOutput
         (modifyVerbosityFlags lessVerbose verbosity)
@@ -2895,7 +2903,7 @@ checkForeignDeps pkg lbi verbosity =
           ++ ["int main(int argc, char** argv) { return 0; }"]
 
     collectField f = concatMap f allBi
-    allBi = enabledBuildInfos pkg (componentEnabledSpec lbi)
+    allBi = enabledBuildInfos (packageComponents pkg) (componentEnabledSpec lbi)
     deps = PackageIndex.topologicalOrder (installedPkgs lbi)
 
     builds :: String -> [ProgArg] -> IO Bool
