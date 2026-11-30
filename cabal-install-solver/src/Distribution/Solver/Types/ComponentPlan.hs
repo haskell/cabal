@@ -159,6 +159,9 @@ data PlannedInstantiation = PlannedInstantiation
   , plannedInstantiationDeps :: ![PlanNodeKey]
   -- ^ The indefinite library, the units filling its holes, and its own
   -- dependencies, instantiated likewise.
+  , plannedInstantiationIncludes :: ![DefUnitId]
+  -- ^ The units the library includes, instantiated likewise, in order:
+  -- named by the plan's ids, as 'plannedInstantiationWith' is.
   }
   deriving (Eq, Show, Generic)
 
@@ -740,25 +743,27 @@ componentPlan perComponent detailed platform comp pkgs =
           unless seen $ do
             -- Recorded before its dependencies are worked out, which may
             -- refer to it; replaced once they are.
-            record key (inst pid cn [])
-            incDeps <- for (map ci_id (lc_includes lc)) (fmap snd . substUnitId insts)
+            record key (inst pid cn [] [])
+            incs <- for (map ci_id (lc_includes lc)) (substUnitId insts)
+            let incDeps = map snd incs
             fillers <- for [u | Module u _ <- Map.elems insts] uidKey
             let selfKey = componentKey (PlannedId pid) cn
                 exes = maybe [] (\cp -> exeKeys cp (componentOf cp cn)) (Map.lookup pid configuredById)
-            record key (inst pid cn (ordNub (selfKey : catMaybes incDeps ++ catMaybes fillers ++ exes)))
+            record key (inst pid cn (ordNub (selfKey : catMaybes incDeps ++ catMaybes fillers ++ exes)) (map fst incs))
           return (def_uid, Just key)
       | otherwise = return (def_uid, cidKey cid)
       where
         def_uid = mkDefUnitId cid insts
         record key i =
           modify' (bimap (Map.insert key (PlanInstantiation i)) (Map.insert (unDefUnitId def_uid) key))
-        inst pid cn ds =
+        inst pid cn ds is =
           PlannedInstantiation
             { plannedInstantiationPackage = PlannedId pid
             , plannedInstantiationComponent = cn
             , plannedInstantiationComponentId = cid
             , plannedInstantiationWith = insts
             , plannedInstantiationDeps = ds
+            , plannedInstantiationIncludes = is
             }
 
     -- The node of a definite unit: an installed unit, a component without

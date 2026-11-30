@@ -159,10 +159,12 @@ import Distribution.Utils.Path hiding
 import qualified Hackage.Security.Client as Sec
 
 import Distribution.Solver.Types.ComponentPlan
-  ( ComponentPlanNode (..)
+  ( ComponentPlan
+  , ComponentPlanNode (..)
   , ComponentPlanProblem (..)
   , PlanNodeKey (..)
   , PlannedComponent (..)
+  , PlannedInstantiation (..)
   , PlannedPackage (..)
   , componentPlan
   , packageComponentsInOrder
@@ -178,7 +180,6 @@ import Distribution.Solver.Types.SolverId
 import Distribution.Solver.Types.SolverPackage
 import Distribution.Solver.Types.SourcePackage
 
-import Distribution.ModuleName
 import Distribution.Package
 import Distribution.Simple.Compiler
 import Distribution.Simple.Flag
@@ -235,7 +236,6 @@ import qualified Distribution.Compat.Graph as Graph
 import Control.Exception (assert)
 import Control.Monad (mapM_, sequence)
 import Control.Monad.IO.Class (liftIO)
-import Control.Monad.State as State (State, execState, runState, state)
 import qualified Data.Binary as Binary
 import Data.Either (fromRight)
 import Data.Foldable (fold)
@@ -983,14 +983,8 @@ rebuildInstallPlan
                 projectConfigAllPackages
                 projectConfigLocalPackages
                 (getMapMappend projectConfigSpecificPackage)
-          let instantiatedPlan =
-                instantiateInstallPlan
-                  cabalStoreDirLayout
-                  installDirs
-                  elaboratedShared
-                  elaboratedPlan
-          liftIO $ debugNoWrap verbosity (showElaboratedInstallPlan instantiatedPlan)
-          return (instantiatedPlan, elaboratedShared)
+          liftIO $ debugNoWrap verbosity (showElaboratedInstallPlan elaboratedPlan)
+          return (elaboratedPlan, elaboratedShared)
           where
             withRepoCtx :: (RepoContext -> IO a) -> IO a
             withRepoCtx =
@@ -1739,7 +1733,12 @@ elaborateInstallPlan
             vcat (map (text . show) (toList problems))
       Right _ -> pure ()
     x <- elaboratedInstallPlan
-    return (x, elaboratedSharedConfig)
+    -- One elaborated unit per node of the component plan, including the
+    -- instantiations of libraries with holes.
+    return
+      ( elaboratePlanInstantiations storeDirLayout defaultInstallDirs elaboratedSharedConfig thePlan x
+      , elaboratedSharedConfig
+      )
     where
       componentPlanResult =
         componentPlan
@@ -1800,19 +1799,18 @@ elaborateInstallPlan
                     )
                     $ map InstallPlan.Configured <$> elaborateSolverToComponents mapDep pkg
 
-      -- NB: We don't INSTANTIATE packages at this point.  That's
-      -- a post-pass.  This makes it simpler to compute dependencies.
+      -- NB: We don't INSTANTIATE packages at this point: the component
+      -- plan did, and 'elaboratePlanInstantiations' elaborates its
+      -- instantiations afterwards.
       --
-      -- TECHNICAL DEBT: the components are configured and mix-in linked,
-      -- ordered, and checked for cycles by the component plan
-      -- (cabal-install-solver), and their dependencies are taken from it,
-      -- but this still keeps a 'ConfiguredComponentMap' only to swap the
-      -- plan's ids for elaborated ones. The plan is to do all
-      -- edge computation, and Backpack instantiation, in the component
-      -- plan: they are high-level and free of paths, and elaboration
-      -- should only add paths, the store, and unit-id hashing, mapping
-      -- each plan node to an elaborated unit. Don't add more of either
-      -- here.
+      -- The components are configured and mix-in linked, ordered, checked
+      -- for cycles, and instantiated by the component plan
+      -- (cabal-install-solver), and their dependencies are taken from it:
+      -- all of that is high-level and free of paths. Elaboration only adds
+      -- paths, the store, and unit-id hashing, mapping each plan node to an
+      -- elaborated unit; the 'ConfiguredComponentMap' it keeps is for
+      -- swapping the plan's ids for the hashed ones. Don't compute edges or
+      -- instantiations here.
       elaborateSolverToComponents
         :: (SolverId -> [ElaboratedPlanPackage])
         -> SolverPackage UnresolvedPkgLoc
@@ -2011,8 +2009,8 @@ elaborateInstallPlan
                 infoProgress $ dispLinkedComponent lc
                 -- NB: elab is setup to be the correct form for an
                 -- indefinite library, or a definite library with no holes.
-                -- We will modify it in 'instantiateInstallPlan' to handle
-                -- instantiated packages.
+                -- 'elaboratePlanInstantiations' adds a unit for each of the
+                -- component plan's instantiations.
 
                 -- 5. Construct the final ElaboratedConfiguredPackage
                 let
@@ -2874,9 +2872,6 @@ binDirectories layout config package = case elabBuildStyle package of
       distBuildDirectory layout (elabDistDirParams config package)
         </> "build"
 
-type InstS = Map UnitId ElaboratedPlanPackage
-type InstM a = State InstS a
-
 getComponentId
   :: ElaboratedPlanPackage
   -> ComponentId
@@ -2884,224 +2879,176 @@ getComponentId (InstallPlan.PreExisting dipkg) = IPI.installedComponentId dipkg
 getComponentId (InstallPlan.Configured elab) = elabComponentId elab
 getComponentId (InstallPlan.Installed elab) = elabComponentId elab
 
-extractElabBuildStyle
-  :: InstallPlan.GenericPlanPackage ipkg ElaboratedConfiguredPackage
-  -> BuildStyle
-extractElabBuildStyle (InstallPlan.Configured elab) = elabBuildStyle elab
-extractElabBuildStyle _ = BuildAndInstall
+-- | The unit id of a unit that has no holes left, as elaboration names it.
+-- Instantiations are named after the component and the modules filling its
+-- holes ('mkDefUnitId'), so this is a matter of naming only: which units
+-- exist was decided by the component plan.
+closedUnitId :: OpenUnitId -> DefUnitId
+closedUnitId (DefiniteUnitId uid) = uid
+closedUnitId (IndefFullUnitId cid insts) = mkDefUnitId cid (fmap closedModule insts)
+  where
+    closedModule (OpenModule uid m) = Module (closedUnitId uid) m
+    closedModule (OpenModuleVar m) = error ("closedUnitId: hole " ++ prettyShow m)
 
--- instantiateInstallPlan is responsible for filling out an InstallPlan
--- with all of the extra Configured packages that would be generated by
--- recursively instantiating the dependencies of packages.
+-- | Make the elaborated plan's units match the component plan's nodes.
 --
--- Suppose we are compiling the following packages:
+-- Elaboration makes a unit for each component (and each package built
+-- whole) of the solver's plan; for a library with holes, the unit is the
+-- indefinite library, which is only typechecked. This adds a unit for each
+-- instantiation of such a library, one per 'PlanInstantiation' node of the
+-- component plan, which decided which instantiations there are. Each is the
+-- indefinite library's unit, with elaboration's names for what fills its
+-- holes and what it includes, its unit id, install directories, and build
+-- style: if any module filling its holes is built inplace, so is it, since
+-- it depends on something in the inplace store.
 --
---  unit f where
---    signature H
---
---  unit g where
---    dependency f[H=containers:Data.Map]
---
--- At entry, we have an InstallPlan with a single plan package per
--- actual source package, e.g., only (indefinite!) f and g.  The job of
--- instantiation is to turn this into three plan packages: each of the
--- packages as before, but also a new, definite package f[H=containers:Data.Map]
---
--- How do we do this?  The general strategy is to iterate over every
--- package in the existing plan and recursively create new entries for
--- each of its dependencies which is an instantiated package (e.g.,
--- f[H=p:G]).  This process must be recursive, as f itself may depend on
--- OTHER packages which it instantiated using its hole H.
---
--- Some subtleties:
---
---  * We have to keep track of whether or not we are instantiating with
---    inplace packages, because instantiating a non-inplace package with
---    an inplace packages makes it inplace (since it depends on
---    something in the inplace store)!  The rule is that if any of the
---    modules in an instantiation are inplace, then the instantiated
---    unit itself must be inplace.  There is then a bunch of faffing
---    about to keep track of BuildStyle.
---
---  * ElaboratedConfiguredPackage was never really designed for post
---    facto instantiation, so some of the steps for generating new
---    instantiations are a little fraught.  For example, the act of
---    flipping a package to be inplace involves faffing about with four
---    fields, because these fields are precomputed.  A good refactor
---    would be to reduce the amount of precomputation to simplify the
---    algorithm here.
---
---  * We use the state monad to cache already instantiated modules, so
---    we don't instantiate the same thing multiple times.
---
--- TECHNICAL DEBT: this instantiation belongs in the component plan
--- (cabal-install-solver), which already works out the same
--- instantiations, path-free, as its 'PlanInstantiation' nodes. Which
--- instantiations are built is high-level, not a matter of paths, so the
--- plan is for elaboration to make one elaborated unit per plan node,
--- adding only paths, the store, build style, and unit-id hashing, and for
--- this pass to go. Keeping instantiation here is not a design to build on.
---
-instantiateInstallPlan :: StoreDirLayout -> InstallDirs.InstallDirTemplates -> ElaboratedSharedConfig -> ElaboratedInstallPlan -> ElaboratedInstallPlan
-instantiateInstallPlan storeDirLayout defaultInstallDirs elaboratedShared plan =
+-- It also names, with 'closedUnitId', the instantiated units that each
+-- component's unit includes, so that they are built first. (For a library
+-- with holes, these are its includes that have no holes even so; see #5634.)
+elaboratePlanInstantiations
+  :: StoreDirLayout
+  -> InstallDirs.InstallDirTemplates
+  -> ElaboratedSharedConfig
+  -> ComponentPlan
+  -> ElaboratedInstallPlan
+  -> ElaboratedInstallPlan
+elaboratePlanInstantiations storeDirLayout defaultInstallDirs elaboratedShared cplan plan =
   InstallPlan.new
     (IndependentGoals False)
-    (Graph.fromDistinctList (Map.elems ready_map))
+    (Graph.fromDistinctList (map nameIncludes pkgs ++ Map.elems instantiations))
   where
     pkgs = InstallPlan.toList plan
 
-    cmap = Map.fromList [(getComponentId pkg, pkg) | pkg <- pkgs]
+    withInstallDirs elab =
+      elab
+        { elabInstallDirs =
+            computeInstallDirs storeDirLayout defaultInstallDirs elaboratedShared elab
+        }
 
-    instantiateUnitId
-      :: ComponentId
-      -> Map ModuleName (Module, BuildStyle)
-      -> InstM (DefUnitId, BuildStyle)
-    instantiateUnitId cid insts = state $ \s ->
-      case Map.lookup uid s of
-        Nothing ->
-          -- Knot tied
-          -- TODO: I don't think the knot tying actually does
-          -- anything useful
-          let (r, s') =
-                runState
-                  (instantiateComponent uid cid insts)
-                  (Map.insert uid r s)
-           in ((def_uid, extractElabBuildStyle r), Map.insert uid r s')
-        Just r -> ((def_uid, extractElabBuildStyle r), s)
-      where
-        def_uid = mkDefUnitId cid (fmap fst insts)
-        uid = unDefUnitId def_uid
-
-    -- No need to InplaceT; the inplace-ness is properly computed for
-    -- the ElaboratedPlanPackage, so that will implicitly pass it on
-    instantiateComponent
-      :: UnitId
-      -> ComponentId
-      -> Map ModuleName (Module, BuildStyle)
-      -> InstM ElaboratedPlanPackage
-    instantiateComponent uid cid insts
-      | Just planpkg <- Map.lookup cid cmap =
-          case planpkg of
-            InstallPlan.Configured
-              elab0@ElaboratedConfiguredPackage
-                { elabPkgOrComp = ElabComponent comp
-                } -> do
-                deps <-
-                  traverse (fmap fst . substUnitId insts) (compLinkedLibDependencies comp)
-                let build_style = fold (fmap snd insts)
-                let getDep (Module dep_uid _) = [dep_uid]
-                    elab1 =
-                      fixupBuildStyle build_style $
-                        elab0
-                          { elabUnitId = uid
-                          , elabComponentId = cid
-                          , elabInstantiatedWith = fmap fst insts
-                          , elabIsCanonical = Map.null (fmap fst insts)
-                          , elabPkgOrComp =
-                              ElabComponent
-                                comp
-                                  { compOrderLibDependencies =
-                                      [newSimpleUnitId cid | not (Map.null insts)]
-                                        ++ ordNub
-                                          ( map
-                                              unDefUnitId
-                                              (deps ++ concatMap (getDep . fst) (Map.elems insts))
-                                          )
-                                  }
+    nameIncludes :: ElaboratedPlanPackage -> ElaboratedPlanPackage
+    nameIncludes (InstallPlan.Configured elab)
+      | ElabComponent comp <- elabPkgOrComp elab =
+          InstallPlan.Configured . withInstallDirs $
+            if Map.null (elabLinkedInstantiatedWith elab)
+              then
+                elab
+                  { elabInstantiatedWith = Map.empty
+                  , elabIsCanonical = True
+                  , elabPkgOrComp =
+                      ElabComponent
+                        comp
+                          { compOrderLibDependencies =
+                              ordNub (map (unDefUnitId . closedUnitId) (compLinkedLibDependencies comp))
                           }
-                    elab =
-                      elab1
-                        { elabInstallDirs =
-                            computeInstallDirs
-                              storeDirLayout
-                              defaultInstallDirs
-                              elaboratedShared
-                              elab1
+                  }
+              else
+                let new_deps =
+                      [ if Set.null (openUnitIdFreeHoles uid) then DefiniteUnitId (closedUnitId uid) else uid
+                      | uid <- compLinkedLibDependencies comp
+                      ]
+                 in elab
+                      { elabPkgOrComp =
+                          ElabComponent
+                            comp
+                              { compLinkedLibDependencies = new_deps
+                              , -- Any instantiated units it includes must be
+                                -- built before it. This doesn't remove the
+                                -- dependencies on the indefinite units; they're
+                                -- harmless.
+                                compOrderLibDependencies =
+                                  ordNub $
+                                    compOrderLibDependencies comp
+                                      ++ [unDefUnitId d | DefiniteUnitId d <- new_deps]
+                              }
+                      }
+    nameIncludes pkg = pkg
+
+    -- The elaborated units of the component plan's components, and of the
+    -- packages built whole, by their keys in the component plan.
+    componentUnits :: Map (PackageId, Maybe ComponentName) ElaboratedConfiguredPackage
+    componentUnits =
+      Map.fromList
+        [ ((elabPkgSourceId elab, cname), elab)
+        | InstallPlan.Configured elab <- pkgs
+        , let cname = case elabPkgOrComp elab of
+                ElabComponent comp -> compComponentName comp
+                ElabPackage _ -> Nothing
+        ]
+
+    -- Elaboration's unit id, and build style, for each unit id of the
+    -- component plan's units other than instantiations: installed units
+    -- keep theirs, and components are named by 'planComponentId'.
+    plainUnits :: Map UnitId (DefUnitId, BuildStyle)
+    plainUnits =
+      Map.fromList $
+        [ (installedUnitId ipkg, (unsafeMkDefUnitId (installedUnitId ipkg), BuildAndInstall))
+        | PlanPreExisting _ ipkg <- Graph.toList cplan
+        ]
+          ++ [ (newSimpleUnitId (planComponentId pid cn), unitOf elab)
+             | PlanComponent pc <- Graph.toList cplan
+             , let cn = Cabal.componentName (plannedComponent pc)
+             , PlannedId pid <- [plannedComponentPackage pc]
+             , Just elab <- [Map.lookup (pid, Just cn) componentUnits]
+             ]
+          ++ [ (newSimpleUnitId (planComponentId pid cn), unitOf elab)
+             | PlanWholePackage pp <- Graph.toList cplan
+             , PlannedId pid <- [plannedPackageId pp]
+             , Just elab <- [Map.lookup (pid, Nothing) componentUnits]
+             , cn <- Map.keys (plannedPackageLinked pp)
+             ]
+      where
+        unitOf elab = (unsafeMkDefUnitId (elabUnitId elab), elabBuildStyle elab)
+
+    -- The instantiations, made in dependency order, so that what fills
+    -- their holes, and what they include, is named before them.
+    instantiations :: Map UnitId ElaboratedPlanPackage
+    (instantiations, _) =
+      foldl'
+        instantiate
+        (Map.empty, plainUnits)
+        [i | PlanInstantiation i <- Graph.revTopSort cplan]
+
+    instantiate (done, units) i =
+      case Map.lookup (pid, Just cn) componentUnits of
+        Just elab0
+          | ElabComponent comp <- elabPkgOrComp elab0 ->
+              let cid = elabComponentId elab0
+                  uid = mkDefUnitId cid (fmap fst insts)
+                  build_style = foldMap snd insts
+                  elab =
+                    withInstallDirs . fixupBuildStyle build_style $
+                      elab0
+                        { elabUnitId = unDefUnitId uid
+                        , elabComponentId = cid
+                        , elabInstantiatedWith = fmap fst insts
+                        , elabIsCanonical = False
+                        , elabPkgOrComp =
+                            ElabComponent
+                              comp
+                                { compOrderLibDependencies =
+                                    newSimpleUnitId cid
+                                      : ordNub
+                                        ( map
+                                            unDefUnitId
+                                            (map unitOf (plannedInstantiationIncludes i) ++ [u | Module u _ <- Map.elems (fmap fst insts)])
+                                        )
+                                }
                         }
-                return $ InstallPlan.Configured elab
-            _ -> return planpkg
-      | otherwise = error ("instantiateComponent: " ++ prettyShow cid)
-
-    substUnitId :: Map ModuleName (Module, BuildStyle) -> OpenUnitId -> InstM (DefUnitId, BuildStyle)
-    substUnitId _ (DefiniteUnitId uid) =
-      -- This COULD actually, secretly, be an inplace package, but in
-      -- that case it doesn't matter as it's already been recorded
-      -- in the package that depends on this
-      return (uid, BuildAndInstall)
-    substUnitId subst (IndefFullUnitId cid insts) = do
-      insts' <- substSubst subst insts
-      instantiateUnitId cid insts'
-
-    -- NB: NOT composition
-    substSubst
-      :: Map ModuleName (Module, BuildStyle)
-      -> Map ModuleName OpenModule
-      -> InstM (Map ModuleName (Module, BuildStyle))
-    substSubst subst insts = traverse (substModule subst) insts
-
-    substModule :: Map ModuleName (Module, BuildStyle) -> OpenModule -> InstM (Module, BuildStyle)
-    substModule subst (OpenModuleVar mod_name)
-      | Just m <- Map.lookup mod_name subst = return m
-      | otherwise = error "substModule: non-closing substitution"
-    substModule subst (OpenModule uid mod_name) = do
-      (uid', build_style) <- substUnitId subst uid
-      return (Module uid' mod_name, build_style)
-
-    indefiniteUnitId :: ComponentId -> InstM UnitId
-    indefiniteUnitId cid = do
-      let uid = newSimpleUnitId cid
-      r <- indefiniteComponent uid cid
-      state $ \s -> (uid, Map.insert uid r s)
-
-    indefiniteComponent :: UnitId -> ComponentId -> InstM ElaboratedPlanPackage
-    indefiniteComponent _uid cid
-      -- Only need Configured; this phase happens before improvement, so
-      -- there shouldn't be any Installed packages here.
-      | Just (InstallPlan.Configured epkg) <- Map.lookup cid cmap
-      , ElabComponent elab_comp <- elabPkgOrComp epkg =
-          do
-            -- We need to do a little more processing of the includes: some
-            -- of them are fully definite even without substitution.  We
-            -- want to build those too; see #5634.
-            --
-            -- This code mimics similar code in Distribution.Backpack.ReadyComponent;
-            -- however, unlike the conversion from LinkedComponent to
-            -- ReadyComponent, this transformation is done *without*
-            -- changing the type in question; and what we are simply
-            -- doing is enforcing tighter invariants on the data
-            -- structure in question.  The new invariant is that there
-            -- is no IndefFullUnitId in compLinkedLibDependencies that actually
-            -- has no holes.  We couldn't specify this invariant when
-            -- we initially created the ElaboratedPlanPackage because
-            -- we have no way of actually reifying the UnitId into a
-            -- DefiniteUnitId (that's what substUnitId does!)
-            new_deps <- for (compLinkedLibDependencies elab_comp) $ \uid ->
-              if Set.null (openUnitIdFreeHoles uid)
-                then fmap (DefiniteUnitId . fst) (substUnitId Map.empty uid)
-                else return uid
-            -- NB: no fixupBuildStyle needed here, as if the indefinite
-            -- component depends on any inplace packages, it itself must
-            -- be indefinite!  There is no substitution here, we can't
-            -- post facto add inplace deps
-            return . InstallPlan.Configured $
-              epkg
-                { elabPkgOrComp =
-                    ElabComponent
-                      elab_comp
-                        { compLinkedLibDependencies = new_deps
-                        , -- I think this is right: any new definite unit ids we
-                          -- minted in the phase above need to be built before us.
-                          -- Add 'em in.  This doesn't remove any old dependencies
-                          -- on the indefinite package; they're harmless.
-                          compOrderLibDependencies =
-                            ordNub $
-                              compOrderLibDependencies elab_comp
-                                ++ [unDefUnitId d | DefiniteUnitId d <- new_deps]
-                        }
-                }
-      | Just planpkg <- Map.lookup cid cmap =
-          return planpkg
-      | otherwise = error ("indefiniteComponent: " ++ prettyShow cid)
+               in ( Map.insert (unDefUnitId uid) (InstallPlan.Configured elab) done
+                  , Map.insert
+                      (unDefUnitId (mkDefUnitId (plannedInstantiationComponentId i) (plannedInstantiationWith i)))
+                      (uid, elabBuildStyle elab)
+                      units
+                  )
+        _ -> (done, units)
+      where
+        pid = case plannedInstantiationPackage i of
+          PlannedId p -> p
+          PreExistingId p _ -> p
+        cn = plannedInstantiationComponent i
+        styled u = Map.findWithDefault (u, BuildAndInstall) (unDefUnitId u) units
+        unitOf = fst . styled
+        insts = fmap (\(Module u m) -> let (u', s) = styled u in (Module u' m, s)) (plannedInstantiationWith i)
 
     fixupBuildStyle BuildAndInstall elab = elab
     fixupBuildStyle _ elab@ElaboratedConfiguredPackage{elabBuildStyle = BuildInplaceOnly{}} = elab
@@ -3112,14 +3059,6 @@ instantiateInstallPlan storeDirLayout defaultInstallDirs elaboratedShared plan =
         , elabRegisterPackageDBStack = elabInplaceRegisterPackageDBStack elab
         , elabSetupPackageDBStack = elabInplaceSetupPackageDBStack elab
         }
-
-    ready_map = execState work Map.empty
-
-    work = for_ pkgs $ \case
-      InstallPlan.Configured elab
-        | not (Map.null (elabLinkedInstantiatedWith elab)) ->
-            void $ indefiniteUnitId (elabComponentId elab)
-      pkg -> void $ instantiateUnitId (getComponentId pkg) Map.empty
 
 ---------------------------
 -- Build targets
