@@ -68,6 +68,7 @@ data LinkedComponent = LinkedComponent
   -- ^ The module shape computed by mix-in linking.  This is
   -- newly computed from 'ConfiguredComponent'
   }
+  deriving (Eq, Show)
 
 -- | Uniquely identifies a 'LinkedComponent'.  Corresponds to
 -- 'cc_cid'.

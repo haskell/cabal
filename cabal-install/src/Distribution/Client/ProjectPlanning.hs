@@ -160,6 +160,7 @@ import qualified Hackage.Security.Client as Sec
 
 import Distribution.Solver.Types.ComponentPlan
   ( ComponentPlanNode (..)
+  , ComponentPlanProblem (..)
   , PlanNodeKey (..)
   , PlannedPackage (..)
   , componentPlan
@@ -1715,6 +1716,18 @@ elaborateInstallPlan
     -- First the plan of components, which knows nothing about paths; then
     -- the elaborated plan, which mixes them in.
     case componentPlanResult of
+      -- Mix-in linking problems are reported as elaboration reported them
+      -- when it did the linking, in the context of the stanza and package.
+      Left (LinkingProblem pid cname doc :| _) ->
+        addProgressCtx
+          ( text "In the"
+              <+> (if Set.member pid inplacePackages then text "inplace" else Disp.empty)
+              <+> text "package"
+              <+> quotes (pretty pid)
+          )
+          $ addProgressCtx
+            (text "In the stanza" <+> quotes (text (componentNameStanza cname)))
+          $ dieProgress doc
       Left problems ->
         dieProgress $
           hang (text "Cannot plan the components of the solver's plan:") 2 $
@@ -1726,9 +1739,17 @@ elaborateInstallPlan
       componentPlanResult =
         componentPlan
           (fromFlagOrDefault True (projectConfigPerComponent sharedPackageConfig))
+          (verbosityLevel verbosity > Normal)
           platform
           (compilerInfo compiler)
           (SolverInstallPlan.toList solverPlan)
+
+      inplacePackages =
+        Set.fromList
+          [ packageId pkg
+          | SolverInstallPlan.Configured pkg <- SolverInstallPlan.toList solverPlan
+          , shouldBuildInplaceOnly pkg
+          ]
 
       -- Only used once the component plan is known to have been made.
       thePlan = fromRight Graph.empty componentPlanResult

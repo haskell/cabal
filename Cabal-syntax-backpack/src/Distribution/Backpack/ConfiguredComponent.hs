@@ -59,6 +59,7 @@ data ConfiguredComponent = ConfiguredComponent
   -- mix-in linked yet; component configuration only looks at
   -- 'ComponentId's.
   }
+  deriving (Eq, Show)
 
 -- | Uniquely identifies a configured component.
 cc_cid :: ConfiguredComponent -> ComponentId
