@@ -188,7 +188,6 @@ import Distribution.Simple.InstallDirs
 import Distribution.Simple.Program (ProgramDb, defaultProgramDb)
 import Distribution.Simple.Setup
   ( BenchmarkFlags (benchmarkCommonFlags)
-  , BooleanFlag (..)
   , BuildFlags (..)
   , CleanFlags (..)
   , CommonSetupFlags (..)

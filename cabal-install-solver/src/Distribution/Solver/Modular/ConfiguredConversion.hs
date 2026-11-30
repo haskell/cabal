@@ -5,10 +5,11 @@ module Distribution.Solver.Modular.ConfiguredConversion
 import Data.Maybe
 import Prelude hiding (pi)
 import Data.Either (partitionEithers)
+import qualified Data.Map as M
 
 import Distribution.Package (UnitId, packageId)
 
-import qualified Distribution.Simple.PackageIndex as SI
+import           Distribution.Solver.Types.InstalledPackages
 
 import Distribution.Solver.Modular.Configured
 import Distribution.Solver.Modular.Package
@@ -25,14 +26,14 @@ import           Distribution.Solver.Types.SourcePackage
 -- | Converts from the solver specific result @CP QPN@ into
 -- a 'ResolverPackage', which can then be converted into
 -- the install plan.
-convCP :: SI.InstalledPackageIndex ->
+convCP :: InstalledPackages ->
           CI.PackageIndex (SourcePackage loc) ->
           CP QPN -> ResolverPackage loc
 convCP iidx sidx (CP qpi fa es ds) =
   case convPI qpi of
     Left  pi -> PreExisting $
                   InstSolverPackage {
-                    instSolverPkgIPI = fromJust $ SI.lookupUnitId iidx pi,
+                    instSolverPkgIPI = fromJust $ M.lookup pi (installedPackagesByUnitId iidx),
                     instSolverPkgLibDeps = fmap fst ds',
                     instSolverPkgExeDeps = fmap snd ds'
                   }

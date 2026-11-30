@@ -82,7 +82,7 @@ import Distribution.Client.Utils
   , occursOnlyOrBefore
   )
 
-import Distribution.Simple.BuildToolDepends
+import Distribution.PackageDescription.BuildToolDepends
   ( getAllInternalToolDependencies
   )
 import Distribution.Simple.Command

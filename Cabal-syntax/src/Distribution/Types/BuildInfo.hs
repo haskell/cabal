@@ -40,7 +40,7 @@ data BuildInfo = BuildInfo
   -- This is a legacy field that 'buildToolDepends' largely supersedes.
   --
   -- Unless use are very sure what you are doing, use the functions in
-  -- "Distribution.Simple.BuildToolDepends" rather than accessing this
+  -- "Distribution.PackageDescription.BuildToolDepends" rather than accessing this
   -- field directly.
   , buildToolDepends :: [ExeDependency]
   -- ^ Haskell tools needed to build this bit
@@ -49,7 +49,7 @@ data BuildInfo = BuildInfo
   -- precisely specify an executable in a package.
   --
   -- Unless use are very sure what you are doing, use the functions in
-  -- "Distribution.Simple.BuildToolDepends" rather than accessing this
+  -- "Distribution.PackageDescription.BuildToolDepends" rather than accessing this
   -- field directly.
   , cppOptions :: [Text]
   -- ^ options for pre-processing Haskell code

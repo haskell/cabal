@@ -177,6 +177,7 @@ library
         Distribution.Client.NixStyleOptions
         Distribution.Client.PackageHash
         Distribution.Client.ParseUtils
+        Distribution.Client.PkgConfigDb
         Distribution.Client.ProjectBuilding
         Distribution.Client.ProjectBuilding.UnpackedPackage
         Distribution.Client.ProjectBuilding.PackageFileMonitor

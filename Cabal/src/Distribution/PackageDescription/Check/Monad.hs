@@ -45,8 +45,8 @@ import Prelude ()
 import qualified Data.Map as Map
 
 import Distribution.CabalSpecVersion (CabalSpecVersion)
+import Distribution.PackageDescription.BuildToolDepends (desugarBuildTool)
 import Distribution.PackageDescription.Check.Warning
-import Distribution.Simple.BuildToolDepends (desugarBuildTool)
 import Distribution.Simple.Glob (Glob, GlobResult)
 import Distribution.Types.ComponentNameOf
 import Distribution.Types.ExeDependency (ExeDependency)
@@ -121,7 +121,7 @@ data CheckCtx m = CheckCtx
   , -- Cabal version.
     ccDesugar :: LegacyExeDependency -> Maybe ExeDependency
   , -- A desugaring function from
-    -- Distribution.Simple.BuildToolDepends
+    -- Distribution.PackageDescription.BuildToolDepends
     -- (desugarBuildTool), applied to the whole
     -- package description. Again it is more
     -- convenient to pass it via Reader.
