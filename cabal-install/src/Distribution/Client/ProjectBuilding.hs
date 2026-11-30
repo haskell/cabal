@@ -499,9 +499,10 @@ configuring individual packages.
     InstalledPackageInfo into the index, so that subsequent packages that
     depend on it have it available, without needing to re-query @ghc-pkg@.
 
-    A library registered before the first read is inserted into the index
-    the read produces. The read includes it anyway, since it was registered
-    into one of the DBs the read covers, and inserting it again is harmless.
+    Crucially, this insertion does not depend on whether the bulk read of
+    (ProjIPI1) has run yet. The index always consists of the bulk read
+    together with every library registered so far in this run, regardless
+    of the order in which these were done.
 
   (ProjIPI3)
     Before configuring a package, we read the running InstalledPackageIndex

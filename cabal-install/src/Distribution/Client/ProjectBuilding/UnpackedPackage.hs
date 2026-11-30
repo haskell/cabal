@@ -735,8 +735,8 @@ buildInplaceUnpackedPackage
       whenReRegister action =
         case buildStatus of
           -- We registered the package already.
-          -- No need to update installedIndex: the InstalledPackageInfo for this package
-          -- was picked up at startup.
+          -- No need to update installedIndex. The InstalledPackageInfo for this package
+          -- is in the package db that the index reads when it is first needed.
           -- See Note [Per-project InstalledPackageIndex] in Distribution.Client.ProjectBuilding.
           BuildStatusBuild (Just _) _ ->
             info verbosity "whenReRegister: previously registered"
