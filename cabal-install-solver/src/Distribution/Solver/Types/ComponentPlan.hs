@@ -115,7 +115,11 @@ data ComponentPlanNode
     PlanComponent !PlannedComponent
   | -- | A library with holes, with them filled.
     PlanInstantiation !PlannedInstantiation
-  | -- | A source package that can only be built whole.
+  | -- | A source package that can only be built whole (see
+    -- 'NotPerComponentReason'). Custom and Hooks packages are always
+    -- whole; building them per component needs
+    -- <https://github.com/haskell/cabal/issues/9986 #9986> and
+    -- <https://github.com/haskell/cabal/issues/12538 #12538>.
     PlanWholePackage !PlannedPackage
   deriving (Eq, Show, Generic)
 
@@ -285,7 +289,7 @@ notPerComponentReasons perComponent pd comps =
   cuzBuildType ++ cuzSpec ++ cuzLength ++ cuzFlag
   where
     -- Custom and Hooks setups configure and build the whole package at
-    -- once; see #9986.
+    -- once; see #9986 and #12538.
     cuzBuildType = case buildType (packageHeader pd) of
       Custom -> [CuzBuildType CuzCustomBuildType]
       Hooks -> [CuzBuildType CuzHooksBuildType]
