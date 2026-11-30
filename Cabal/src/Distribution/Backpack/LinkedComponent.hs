@@ -197,7 +197,7 @@ toLinkedComponent
       , linked_includes0 :: [ComponentInclude OpenUnitId ModuleRenaming]
       , linked_sig_includes0 :: [ComponentInclude OpenUnitId ModuleRenaming]
       ) <-
-      orErr $ runUnifyM verbosity this_cid db $ do
+      orErr $ runUnifyM (verbosityLevel verbosity > Normal) this_cid db $ do
         -- The unification monad is implemented using mutable
         -- references.  Thus, we must convert our *pure* data
         -- structures into mutable ones to perform unification.

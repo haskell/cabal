@@ -1,0 +1,56 @@
+cabal-version: 3.6
+name:          Cabal-syntax-backpack
+version:       3.19.0.0
+copyright:     2003-2026, Cabal Development Team (see AUTHORS file)
+license:       BSD-3-Clause
+license-file:  LICENSE
+author:        Cabal Development Team <cabal-devel@haskell.org>
+maintainer:    cabal-devel@haskell.org
+homepage:      http://www.haskell.org/cabal/
+bug-reports:   https://github.com/haskell/cabal/issues
+synopsis:      Backpack's mix-in linking, without building anything
+description:
+    Backpack's module shapes, module scopes and mix-in linking, which work
+    out how a package's components are instantiated from their
+    descriptions alone. They are high-level: they say what is built, not
+    how or where, so tools that plan builds, such as cabal-install's
+    solver, can use them without depending on the @Cabal@ library.
+category:       Distribution
+build-type:     Simple
+
+source-repository head
+  type:     git
+  location: https://github.com/haskell/cabal/
+  subdir:   Cabal-syntax-backpack
+
+library
+  default-language: GHC2021
+  -- As in Cabal-syntax: otherwise fourmolu applies ImportQualifiedPost
+  default-extensions: NoImportQualifiedPost
+  hs-source-dirs: src
+
+  build-depends:
+    , base         >= 4.18 && < 5
+    , Cabal-syntax ^>= 3.19
+    , containers   >= 0.5.2 && < 0.9
+    , pretty       >= 1.1.1 && < 1.2
+
+  ghc-options:
+    -Wall
+    -Wcompat
+    -Wnoncanonical-monad-instances
+    -Wincomplete-uni-patterns
+    -Wincomplete-record-updates
+    -Wno-unticked-promoted-constructors
+
+  exposed-modules:
+    Distribution.Backpack.FullUnitId
+    Distribution.Backpack.MixLink
+    Distribution.Backpack.ModSubst
+    Distribution.Backpack.ModuleScope
+    Distribution.Backpack.ModuleShape
+    Distribution.Backpack.PreModuleShape
+    Distribution.Backpack.UnifyM
+    Distribution.Types.AnnotatedId
+    Distribution.Types.ComponentInclude
+    Distribution.Utils.UnionFind
