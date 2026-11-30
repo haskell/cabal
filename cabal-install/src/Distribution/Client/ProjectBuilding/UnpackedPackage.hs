@@ -871,7 +871,7 @@ buildAndInstallUnpackedPackage
                 (copyPkgFiles verbosity pkgshared pkg runCopy)
                 registerPkg
 
-            -- Keep the per-project running InstalledPackageIndex TVar up to date.
+            -- Keep the per-project running InstalledPackageIndex up to date.
             -- This must run regardless of whether newStoreEntry won or lost the
             -- race (UseNewStoreEntry/UseExistingStoreEntry).
             --
