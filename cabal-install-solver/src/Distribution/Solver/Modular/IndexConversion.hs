@@ -12,15 +12,15 @@ import qualified Data.Set as S
 
 import qualified Distribution.InstalledPackageInfo as IPI
 import Distribution.Compiler
-import Distribution.Package                          -- from Cabal
-import Distribution.PackageDescription.BuildToolDepends          -- from Cabal
-import Distribution.Types.ExeDependency              -- from Cabal
-import Distribution.Types.PkgconfigDependency        -- from Cabal
-import Distribution.Types.ComponentName              -- from Cabal
-import Distribution.Types.CondTree                   -- from Cabal
-import Distribution.Types.MungedPackageId            -- from Cabal
-import Distribution.Types.MungedPackageName          -- from Cabal
-import Distribution.PackageDescription               -- from Cabal
+import Distribution.Package                          -- from Cabal-syntax
+import Distribution.PackageDescription.BuildToolDepends          -- from Cabal-syntax
+import Distribution.Types.ExeDependency              -- from Cabal-syntax
+import Distribution.Types.PkgconfigDependency        -- from Cabal-syntax
+import Distribution.Types.ComponentName              -- from Cabal-syntax
+import Distribution.Types.CondTree                   -- from Cabal-syntax
+import Distribution.Types.MungedPackageId            -- from Cabal-syntax
+import Distribution.Types.MungedPackageName          -- from Cabal-syntax
+import Distribution.PackageDescription               -- from Cabal-syntax
 import Distribution.PackageDescription.Configuration
 import Distribution.Solver.Types.InstalledPackages
 import Distribution.System

@@ -103,7 +103,6 @@ library
     , array         >=0.4      && <0.6
     , base          >=4.18     && <4.24
     , bytestring    >=0.10.6.0 && <0.13
-    , Cabal         ^>=3.19
     , Cabal-syntax  ^>=3.19
     , containers    >=0.5.6.2  && <0.9
     , edit-distance ^>= 0.2.2

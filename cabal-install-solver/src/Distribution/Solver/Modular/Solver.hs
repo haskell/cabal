@@ -44,7 +44,6 @@ import Distribution.Solver.Modular.Tree
 import qualified Distribution.Solver.Modular.PSQ as PSQ
 import Distribution.Solver.Types.PackageConstraint
 
-import Distribution.Simple.Setup (BooleanFlag(..))
 
 #ifdef DEBUG_TRACETREE
 import qualified Distribution.Solver.Modular.ConflictSet as CS

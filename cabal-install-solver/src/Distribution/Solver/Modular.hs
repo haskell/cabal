@@ -67,7 +67,7 @@ import Distribution.Solver.Types.SummarizedMessage
 import Distribution.Solver.Types.Variable ( Variable(..) )
 import Distribution.System
          ( Platform(..) )
-import Distribution.Simple.Setup
+import Distribution.Solver.Types.Settings
          ( BooleanFlag(..) )
 import Distribution.Utils.Generic
     ( ordNubBy )

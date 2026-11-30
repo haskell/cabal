@@ -115,9 +115,6 @@ import Distribution.PackageDescription.Configuration
 import qualified Distribution.PackageDescription.Configuration as PD
 import Distribution.Simple.PackageIndex (InstalledPackageIndex)
 import qualified Distribution.Simple.PackageIndex as InstalledPackageIndex
-import Distribution.Simple.Setup
-  ( asBool
-  )
 import Distribution.Solver.Modular
   ( PruneAfterFirstSuccess (..)
   , SolverConfig (..)
