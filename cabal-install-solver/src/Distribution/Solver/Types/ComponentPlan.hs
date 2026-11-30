@@ -125,6 +125,10 @@ data PlannedComponent = PlannedComponent
   , plannedComponent :: !Component
   -- ^ The component, which carries its name.
   , plannedComponentFlags :: !FlagAssignment
+  , plannedComponentConfigured :: !(Maybe ConfiguredComponent)
+  -- ^ The component, configured under its 'planComponentId': the units it
+  -- includes, with their renamings, and the executables it needs.
+  -- 'Nothing' exactly when 'plannedComponentLinked' is.
   , plannedComponentLinked :: !(Maybe LinkedComponent)
   -- ^ The component, mix-in linked, under its 'planComponentId'. Its
   -- includes say which units, instantiated how, it uses, and its shape which
@@ -161,6 +165,10 @@ data PlannedPackage = PlannedPackage
   , plannedPackageReasons :: !(NonEmpty NotPerComponentReason)
   -- ^ Why it can't be built per component.
   , plannedPackageDeps :: ![PlanNodeKey]
+  , plannedPackageLinked :: !(Map ComponentName (ConfiguredComponent, LinkedComponent))
+  -- ^ Its components, configured and mix-in linked as for
+  -- 'plannedComponentConfigured' and 'plannedComponentLinked', all but those in a
+  -- cycle.
   }
   deriving (Eq, Show, Generic)
 
@@ -377,12 +385,18 @@ componentPlan perComponent detailed platform comp pkgs =
                   , plannedPackageStanzas = solverPkgStanzas spkg
                   , plannedPackageReasons = reasons
                   , plannedPackageDeps = ordNub (concatMap (deps cp) (cpComponents cp))
+                  , plannedPackageLinked =
+                      Map.fromList
+                        [ (componentName c, l)
+                        | c <- cpComponents cp
+                        , Just (Right l) <- [Map.lookup (packageId spkg, componentName c) linked]
+                        ]
                   }
             ]
         Nothing ->
           for (cpComponents cp) $ \c -> do
-            let lc = either (const Nothing) Just =<< Map.lookup (packageId spkg, componentName c) linked
-            libDeps <- maybe (return (libKeys cp c)) linkedDeps lc
+            let l = either (const Nothing) Just =<< Map.lookup (packageId spkg, componentName c) linked
+            libDeps <- maybe (return (libKeys cp c)) (linkedDeps . snd) l
             return $
               PlanComponent
                 PlannedComponent
@@ -390,7 +404,8 @@ componentPlan perComponent detailed platform comp pkgs =
                   , plannedComponentHeader = packageHeader pd
                   , plannedComponent = c
                   , plannedComponentFlags = solverPkgFlags spkg
-                  , plannedComponentLinked = lc
+                  , plannedComponentConfigured = fst <$> l
+                  , plannedComponentLinked = snd <$> l
                   , plannedComponentDeps = ordNub (libDeps ++ exeKeys cp c)
                   }
       where
@@ -472,7 +487,7 @@ componentPlan perComponent detailed platform comp pkgs =
     -- dependents need). 'Left' 'Nothing' is a component that wasn't linked
     -- because it depends, perhaps indirectly, on a cycle of components,
     -- which is elaboration's to report.
-    linked :: Map (PackageId, ComponentName) (Either (Maybe Doc) LinkedComponent)
+    linked :: Map (PackageId, ComponentName) (Either (Maybe Doc) (ConfiguredComponent, LinkedComponent))
     linked = foldl' link Map.empty (Graph.revTopSort linkGraph)
 
     linkProblems :: [ComponentPlanProblem]
@@ -501,18 +516,18 @@ componentPlan perComponent detailed platform comp pkgs =
     inCycle = Set.fromList [nodeKey n | ns <- Graph.cycles linkGraph, n <- ns]
 
     link
-      :: Map (PackageId, ComponentName) (Either (Maybe Doc) LinkedComponent)
+      :: Map (PackageId, ComponentName) (Either (Maybe Doc) (ConfiguredComponent, LinkedComponent))
       -> Graph.Node (PackageId, ComponentName) (ConfiguredPackage loc, Component)
-      -> Map (PackageId, ComponentName) (Either (Maybe Doc) LinkedComponent)
+      -> Map (PackageId, ComponentName) (Either (Maybe Doc) (ConfiguredComponent, LinkedComponent))
     link done (Graph.N (cp, c) k _)
       | k `Set.member` inCycle = Map.insert k (Left Nothing) done
       | otherwise = Map.insert k (linkComponent done cp c) done
 
     linkComponent
-      :: Map (PackageId, ComponentName) (Either (Maybe Doc) LinkedComponent)
+      :: Map (PackageId, ComponentName) (Either (Maybe Doc) (ConfiguredComponent, LinkedComponent))
       -> ConfiguredPackage loc
       -> Component
-      -> Either (Maybe Doc) LinkedComponent
+      -> Either (Maybe Doc) (ConfiguredComponent, LinkedComponent)
     linkComponent done cp c = do
       cc <-
         first' Just $
@@ -522,10 +537,11 @@ componentPlan perComponent detailed platform comp pkgs =
           Just s -> Right (ci_id incl, s)
           Nothing -> case Map.lookup (ci_id incl) sourceComponents of
             Just k -> case Map.lookup k done of
-              Just (Right lc) -> Right (ci_id incl, (lc_uid lc, lc_shape lc))
+              Just (Right (_, lc)) -> Right (ci_id incl, (lc_uid lc, lc_shape lc))
               _ -> Left Nothing
             Nothing -> Left Nothing
-      first' Just $ toLinkedComponent detailed False installedDb pid shapes cc
+      lc <- first' Just $ toLinkedComponent detailed False installedDb pid shapes cc
+      return (cc, lc)
       where
         pd = cpDescription cp
         pid = packageId (cpSolverPackage cp)
@@ -654,7 +670,7 @@ componentPlan perComponent detailed platform comp pkgs =
       | not (Map.null insts)
       , Just k@(pid, cn) <- Map.lookup cid sourceComponents
       , not (PlannedId pid `Set.member` wholePackages)
-      , Just (Right lc) <- Map.lookup k linked = do
+      , Just (Right (_, lc)) <- Map.lookup k linked = do
           let key = PlanInstantiationKey (PlannedId pid) cn insts
           seen <- gets (Map.member key . fst)
           unless seen $ do

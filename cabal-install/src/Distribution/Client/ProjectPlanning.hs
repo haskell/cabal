@@ -162,8 +162,10 @@ import Distribution.Solver.Types.ComponentPlan
   ( ComponentPlanNode (..)
   , ComponentPlanProblem (..)
   , PlanNodeKey (..)
+  , PlannedComponent (..)
   , PlannedPackage (..)
   , componentPlan
+  , planComponentId
   )
 import Distribution.Solver.Types.ConstraintSource
 import Distribution.Solver.Types.InstSolverPackage
@@ -210,7 +212,6 @@ import Distribution.Types.UnqualComponentName
 import Distribution.Backpack
 import Distribution.Backpack.ComponentsGraph
 import Distribution.Backpack.ConfiguredComponent
-import Distribution.Backpack.FullUnitId
 import Distribution.Backpack.LinkedComponent
 import Distribution.Backpack.ModuleShape
 
@@ -1769,21 +1770,6 @@ elaborateInstallPlan
                 ]
           }
 
-      preexistingInstantiatedPkgs :: Map UnitId FullUnitId
-      preexistingInstantiatedPkgs =
-        Map.fromList (mapMaybe f (SolverInstallPlan.toList solverPlan))
-        where
-          f (SolverInstallPlan.PreExisting inst)
-            | let ipkg = instSolverPkgIPI inst
-            , not (IPI.indefinite ipkg) =
-                Just
-                  ( IPI.installedUnitId ipkg
-                  , FullUnitId
-                      (IPI.installedComponentId ipkg)
-                      (Map.fromList (IPI.instantiatedWith ipkg))
-                  )
-          f _ = Nothing
-
       elaboratedInstallPlan :: LogProgress ElaboratedInstallPlan
       elaboratedInstallPlan =
         flip InstallPlan.fromSolverInstallPlanWithProgress solverPlan $ \mapDep planpkg ->
@@ -1804,6 +1790,18 @@ elaborateInstallPlan
 
       -- NB: We don't INSTANTIATE packages at this point.  That's
       -- a post-pass.  This makes it simpler to compute dependencies.
+      --
+      -- TECHNICAL DEBT: the components are configured and mix-in linked
+      -- by the component plan (cabal-install-solver), and their
+      -- dependencies are taken from it, but this still orders a
+      -- package's components and finds cycles between them itself
+      -- ('mkComponentsGraph'), and keeps a 'ConfiguredComponentMap' only to
+      -- swap the plan's ids for elaborated ones. The plan is to do all
+      -- edge computation, and Backpack instantiation, in the component
+      -- plan: they are high-level and free of paths, and elaboration
+      -- should only add paths, the store, and unit-id hashing, mapping
+      -- each plan node to an elaborated unit. Don't add more of either
+      -- here.
       elaborateSolverToComponents
         :: (SolverId -> [ElaboratedPlanPackage])
         -> SolverPackage UnresolvedPkgLoc
@@ -1823,7 +1821,7 @@ elaborateInstallPlan
             (_, comps) <-
               mapAccumM
                 buildComponent
-                (Map.empty, Map.empty, Map.empty)
+                (Map.empty, Map.empty)
                 (map fst src_comps)
             -- The component plan decided whether the package is built whole.
             let whyNotPerComp =
@@ -1916,32 +1914,35 @@ elaborateInstallPlan
 
           buildComponent
             :: ( ConfiguredComponentMap
-               , LinkedComponentMap
                , Map ComponentId FilePath
                )
             -> Cabal.Component
             -> LogProgress
                 ( ( ConfiguredComponentMap
-                  , LinkedComponentMap
                   , Map ComponentId FilePath
                   )
                 , ElaboratedConfiguredPackage
                 )
-          buildComponent (cc_map, lc_map, exe_map) comp =
+          buildComponent (cc_map, exe_map) comp =
             addProgressCtx
               ( text "In the stanza"
                   <+> quotes (text (componentNameStanza cname))
               )
               $ do
-                -- 1. Configure the component, but with a place holder ComponentId.
-                cc0 <-
-                  either dieProgress return $
-                    toConfiguredComponent
-                      pd
-                      (error "Distribution.Client.ProjectPlanning.cc_cid: filled in later")
-                      (Map.unionWith Map.union external_lib_cc_map cc_map)
-                      (Map.unionWith Map.union external_exe_cc_map cc_map)
-                      comp
+                -- 1. Take the component, configured and mix-in linked, from
+                -- the component plan, which did both under ids made from
+                -- package ids and component names alone. Swap those for the
+                -- ids elaboration gave the components it depends on; its
+                -- own id is computed below, from these dependencies.
+                (cc_plan, lc_plan) <- case plannedLinking of
+                  Just l -> return l
+                  Nothing ->
+                    dieProgress $
+                      text "Internal error: the component plan has no linked component"
+                        <+> quotes (text (componentNameStanza cname))
+                        <+> text "of"
+                        <+> quotes (pretty pkgid)
+                let cc0 = renameConfiguredComponent toElabCid cc_plan
 
                 let do_ cid =
                       let cid' = annotatedIdToConfiguredId . ci_ann_id $ cid
@@ -1991,20 +1992,12 @@ elaborateInstallPlan
                     cc = cc0{cc_ann_id = fmap (const cid) (cc_ann_id cc0)}
                 infoProgress $ dispConfiguredComponent cc
 
-                -- 4. Perform mix-in linking
-                let lookup_uid def_uid =
-                      case Map.lookup (unDefUnitId def_uid) preexistingInstantiatedPkgs of
-                        Just full -> full
-                        Nothing -> error ("lookup_uid: " ++ prettyShow def_uid)
-                lc <-
-                  either dieProgress return $
-                    toLinkedComponent
-                      (verbosityLevel verbosity > Normal)
-                      False
-                      lookup_uid
-                      (elabPkgSourceId elab0)
-                      (Map.union external_lc_map lc_map)
-                      cc
+                -- 4. The mix-in linked component, with elaboration's ids,
+                -- this component's included.
+                let lc =
+                      renameLinkedComponent
+                        (\c -> if c == cc_cid cc_plan then cid else toElabCid c)
+                        lc_plan
                 infoProgress $ dispLinkedComponent lc
                 -- NB: elab is setup to be the correct form for an
                 -- indefinite library, or a definite library with no holes.
@@ -2043,10 +2036,9 @@ elaborateInstallPlan
 
                 -- 6. Construct the updated local maps
                 let cc_map' = extendConfiguredComponentMap cc cc_map
-                    lc_map' = extendLinkedComponentMap lc lc_map
                     exe_map' = Map.insert cid (inplace_bin_dir elab) exe_map
 
-                return ((cc_map', lc_map', exe_map'), elab)
+                return ((cc_map', exe_map'), elab)
             where
               compLinkedLibDependencies = error "buildComponent: compLinkedLibDependencies"
               compOrderLibDependencies = error "buildComponent: compOrderLibDependencies"
@@ -2086,10 +2078,30 @@ elaborateInstallPlan
               external_exe_cc_map =
                 Map.fromListWith Map.union $
                   map mkCCMapping external_exe_dep_pkgs
-              external_lc_map =
-                Map.fromList $
-                  map mkShapeMapping $
-                    external_lib_dep_pkgs ++ concatMap mapDep external_exe_dep_sids
+              -- The component, configured and linked by the component plan,
+              -- whether its package is built per component or whole.
+              plannedLinking :: Maybe (ConfiguredComponent, LinkedComponent)
+              plannedLinking =
+                case Graph.lookup (PlanNodeKey (PlannedId pkgid) (Just cname)) thePlan of
+                  Just (PlanComponent pc) ->
+                    (,) <$> plannedComponentConfigured pc <*> plannedComponentLinked pc
+                  _ -> case Graph.lookup (PlanNodeKey (PlannedId pkgid) Nothing) thePlan of
+                    Just (PlanWholePackage pp) -> Map.lookup cname (plannedPackageLinked pp)
+                    _ -> Nothing
+
+              -- Elaboration's ids for the components that the component plan
+              -- calls by 'planComponentId's: those of this package elaborated
+              -- so far, and those of the packages it depends on. Installed
+              -- units keep their ids in the plan, so any other id is left
+              -- alone.
+              toElabCid :: ComponentId -> ComponentId
+              toElabCid c = Map.findWithDefault c c elabCids
+              elabCids =
+                Map.fromList
+                  [ (planComponentId (ann_pid aid) (ann_cname aid), ann_id aid)
+                  | m <- Map.elems (Map.unionsWith Map.union [external_lib_cc_map, external_exe_cc_map, cc_map])
+                  , aid <- Map.elems m
+                  ]
 
               compPkgConfigDependencies =
                 [ ( pn
@@ -2786,28 +2798,35 @@ mkCCMapping =
                     (Cabal.pkgBuildableComponents (PD.packageComponents (elabPkgDescription elab)))
           )
 
--- | Given an 'ElaboratedPlanPackage', generate the mapping from 'ComponentId'
--- to the shape of this package, as per mix-in linking.
-mkShapeMapping
-  :: ElaboratedPlanPackage
-  -> (ComponentId, (OpenUnitId, ModuleShape))
-mkShapeMapping dpkg =
-  (getComponentId dpkg, (indef_uid, shape))
+-- | Swap the component plan's ids of the components that a configured
+-- component names for elaboration's.
+renameConfiguredComponent :: (ComponentId -> ComponentId) -> ConfiguredComponent -> ConfiguredComponent
+renameConfiguredComponent f cc =
+  cc
+    { cc_ann_id = fmap f (cc_ann_id cc)
+    , cc_exe_deps = map (fmap f) (cc_exe_deps cc)
+    , cc_includes = [incl{ci_ann_id = fmap f (ci_ann_id incl)} | incl <- cc_includes cc]
+    }
+
+-- | Swap the component plan's ids of the components that a linked
+-- component names, in its includes and in the modules of its shape, for
+-- elaboration's. Units already definite in the plan are installed units,
+-- whose ids the plan shares with elaboration.
+renameLinkedComponent :: (ComponentId -> ComponentId) -> LinkedComponent -> LinkedComponent
+renameLinkedComponent f lc =
+  lc
+    { lc_ann_id = fmap f (lc_ann_id lc)
+    , lc_exe_deps = map (fmap uid) (lc_exe_deps lc)
+    , lc_includes = map incl (lc_includes lc)
+    , lc_sig_includes = map incl (lc_sig_includes lc)
+    , lc_shape = (lc_shape lc){modShapeProvides = fmap modu (modShapeProvides (lc_shape lc))}
+    }
   where
-    (dcid, shape) =
-      InstallPlan.foldPlanPackage
-        -- Uses Monad (->)
-        (liftM2 (,) IPI.installedComponentId shapeInstalledPackage)
-        (liftM2 (,) elabComponentId elabModuleShape)
-        dpkg
-    indef_uid =
-      IndefFullUnitId
-        dcid
-        ( Map.fromList
-            [ (req, OpenModuleVar req)
-            | req <- Set.toList (modShapeRequires shape)
-            ]
-        )
+    incl i = i{ci_ann_id = fmap uid (ci_ann_id i)}
+    uid (IndefFullUnitId cid insts) = IndefFullUnitId (f cid) (fmap modu insts)
+    uid u@DefiniteUnitId{} = u
+    modu (OpenModule u m) = OpenModule (uid u) m
+    modu m@OpenModuleVar{} = m
 
 -- | Get the bin\/ directories that a package's executables should reside in.
 --
@@ -2901,6 +2920,14 @@ extractElabBuildStyle _ = BuildAndInstall
 --
 --  * We use the state monad to cache already instantiated modules, so
 --    we don't instantiate the same thing multiple times.
+--
+-- TECHNICAL DEBT: this instantiation belongs in the component plan
+-- (cabal-install-solver), which already works out the same
+-- instantiations, path-free, as its 'PlanInstantiation' nodes. Which
+-- instantiations are built is high-level, not a matter of paths, so the
+-- plan is for elaboration to make one elaborated unit per plan node,
+-- adding only paths, the store, build style, and unit-id hashing, and for
+-- this pass to go. Keeping instantiation here is not a design to build on.
 --
 instantiateInstallPlan :: StoreDirLayout -> InstallDirs.InstallDirTemplates -> ElaboratedSharedConfig -> ElaboratedInstallPlan -> ElaboratedInstallPlan
 instantiateInstallPlan storeDirLayout defaultInstallDirs elaboratedShared plan =
