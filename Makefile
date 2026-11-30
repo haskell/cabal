@@ -95,7 +95,20 @@ lint-json: ## Run HLint in JSON mode.
 # local checks
 
 .PHONY: checks
-checks: whitespace users-guide-typos markdown-typos style lint-json  ## Run all local checks: whitespace, typos, style, and lint.
+checks: whitespace users-guide-typos markdown-typos style lint-json lint-notes  ## Run all local checks: whitespace, typos, style, and lint.
+
+# Note: the 'lint-notes' goal is used in .github/workflows/lint.yml.
+# Any changes to this goal need to be reconciled with this workflow.
+#
+.PHONY: lint-notes
+lint-notes: ## Check that every Note reference names a Note that exists.
+	mkdir -p _build/lint-notes
+	ghc --make -v0 -icabal-dev-scripts/src -outputdir _build/lint-notes -o _build/lint-notes/lint-notes cabal-dev-scripts/src/LintNotes.hs
+	_build/lint-notes/lint-notes broken-refs
+
+.PHONY: lint-notes-tests
+lint-notes-tests: ## Run the golden tests of the lint-notes tool.
+	cabal test --project-file=cabal.meta.project --builddir=dist-newstyle-meta lint-notes-tests
 
 # source generation: SPDX
 

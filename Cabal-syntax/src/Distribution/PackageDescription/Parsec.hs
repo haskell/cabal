@@ -139,7 +139,7 @@ stateCommonStanzas :: Lens' SectionS (Map String CondTreeBuildInfo)
 stateCommonStanzas f (SectionS gpd cs) = SectionS gpd <$> f cs
 {-# INLINE stateCommonStanzas #-}
 
--- Note [Accumulating parser]
+-- See Note [Accumulating parser].
 --
 -- This parser has two "states":
 
@@ -535,7 +535,7 @@ startOfSection defaultPos [] = defaultPos
 startOfSection _ (cond : _) = sectionArgAnn cond
 
 {- Note [Accumulating parser]
-
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Note: Outdated a bit
 
 In there parser, @'FieldDescr' a@ is transformed into @Map FieldName (a ->
