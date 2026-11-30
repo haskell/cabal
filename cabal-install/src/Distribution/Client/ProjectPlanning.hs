@@ -234,6 +234,7 @@ import Control.Monad (mapM_, sequence)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State as State (State, execState, runState, state)
 import qualified Data.Binary as Binary
+import Data.Either (fromRight)
 import Data.Foldable (fold)
 import Data.Functor ((<&>))
 import Data.List (deleteBy, groupBy)
@@ -241,7 +242,6 @@ import qualified Data.List.NonEmpty as NE
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import Data.Either (fromRight)
 import Data.Traversable (mapAccumM)
 import Distribution.Client.Errors
 import Distribution.Solver.Types.ProjectConfigPath
@@ -1914,12 +1914,13 @@ elaborateInstallPlan
               $ do
                 -- 1. Configure the component, but with a place holder ComponentId.
                 cc0 <-
-                  toConfiguredComponent
-                    pd
-                    (error "Distribution.Client.ProjectPlanning.cc_cid: filled in later")
-                    (Map.unionWith Map.union external_lib_cc_map cc_map)
-                    (Map.unionWith Map.union external_exe_cc_map cc_map)
-                    comp
+                  either dieProgress return $
+                    toConfiguredComponent
+                      pd
+                      (error "Distribution.Client.ProjectPlanning.cc_cid: filled in later")
+                      (Map.unionWith Map.union external_lib_cc_map cc_map)
+                      (Map.unionWith Map.union external_exe_cc_map cc_map)
+                      comp
 
                 let do_ cid =
                       let cid' = annotatedIdToConfiguredId . ci_ann_id $ cid
@@ -1975,13 +1976,14 @@ elaborateInstallPlan
                         Just full -> full
                         Nothing -> error ("lookup_uid: " ++ prettyShow def_uid)
                 lc <-
-                  toLinkedComponent
-                    verbosity
-                    False
-                    lookup_uid
-                    (elabPkgSourceId elab0)
-                    (Map.union external_lc_map lc_map)
-                    cc
+                  either dieProgress return $
+                    toLinkedComponent
+                      (verbosityLevel verbosity > Normal)
+                      False
+                      lookup_uid
+                      (elabPkgSourceId elab0)
+                      (Map.union external_lc_map lc_map)
+                      cc
                 infoProgress $ dispLinkedComponent lc
                 -- NB: elab is setup to be the correct form for an
                 -- indefinite library, or a definite library with no holes.

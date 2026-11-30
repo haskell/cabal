@@ -29,17 +29,15 @@ import Distribution.Backpack.UnifyM
 import Distribution.ModuleName
 import Distribution.Package
 import Distribution.PackageDescription
-import Distribution.Simple.LocalBuildInfo
 import Distribution.Types.AnnotatedId
+import Distribution.Types.Component
 import Distribution.Types.ComponentInclude
-import Distribution.Utils.LogProgress
-import Distribution.Verbosity
 
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.Traversable (mapAccumM)
 import Distribution.Pretty (pretty)
-import Text.PrettyPrint (Doc, hang, hsep, quotes, text, vcat, ($+$))
+import Text.PrettyPrint (Doc, hang, hsep, quotes, text, vcat, ($$), ($+$))
 
 -- | A linked component is a component that has been mix-in linked, at
 -- which point we have determined how all the dependencies of the
@@ -111,16 +109,18 @@ instance Package LinkedComponent where
   packageId = lc_pkgid
 
 toLinkedComponent
-  :: Verbosity
+  :: Bool
+  -- ^ Whether to give detailed unification errors (Cabal passes
+  -- @verbosity > normal@).
   -> Bool
   -- ^ Whether there are any "promised" package dependencies which we won't find already installed.
   -> FullDb
   -> PackageId
   -> LinkedComponentMap
   -> ConfiguredComponent
-  -> LogProgress LinkedComponent
+  -> Either Doc LinkedComponent
 toLinkedComponent
-  verbosity
+  detailed
   anyPromised
   db
   this_pid
@@ -163,9 +163,9 @@ toLinkedComponent
         Map.findWithDefault (error "linkComponent: lookupUid") cid pkg_map
 
     let orErr (Right x) = return x
-        orErr (Left [err]) = dieProgress err
+        orErr (Left [err]) = Left err
         orErr (Left errs) = do
-          dieProgress
+          Left
             ( vcat
                 ( intersperse
                     (text "") -- double newline!
@@ -197,7 +197,7 @@ toLinkedComponent
       , linked_includes0 :: [ComponentInclude OpenUnitId ModuleRenaming]
       , linked_sig_includes0 :: [ComponentInclude OpenUnitId ModuleRenaming]
       ) <-
-      orErr $ runUnifyM (verbosityLevel verbosity > Normal) this_cid db $ do
+      orErr $ runUnifyM detailed this_cid db $ do
         -- The unification monad is implemented using mutable
         -- references.  Thus, we must convert our *pure* data
         -- structures into mutable ones to perform unification.
@@ -253,7 +253,7 @@ toLinkedComponent
     let isNotLib (CLib _ _) = False
         isNotLib _ = True
     when (not (Set.null reqs) && isNotLib component) $
-      dieProgress $
+      Left $
         hang
           (text "Non-library component has unfilled requirements:")
           4
@@ -287,12 +287,12 @@ toLinkedComponent
     -- TODO: This code reports the errors for reexports one reexport at
     -- a time.  Better to collect them all up and report them all at
     -- once.
-    let hdl :: [Either Doc a] -> LogProgress [a]
+    let hdl :: [Either Doc a] -> Either Doc [a]
         hdl es =
           case partitionEithers es of
             ([], rs) -> return rs
             (ls, _) ->
-              dieProgress $
+              Left $
                 hang
                   (text "Problem with module re-exports:")
                   2
@@ -329,7 +329,7 @@ toLinkedComponent
     -- TODO: maybe check this earlier; it's syntactically obvious.
     let build_reexports m (k, v)
           | Map.member k m =
-              dieProgress $
+              Left $
                 hsep
                   [text "Module name ", pretty k, text " is exported multiple times."]
           | otherwise = return (Map.insert k v m)
@@ -412,7 +412,9 @@ toLinkedComponent
 -- Handle mix-in linking for components.  In the absence of Backpack,
 -- every ComponentId gets converted into a UnitId by way of SimpleUnitId.
 toLinkedComponents
-  :: Verbosity
+  :: Bool
+  -- ^ Whether to give detailed unification errors (Cabal passes
+  -- @verbosity > normal@).
   -> Bool
   -- ^ Whether there are any "promised" package dependencies which we won't
   -- find already installed.
@@ -420,18 +422,18 @@ toLinkedComponents
   -> PackageId
   -> LinkedComponentMap
   -> [ConfiguredComponent]
-  -> LogProgress [LinkedComponent]
-toLinkedComponents verbosity anyPromised db this_pid lc_map0 comps =
+  -> Either Doc [LinkedComponent]
+toLinkedComponents detailed anyPromised db this_pid lc_map0 comps =
   fmap snd (mapAccumM go lc_map0 comps)
   where
     go
       :: Map ComponentId (OpenUnitId, ModuleShape)
       -> ConfiguredComponent
-      -> LogProgress (Map ComponentId (OpenUnitId, ModuleShape), LinkedComponent)
+      -> Either Doc (Map ComponentId (OpenUnitId, ModuleShape), LinkedComponent)
     go lc_map cc = do
       lc <-
-        addProgressCtx (text "In the stanza" <+> text (componentNameStanza (cc_name cc))) $
-          toLinkedComponent verbosity anyPromised db this_pid lc_map cc
+        either (\err -> Left (err $$ text "In the stanza" <+> text (componentNameStanza (cc_name cc)))) Right $
+          toLinkedComponent detailed anyPromised db this_pid lc_map cc
       return (extendLinkedComponentMap lc lc_map, lc)
 
 type LinkedComponentMap = Map ComponentId (OpenUnitId, ModuleShape)

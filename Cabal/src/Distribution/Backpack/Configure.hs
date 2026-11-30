@@ -52,6 +52,7 @@ import Data.Either
   )
 import qualified Data.Map as Map
 import qualified Data.Set as Set
+import Data.Traversable (mapAccumM)
 import Distribution.Pretty
 import Text.PrettyPrint
 
@@ -161,13 +162,14 @@ configureComponentLocalBuildInfos
           where
             uid = unDefUnitId def_uid
     graph2 <-
-      toLinkedComponents
-        verbosity
-        (not (null promisedPkgDeps))
-        uid_lookup
-        (package (packageHeader pkg_descr))
-        shape_pkg_map
-        graph1
+      either dieProgress return $
+        toLinkedComponents
+          (verbosityLevel verbosity > Normal)
+          (not (null promisedPkgDeps))
+          uid_lookup
+          (package (packageHeader pkg_descr))
+          shape_pkg_map
+          graph1
 
     infoProgress $
       hang
@@ -525,3 +527,93 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
                   (\ci -> ci{ci_ann_id = fmap DefiniteUnitId (ci_ann_id ci)})
                   (instc_includes instc)
         internal_deps = filter isInternal (nodeNeighbors rc)
+
+-- | Also computes the 'ComponentId', and sets cc_public if necessary.
+-- This is Cabal-only; cabal-install won't use this.
+toConfiguredComponent'
+  :: Bool -- use_external_internal_deps
+  -> FlagAssignment
+  -> PackageDescription
+  -> Bool -- deterministic
+  -> Flag String -- configIPID (todo: remove me)
+  -> Flag ComponentId -- configCID
+  -> ConfiguredComponentMap
+  -> Component
+  -> LogProgress ConfiguredComponent
+toConfiguredComponent'
+  use_external_internal_deps
+  flags
+  pkg_descr
+  deterministic
+  ipid_flag
+  cid_flag
+  dep_map
+  component = do
+    cc <-
+      either dieProgress return $
+        toConfiguredComponent
+          pkg_descr
+          this_cid
+          dep_map
+          dep_map
+          component
+    return $
+      if use_external_internal_deps
+        then cc{cc_public = True}
+        else cc
+    where
+      -- TODO: pass component names to it too!
+      this_cid =
+        computeComponentId
+          deterministic
+          ipid_flag
+          cid_flag
+          (packageId pkg_descr)
+          (componentName component)
+          (Just (deps, flags))
+      deps =
+        [ ann_id aid | m <- Map.elems dep_map, aid <- Map.elems m
+        ]
+
+-- Compute the 'ComponentId's for a graph of 'Component's.  The
+-- list of internal components must be topologically sorted
+-- based on internal package dependencies, so that any internal
+-- dependency points to an entry earlier in the list.
+--
+-- TODO: This function currently restricts the input configured components to
+-- one version per package, by using the type ConfiguredComponentMap.  It cannot
+-- be used to configure a component that depends on one version of a package for
+-- a library and another version for a build-tool.
+toConfiguredComponents
+  :: Bool -- use_external_internal_deps
+  -> FlagAssignment
+  -> Bool -- deterministic
+  -> Flag String -- configIPID
+  -> Flag ComponentId -- configCID
+  -> PackageDescription
+  -> ConfiguredComponentMap
+  -> [Component]
+  -> LogProgress [ConfiguredComponent]
+toConfiguredComponents
+  use_external_internal_deps
+  flags
+  deterministic
+  ipid_flag
+  cid_flag
+  pkg_descr
+  dep_map
+  comps =
+    fmap snd (mapAccumM go dep_map comps)
+    where
+      go m component = do
+        cc <-
+          toConfiguredComponent'
+            use_external_internal_deps
+            flags
+            pkg_descr
+            deterministic
+            ipid_flag
+            cid_flag
+            m
+            component
+        return (extendConfiguredComponentMap cc m, cc)

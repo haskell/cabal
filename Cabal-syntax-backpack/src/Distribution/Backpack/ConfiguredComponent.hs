@@ -1,11 +1,14 @@
--- | See <https://github.com/ezyang/ghc-proposals/blob/backpack/proposals/0000-backpack.rst>
+-- | Configuring components: resolving a component's @build-depends@,
+-- @build-tool-depends@ and @mixins@ against the components it may use.
+-- Pure; the parts that compute hashed 'ComponentId's live in @Cabal@.
+--
+-- See <https://github.com/ezyang/ghc-proposals/blob/backpack/proposals/0000-backpack.rst>
 module Distribution.Backpack.ConfiguredComponent
   ( ConfiguredComponent (..)
   , cc_name
   , cc_cid
   , cc_pkgid
   , toConfiguredComponent
-  , toConfiguredComponents
   , dispConfiguredComponent
   , ConfiguredComponentMap
   , extendConfiguredComponentMap
@@ -16,23 +19,18 @@ module Distribution.Backpack.ConfiguredComponent
 import Distribution.Compat.Prelude hiding ((<>))
 import Prelude ()
 
-import Distribution.Backpack.Id
-
 import Distribution.CabalSpecVersion
 import Distribution.Package
 import Distribution.PackageDescription
 import Distribution.PackageDescription.BuildToolDepends
-import Distribution.Simple.Flag (Flag)
-import Distribution.Simple.LocalBuildInfo
 import Distribution.Types.AnnotatedId
+import Distribution.Types.Component
 import Distribution.Types.ComponentInclude
 import Distribution.Utils.Generic
-import Distribution.Utils.LogProgress
 
 import Control.Monad
 import qualified Data.Map as Map
 import qualified Data.Set as Set
-import Data.Traversable (mapAccumM)
 import qualified Distribution.Compat.NonEmptySet as NonEmptySet
 import Distribution.Pretty
 import Text.PrettyPrint (Doc, hang, hsep, quotes, text, vcat, ($$))
@@ -101,14 +99,14 @@ mkConfiguredComponent
   -> [AnnotatedId ComponentId] -- lib deps
   -> [AnnotatedId ComponentId] -- exe deps
   -> Component
-  -> LogProgress ConfiguredComponent
+  -> Either Doc ConfiguredComponent
 mkConfiguredComponent pkg_descr this_cid lib_deps exe_deps component = do
   -- Resolve each @mixins@ into the actual dependency
   -- from @lib_deps@.
   explicit_includes <- forM (mixins bi) $ \(Mixin pn ln rns) -> do
     aid <- case Map.lookup (pn, CLibName ln) deps_map of
       Nothing ->
-        dieProgress $
+        Left $
           text "Mix-in refers to non-existent library"
             <+> quotes (pretty pn <<>> prettyLN ln)
             $$ text "(did you forget to add the package to build-depends?)"
@@ -173,7 +171,7 @@ toConfiguredComponent
   -> ConfiguredComponentMap
   -> ConfiguredComponentMap
   -> Component
-  -> LogProgress ConfiguredComponent
+  -> Either Doc ConfiguredComponent
 toConfiguredComponent pkg_descr this_cid lib_dep_map exe_dep_map component = do
   lib_deps <-
     if newPackageDepsBehaviour (packageHeader pkg_descr)
@@ -182,7 +180,7 @@ toConfiguredComponent pkg_descr this_cid lib_dep_map exe_dep_map component = do
           \(Dependency name _ sublibs) -> do
             case Map.lookup name lib_dep_map of
               Nothing ->
-                dieProgress $
+                Left $
                   text "Dependency on unbuildable"
                     <+> text "package"
                     <+> pretty name
@@ -192,7 +190,7 @@ toConfiguredComponent pkg_descr this_cid lib_dep_map exe_dep_map component = do
                   let comp = CLibName lib
                    in case Map.lookup comp pkg of
                         Nothing ->
-                          dieProgress $
+                          Left $
                             text "Dependency on unbuildable"
                               <+> text (showLibraryName lib)
                               <+> text "from"
@@ -237,52 +235,6 @@ toConfiguredComponent pkg_descr this_cid lib_dep_map exe_dep_map component = do
         Just exe <- [Map.lookup (CExeName cn) =<< Map.lookup pn exe_dep_map]
         ]
 
--- | Also computes the 'ComponentId', and sets cc_public if necessary.
--- This is Cabal-only; cabal-install won't use this.
-toConfiguredComponent'
-  :: Bool -- use_external_internal_deps
-  -> FlagAssignment
-  -> PackageDescription
-  -> Bool -- deterministic
-  -> Flag String -- configIPID (todo: remove me)
-  -> Flag ComponentId -- configCID
-  -> ConfiguredComponentMap
-  -> Component
-  -> LogProgress ConfiguredComponent
-toConfiguredComponent'
-  use_external_internal_deps
-  flags
-  pkg_descr
-  deterministic
-  ipid_flag
-  cid_flag
-  dep_map
-  component = do
-    cc <-
-      toConfiguredComponent
-        pkg_descr
-        this_cid
-        dep_map
-        dep_map
-        component
-    return $
-      if use_external_internal_deps
-        then cc{cc_public = True}
-        else cc
-    where
-      -- TODO: pass component names to it too!
-      this_cid =
-        computeComponentId
-          deterministic
-          ipid_flag
-          cid_flag
-          (packageId pkg_descr)
-          (componentName component)
-          (Just (deps, flags))
-      deps =
-        [ ann_id aid | m <- Map.elems dep_map, aid <- Map.elems m
-        ]
-
 extendConfiguredComponentMap
   :: ConfiguredComponent
   -> ConfiguredComponentMap
@@ -292,49 +244,6 @@ extendConfiguredComponentMap cc =
     Map.union
     (pkgName (cc_pkgid cc))
     (Map.singleton (cc_name cc) (cc_ann_id cc))
-
--- Compute the 'ComponentId's for a graph of 'Component's.  The
--- list of internal components must be topologically sorted
--- based on internal package dependencies, so that any internal
--- dependency points to an entry earlier in the list.
---
--- TODO: This function currently restricts the input configured components to
--- one version per package, by using the type ConfiguredComponentMap.  It cannot
--- be used to configure a component that depends on one version of a package for
--- a library and another version for a build-tool.
-toConfiguredComponents
-  :: Bool -- use_external_internal_deps
-  -> FlagAssignment
-  -> Bool -- deterministic
-  -> Flag String -- configIPID
-  -> Flag ComponentId -- configCID
-  -> PackageDescription
-  -> ConfiguredComponentMap
-  -> [Component]
-  -> LogProgress [ConfiguredComponent]
-toConfiguredComponents
-  use_external_internal_deps
-  flags
-  deterministic
-  ipid_flag
-  cid_flag
-  pkg_descr
-  dep_map
-  comps =
-    fmap snd (mapAccumM go dep_map comps)
-    where
-      go m component = do
-        cc <-
-          toConfiguredComponent'
-            use_external_internal_deps
-            flags
-            pkg_descr
-            deterministic
-            ipid_flag
-            cid_flag
-            m
-            component
-        return (extendConfiguredComponentMap cc m, cc)
 
 newPackageDepsBehaviourMinVersion :: CabalSpecVersion
 newPackageDepsBehaviourMinVersion = CabalSpecV1_8

@@ -87,9 +87,7 @@ library
   exposed-modules:
     Distribution.Backpack.Configure
     Distribution.Backpack.ComponentsGraph
-    Distribution.Backpack.ConfiguredComponent
     Distribution.Backpack.DescribeUnitId
-    Distribution.Backpack.LinkedComponent
     Distribution.Utils.IOData
     Distribution.Utils.LogProgress
     Distribution.Compat.CreatePipe
@@ -183,9 +181,12 @@ library
   -- See haskell/Cabal#7974.
   reexported-modules:
     Distribution.Backpack,
+    Distribution.Backpack.ConfiguredComponent,
     Distribution.Backpack.FullUnitId,
+    Distribution.Backpack.LinkedComponent,
     Distribution.Backpack.ModSubst,
     Distribution.Backpack.ModuleShape,
+    Distribution.Backpack.PreExistingComponent,
     Distribution.Backpack.PreModuleShape,
     Distribution.Types.AnnotatedId,
     Distribution.Types.ComponentInclude,
@@ -334,7 +335,6 @@ library
     , parsec        >= 3.1.13.0 && < 3.2
 
   other-modules:
-    Distribution.Backpack.PreExistingComponent
     Distribution.Backpack.ReadyComponent
     Distribution.Backpack.Id
     Distribution.Compat.Async

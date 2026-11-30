@@ -44,11 +44,14 @@ library
     -Wno-unticked-promoted-constructors
 
   exposed-modules:
+    Distribution.Backpack.ConfiguredComponent
     Distribution.Backpack.FullUnitId
+    Distribution.Backpack.LinkedComponent
     Distribution.Backpack.MixLink
     Distribution.Backpack.ModSubst
     Distribution.Backpack.ModuleScope
     Distribution.Backpack.ModuleShape
+    Distribution.Backpack.PreExistingComponent
     Distribution.Backpack.PreModuleShape
     Distribution.Backpack.UnifyM
     Distribution.Types.AnnotatedId
