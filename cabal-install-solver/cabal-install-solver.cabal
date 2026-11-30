@@ -75,6 +75,7 @@ library
     Distribution.Solver.Modular.Version
     Distribution.Solver.Modular.WeightedPSQ
     Distribution.Solver.Types.ComponentDeps
+    Distribution.Solver.Types.ComponentPlan
     Distribution.Solver.Types.ConstraintSource
     Distribution.Solver.Types.DependencyResolver
     Distribution.Solver.Types.Flag

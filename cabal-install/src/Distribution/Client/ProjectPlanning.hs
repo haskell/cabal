@@ -149,7 +149,6 @@ import qualified Distribution.Client.IndexUtils as IndexUtils
 import qualified Distribution.Client.InstallPlan as InstallPlan
 import qualified Distribution.Client.SolverInstallPlan as SolverInstallPlan
 
-import Distribution.CabalSpecVersion
 import Distribution.Utils.LogProgress
 import Distribution.Utils.NubList
 import Distribution.Utils.Path hiding
@@ -159,6 +158,7 @@ import Distribution.Utils.Path hiding
 
 import qualified Hackage.Security.Client as Sec
 
+import Distribution.Solver.Types.ComponentPlan (notPerComponentReasons)
 import Distribution.Solver.Types.ConstraintSource
 import Distribution.Solver.Types.InstSolverPackage
 import Distribution.Solver.Types.LabeledPackageConstraint
@@ -1780,7 +1780,11 @@ elaborateInstallPlan
                 buildComponent
                 (Map.empty, Map.empty, Map.empty)
                 (map fst src_comps)
-            let whyNotPerComp = why_not_per_component src_comps
+            let whyNotPerComp =
+                  notPerComponentReasons
+                    (fromFlagOrDefault True (projectConfigPerComponent sharedPackageConfig))
+                    pd
+                    (map fst src_comps)
             case NE.nonEmpty whyNotPerComp of
               Nothing -> do
                 elaborationWarnings
@@ -1802,50 +1806,6 @@ elaborateInstallPlan
                 (vcat (map (text . componentNameStanza) cns))
         where
           bt = PD.buildType (PD.packageHeader (elabPkgDescription elab0))
-          -- You are eligible to per-component build if this list is empty
-          why_not_per_component g =
-            cuz_buildtype ++ cuz_spec ++ cuz_length ++ cuz_flag
-            where
-              -- Custom and Hooks are not implemented. Implementing
-              -- per-component builds with Custom would require us to create a
-              -- new 'ElabSetup' type, and teach all of the code paths how to
-              -- handle it.
-              -- Once you've implemented this, swap it for the code below.
-              -- (See #9986 for more information about this task.)
-              cuz_buildtype =
-                case bt of
-                  PD.Configure -> []
-                  -- Configure is supported, but we only support configuring the
-                  -- main library in cabal. Other components will need to depend
-                  -- on the main library for configured data.
-                  PD.Custom -> [CuzBuildType CuzCustomBuildType]
-                  -- Rejected above with a proper error.
-                  PD.Make -> []
-                  PD.Simple -> []
-                  -- TODO: remove the following, once we make Setup a separate
-                  -- component (task tracked at #9986).
-                  PD.Hooks -> [CuzBuildType CuzHooksBuildType]
-
-              -- cabal-format versions prior to 1.8 have different build-depends semantics
-              -- for now it's easier to just fallback to legacy-mode when specVersion < 1.8
-              -- see, https://github.com/haskell/cabal/issues/4121
-              cuz_spec
-                | PD.specVersion (PD.packageHeader pd) >= CabalSpecV1_8 = []
-                | otherwise = [CuzCabalSpecVersion]
-              -- In the odd corner case that a package has no components at all
-              -- then keep it as a whole package, since otherwise it turns into
-              -- 0 component graph nodes and effectively vanishes. We want to
-              -- keep it around at least for error reporting purposes.
-              cuz_length
-                | length g > 0 = []
-                | otherwise = [CuzNoBuildableComponents]
-              -- For ease of testing, we let per-component builds be toggled
-              -- at the top level
-              cuz_flag
-                | fromFlagOrDefault True (projectConfigPerComponent sharedPackageConfig) =
-                    []
-                | otherwise = [CuzDisablePerComponent]
-
           -- \| Sometimes a package may make use of features which are only
           -- supported in per-package mode.  If this is the case, we should
           -- give an error when this occurs.

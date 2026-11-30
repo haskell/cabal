@@ -1,4 +1,5 @@
 {-# LANGUAGE DeriveGeneric #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE TypeFamilies #-}
 
 -- | A plan of what to build, per component, that says nothing about how or
@@ -15,7 +16,7 @@
 -- Packages that can't be built per component, such as those with a @Custom@
 -- or @Hooks@ build type, stay whole: the graph mixes component nodes with
 -- legacy whole-package nodes.
-module Distribution.Client.ComponentPlan
+module Distribution.Solver.Types.ComponentPlan
   ( -- * The plan
     ComponentPlan
   , ComponentPlanNode (..)
@@ -23,32 +24,31 @@ module Distribution.Client.ComponentPlan
   , PlannedComponent (..)
   , PlannedPackage (..)
 
+    -- * Packages built whole
+  , NotPerComponentReason (..)
+  , NotPerComponentBuildType (..)
+  , notPerComponentReasons
+  , whyNotPerComponent
+
     -- * Making a plan
   , componentPlan
-  , notPerComponentReasons
   ) where
 
-import Distribution.Client.Compat.Prelude
+import Distribution.Solver.Compat.Prelude
 import Prelude ()
 
-import qualified Data.Map as Map
+import Data.Map qualified as Map
 
 import Distribution.CabalSpecVersion (CabalSpecVersion (..))
-import Distribution.Client.ProjectPlanning.Types
-  ( NotPerComponentBuildType (..)
-  , NotPerComponentReason (..)
-  )
-import Distribution.Client.SolverInstallPlan (SolverInstallPlan, SolverPlanPackage)
-import qualified Distribution.Client.SolverInstallPlan as SolverInstallPlan
-import Distribution.Client.Types (UnresolvedPkgLoc)
 import Distribution.Compat.Graph (Graph, IsNode (..))
-import qualified Distribution.Compat.Graph as Graph
-import qualified Distribution.Compat.NonEmptySet as NES
+import Distribution.Compat.Graph qualified as Graph
+import Distribution.Compat.NonEmptySet qualified as NES
 import Distribution.Compiler (CompilerInfo)
 import Distribution.Package
 import Distribution.PackageDescription
 import Distribution.PackageDescription.Configuration (finalizePD)
-import qualified Distribution.Solver.Types.ComponentDeps as CD
+import Distribution.Pretty (prettyShow)
+import Distribution.Solver.Types.ComponentDeps qualified as CD
 import Distribution.Solver.Types.InstSolverPackage (InstSolverPackage (..))
 import Distribution.Solver.Types.OptionalStanza (OptionalStanza (..), OptionalStanzaSet, optStanzaSetToList)
 import Distribution.Solver.Types.ResolverPackage (ResolverPackage (..))
@@ -117,6 +117,45 @@ instance IsNode ComponentPlanNode where
   nodeNeighbors (PlanComponent c) = plannedComponentDeps c
   nodeNeighbors (PlanWholePackage p) = plannedPackageDeps p
 
+-- | Why did we fall-back to a per-package build, instead of using
+-- a per-component build?
+data NotPerComponentReason
+  = -- | The build-type does not support per-component builds.
+    CuzBuildType !NotPerComponentBuildType
+  | -- | The Cabal spec version is too old for per-component builds.
+    CuzCabalSpecVersion
+  | -- | There are no buildable components, so we fall-back to a per-package
+    -- build for error-reporting purposes.
+    CuzNoBuildableComponents
+  | -- | The user passed @--disable-per-component@.
+    CuzDisablePerComponent
+  deriving (Eq, Show, Generic)
+
+data NotPerComponentBuildType
+  = CuzConfigureBuildType
+  | CuzCustomBuildType
+  | CuzHooksBuildType
+  deriving (Eq, Show, Generic)
+
+instance Binary NotPerComponentBuildType
+instance Structured NotPerComponentBuildType
+
+instance Binary NotPerComponentReason
+instance Structured NotPerComponentReason
+
+-- | Display the reason we had to fall-back to a per-package build instead
+-- of a per-component build.
+whyNotPerComponent :: NotPerComponentReason -> String
+whyNotPerComponent = \case
+  CuzBuildType bt ->
+    "build-type is " ++ case bt of
+      CuzConfigureBuildType -> "Configure"
+      CuzCustomBuildType -> "Custom"
+      CuzHooksBuildType -> "Hooks"
+  CuzCabalSpecVersion -> "cabal-version is less than 1.8"
+  CuzNoBuildableComponents -> "there are no buildable components"
+  CuzDisablePerComponent -> "you passed --disable-per-component"
+
 -- | Why a package can't be built per component, if it can't.
 notPerComponentReasons
   :: Bool
@@ -150,16 +189,18 @@ notPerComponentReasons perComponent pd comps =
 
 -- | Make a plan from the solver's plan.
 componentPlan
-  :: Bool
+  :: forall loc
+   . Bool
   -- ^ Whether per-component builds are enabled at all.
   -> Platform
   -> CompilerInfo
-  -> SolverInstallPlan
+  -> [ResolverPackage loc]
+  -- ^ The packages of the solver's plan.
   -> ComponentPlan
-componentPlan perComponent platform comp splan =
-  Graph.fromDistinctList (concatMap planPackage (SolverInstallPlan.toList splan))
+componentPlan perComponent platform comp pkgs =
+  Graph.fromDistinctList (concatMap planPackage pkgs)
   where
-    planPackage :: SolverPlanPackage -> [ComponentPlanNode]
+    planPackage :: ResolverPackage loc -> [ComponentPlanNode]
     planPackage (PreExisting ipkg) = [PlanPreExisting (preExistingId ipkg) ipkg]
     planPackage (Configured spkg) =
       case nonEmpty (notPerComponentReasons perComponent pd comps) of
@@ -191,7 +232,7 @@ componentPlan perComponent platform comp splan =
         pd = configuredDescription spkg
         comps = pkgBuildableComponents (packageComponents pd)
 
-    configuredDescription :: SolverPackage UnresolvedPkgLoc -> PackageDescription
+    configuredDescription :: SolverPackage loc -> PackageDescription
     configuredDescription spkg =
       case finalizePD
         (solverPkgFlags spkg)
@@ -207,7 +248,7 @@ componentPlan perComponent platform comp splan =
     -- The keys of what a component needs: the libraries it names in its
     -- build-depends and the executables in its build-tool-depends, of its
     -- own package or of the packages the solver chose for them.
-    depKeys :: SolverPackage UnresolvedPkgLoc -> Component -> [PlanNodeKey]
+    depKeys :: SolverPackage loc -> Component -> [PlanNodeKey]
     depKeys spkg c = libKeys ++ exeKeys
       where
         self = packageName spkg
@@ -239,7 +280,7 @@ componentPlan perComponent platform comp splan =
     wholePackages :: [SolverId]
     wholePackages =
       [ PlannedId (packageId spkg)
-      | Configured spkg <- SolverInstallPlan.toList splan
+      | Configured spkg <- pkgs
       , let pd = configuredDescription spkg
       , not (null (notPerComponentReasons perComponent pd (pkgBuildableComponents (packageComponents pd))))
       ]
