@@ -158,7 +158,12 @@ import Distribution.Utils.Path hiding
 
 import qualified Hackage.Security.Client as Sec
 
-import Distribution.Solver.Types.ComponentPlan (notPerComponentReasons)
+import Distribution.Solver.Types.ComponentPlan
+  ( ComponentPlanNode (..)
+  , PlanNodeKey (..)
+  , PlannedPackage (..)
+  , componentPlan
+  )
 import Distribution.Solver.Types.ConstraintSource
 import Distribution.Solver.Types.InstSolverPackage
 import Distribution.Solver.Types.LabeledPackageConstraint
@@ -236,6 +241,7 @@ import qualified Data.List.NonEmpty as NE
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
+import Data.Either (fromRight)
 import Data.Traversable (mapAccumM)
 import Distribution.Client.Errors
 import Distribution.Solver.Types.ProjectConfigPath
@@ -1706,9 +1712,27 @@ elaborateInstallPlan
   allPackagesConfig
   localPackagesConfig
   perPackageConfig = do
+    -- First the plan of components, which knows nothing about paths; then
+    -- the elaborated plan, which mixes them in.
+    case componentPlanResult of
+      Left problems ->
+        dieProgress $
+          hang (text "Cannot plan the components of the solver's plan:") 2 $
+            vcat (map (text . show) (toList problems))
+      Right _ -> pure ()
     x <- elaboratedInstallPlan
     return (x, elaboratedSharedConfig)
     where
+      componentPlanResult =
+        componentPlan
+          (fromFlagOrDefault True (projectConfigPerComponent sharedPackageConfig))
+          platform
+          (compilerInfo compiler)
+          (SolverInstallPlan.toList solverPlan)
+
+      -- Only used once the component plan is known to have been made.
+      thePlan = fromRight Graph.empty componentPlanResult
+
       configuredProgramsHash = hashValue (Binary.encode (configuredPrograms compilerProgDb))
 
       elaboratedSharedConfig =
@@ -1780,11 +1804,11 @@ elaborateInstallPlan
                 buildComponent
                 (Map.empty, Map.empty, Map.empty)
                 (map fst src_comps)
+            -- The component plan decided whether the package is built whole.
             let whyNotPerComp =
-                  notPerComponentReasons
-                    (fromFlagOrDefault True (projectConfigPerComponent sharedPackageConfig))
-                    pd
-                    (map fst src_comps)
+                  case Graph.lookup (PlanNodeKey (PlannedId pkgid) Nothing) thePlan of
+                    Just (PlanWholePackage p) -> toList (plannedPackageReasons p)
+                    _ -> []
             case NE.nonEmpty whyNotPerComp of
               Nothing -> do
                 elaborationWarnings

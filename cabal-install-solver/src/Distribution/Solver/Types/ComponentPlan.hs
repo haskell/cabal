@@ -247,7 +247,7 @@ componentPlan perComponent platform comp pkgs =
         (srcpkgDescription (solverPkgSource spkg)) of
         Left missing -> Left (UnfinalizablePackage (packageId spkg) missing)
         Right (pd, _) ->
-          let comps = pkgBuildableComponents (packageComponents pd)
+          let comps = enabledComponents (packageComponents pd) (stanzasSpec (solverPkgStanzas spkg))
            in Right
                 ConfiguredPackage
                   { cpSolverPackage = spkg
