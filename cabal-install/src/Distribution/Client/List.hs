@@ -27,9 +27,6 @@ import Distribution.Package
   )
 import Distribution.PackageDescription (PackageFlag (..), repoKind, repoLocation, sourceRepos, unFlagName)
 import qualified Distribution.PackageDescription as Source
-import Distribution.PackageDescription.Configuration
-  ( flattenPackageDescription
-  )
 import Distribution.Types.Dependency
 import Distribution.Types.UnqualComponentName
 
@@ -561,7 +558,7 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
       { pkgName =
           combine
             packageName
-            source
+            sourceHeader
             packageName
             installed
       , selectedVersion =
@@ -624,14 +621,14 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
             (map Installed.exposedName . Installed.exposedModules)
             installed
             -- NB: only for the PUBLIC library
-            (concatMap getListOfExposedModules . maybeToList . Source.library)
-            source
+            (foldMap (foldMap getListOfExposedModules) . Source.condLibrary)
+            sourceGeneric
       , dependencies =
           combine
             ( map (SourceDependency . simplifyDependency)
                 . Source.allBuildDepends
             )
-            source
+            sourceGeneric
             (map InstalledDependency . Installed.depends)
             installed
       , haddockHtml = fromMaybe "" $ (listToMaybe . Installed.haddockHTMLs) =<< installed
@@ -652,7 +649,6 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
       | isJust selectedPkg = selectedPkg
       | otherwise = latestWithPref versionPref sourcePkgs
     sourceGeneric = fmap srcpkgDescription sourceSelected
-    source = fmap flattenPackageDescription sourceGeneric
     sourceHeader = fmap Source.gpdPackageHeader sourceGeneric
 
     uncons :: b -> (a -> b) -> [a] -> b
