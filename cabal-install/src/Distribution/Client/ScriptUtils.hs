@@ -22,6 +22,8 @@ module Distribution.Client.ScriptUtils
 import Distribution.Client.Compat.Prelude hiding (toList)
 import Prelude ()
 
+import qualified Data.Map as Map
+
 import Distribution.Types.ComponentNameOf
 
 import Distribution.Compat.Lens
@@ -499,7 +501,7 @@ updateContextAndWriteProjectFile ctx scriptPath scriptExecutable = do
     sourcePackage =
       fakeProjectSourcePackage projectRoot
         & lSrcpkgDescription . L.condExecutables
-          .~ [(scriptComponentName scriptPath, CondNode executable [])]
+          .~ Map.singleton (scriptComponentName scriptPath) (CondNode executable [])
     executable =
       scriptExecutable
         & L.modulePath .~ absScript
@@ -511,7 +513,7 @@ parseScriptBlock str =
   case readFields str of
     Right fs -> do
       let (fields, _) = takeFields fs
-      parseFieldGrammar cabalSpecLatest fields (executableFieldGrammar "script")
+      parseFieldGrammar cabalSpecLatest fields executableFieldGrammar
     Left perr -> parseFatalFailure pos (show perr)
       where
         ppos = P.errorPos perr
@@ -615,7 +617,7 @@ fakeProjectSourcePackage projectRoot = sourcePackage
 -- | Find the path of an exe that has been relocated with a "-o" option
 movedExePath :: ExecutableName -> DistDirLayout -> ElaboratedSharedConfig -> ElaboratedConfiguredPackage -> Maybe FilePath
 movedExePath selectedComponent distDirLayout elabShared elabConfigured = do
-  exe <- find ((== selectedComponent) . exeName) . executables $ elabPkgDescription elabConfigured
+  exe <- Map.lookup selectedComponent . executables $ elabPkgDescription elabConfigured
   let CompilerId flavor _ = (compilerId . pkgConfigCompiler) elabShared
   opts <- lookup flavor (perCompilerFlavorToList . options $ buildInfo exe)
   let projectRoot = distProjectRootDirectory distDirLayout

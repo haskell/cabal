@@ -42,7 +42,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName "Issue"],
         reexportedModules = [],
@@ -112,8 +111,13 @@ GenericPackageDescription {
           targetBuildDepends = [],
           mixins = []}},
       condTreeComponents = []},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [],
-  condBenchmarks = []}
+  condSubLibraries = Map.fromList
+    [],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [],
+  condTestSuites = Map.fromList
+    [],
+  condBenchmarks = Map.fromList
+    []}

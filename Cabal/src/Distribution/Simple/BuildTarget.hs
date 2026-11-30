@@ -518,22 +518,24 @@ componentModules :: Component -> [ModuleName]
 -- Fortunately, this is only used by 'pkgComponentInfo'
 -- Please don't export this function unless you plan on fixing
 -- this.
-componentModules (CLib lib) = explicitLibModules lib
-componentModules (CFLib flib) = foreignLibModules flib
-componentModules (CExe exe) = exeModules exe
-componentModules (CTest test) = testModules test
-componentModules (CBench bench) = benchmarkModules bench
+componentModules (CLib _ lib) = explicitLibModules lib
+componentModules (CFLib _ flib) = foreignLibModules flib
+componentModules (CExe _ exe) = exeModules exe
+componentModules (CTest _ test) = testModules test
+componentModules (CBench _ bench) = benchmarkModules bench
 
 componentHsFiles :: Component -> [RelativePath Source File]
-componentHsFiles (CExe exe) = [modulePath exe]
+componentHsFiles (CExe _ exe) = [modulePath exe]
 componentHsFiles
   ( CTest
+      _
       TestSuite
         { testInterface = TestSuiteExeV10 _ mainfile
         }
     ) = [mainfile]
 componentHsFiles
   ( CBench
+      _
       Benchmark
         { benchmarkInterface = BenchmarkExeV10 _ mainfile
         }

@@ -35,7 +35,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName "LeadingComma",
           ModuleName "LeadingComma2",
@@ -132,8 +131,13 @@ GenericPackageDescription {
               mainLibSet],
           mixins = []}},
       condTreeComponents = []},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [],
-  condBenchmarks = []}
+  condSubLibraries = Map.fromList
+    [],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [],
+  condTestSuites = Map.fromList
+    [],
+  condBenchmarks = Map.fromList
+    []}

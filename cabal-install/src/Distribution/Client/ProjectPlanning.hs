@@ -2145,8 +2145,8 @@ elaborateInstallPlan
               case elabPkgOrComp elab of
                 -- Monolithic mode: all exes of the package
                 ElabPackage _ ->
-                  unComponentNameOf . PD.exeName
-                    <$> PD.executables (elabPkgDescription elab)
+                  unComponentNameOf
+                    <$> Map.keys (PD.executables (elabPkgDescription elab))
                 -- Per-component mode: just the selected exe
                 ElabComponent comp ->
                   case fmap
@@ -2333,8 +2333,8 @@ elaborateInstallPlan
               -- package needs to be rebuilt.  (It needs to be done here,
               -- because the ElaboratedConfiguredPackage is where we test
               -- whether or not there have been changes.)
-              TestStanzas -> listToMaybe [v | v <- maybeToList tests, _ <- PD.testSuites elabPkgDescription]
-              BenchStanzas -> listToMaybe [v | v <- maybeToList benchmarks, _ <- PD.benchmarks elabPkgDescription]
+              TestStanzas -> listToMaybe [v | not (null (PD.testSuites elabPkgDescription)), v <- maybeToList tests]
+              BenchStanzas -> listToMaybe [v | not (null (PD.benchmarks elabPkgDescription)), v <- maybeToList benchmarks]
               where
                 tests, benchmarks :: Maybe Bool
                 tests = perPkgOptionMaybe pkgid packageConfigTests
@@ -2851,7 +2851,8 @@ binDirectories layout config package = case elabBuildStyle package of
       CD.ComponentExe n -> [prettyShow n]
       _ -> []
     ElabPackage _ ->
-      map (prettyShow . PD.exeName)
+      map prettyShow
+        . Map.keys
         . PD.executables
         . elabPkgDescription
         $ package

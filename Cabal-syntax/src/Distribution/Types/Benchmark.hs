@@ -12,8 +12,6 @@ import Prelude ()
 import Distribution.Types.BenchmarkInterface
 import Distribution.Types.BenchmarkType
 import Distribution.Types.BuildInfo
-import Distribution.Types.ComponentNameOf
-import Distribution.Types.UnqualComponentName
 
 import Distribution.ModuleName
 
@@ -21,8 +19,7 @@ import qualified Distribution.Types.BuildInfo.Lens as L
 
 -- | A \"benchmark\" stanza in a cabal file.
 data Benchmark = Benchmark
-  { benchmarkName :: BenchmarkName
-  , benchmarkInterface :: BenchmarkInterface
+  { benchmarkInterface :: BenchmarkInterface
   , benchmarkBuildInfo :: BuildInfo
   }
   deriving (Generic, Show, Read, Eq, Ord, Data)
@@ -32,21 +29,19 @@ instance Structured Benchmark
 instance NFData Benchmark
 
 instance L.HasBuildInfo Benchmark where
-  buildInfo f (Benchmark x1 x2 x3) = fmap (\y1 -> Benchmark x1 x2 y1) (f x3)
+  buildInfo f (Benchmark x1 x2) = fmap (\y1 -> Benchmark x1 y1) (f x2)
 
 instance Monoid Benchmark where
   mempty =
     Benchmark
-      { benchmarkName = mempty
-      , benchmarkInterface = mempty
+      { benchmarkInterface = mempty
       , benchmarkBuildInfo = mempty
       }
 
 instance Semigroup Benchmark where
   a <> b =
     Benchmark
-      { benchmarkName = combineNames a b benchmarkName "benchmark"
-      , benchmarkInterface = combine benchmarkInterface
+      { benchmarkInterface = combine benchmarkInterface
       , benchmarkBuildInfo = combine benchmarkBuildInfo
       }
     where

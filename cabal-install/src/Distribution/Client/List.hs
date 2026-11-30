@@ -614,7 +614,7 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
           isJust installed
             || maybe False (isJust . Source.condLibrary) sourceGeneric
       , hasExe = maybe False (not . null . Source.condExecutables) sourceGeneric
-      , executables = map fst (maybe [] Source.condExecutables sourceGeneric)
+      , executables = maybe [] (Map.keys . Source.condExecutables) sourceGeneric
       , modules =
           combine
             (map Installed.exposedName . Installed.exposedModules)

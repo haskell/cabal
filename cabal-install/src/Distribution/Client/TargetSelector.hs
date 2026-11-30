@@ -1878,22 +1878,24 @@ componentStringName _ (CBenchName name) = unComponentNameOf name
 componentModules :: Component -> [ModuleName]
 -- I think it's unlikely users will ask to build a requirement
 -- which is not mentioned locally.
-componentModules (CLib lib) = explicitLibModules lib
-componentModules (CFLib flib) = foreignLibModules flib
-componentModules (CExe exe) = exeModules exe
-componentModules (CTest test) = testModules test
-componentModules (CBench bench) = benchmarkModules bench
+componentModules (CLib _ lib) = explicitLibModules lib
+componentModules (CFLib _ flib) = foreignLibModules flib
+componentModules (CExe _ exe) = exeModules exe
+componentModules (CTest _ test) = testModules test
+componentModules (CBench _ bench) = benchmarkModules bench
 
 componentHsFiles :: Component -> [FilePath]
-componentHsFiles (CExe exe) = [getSymbolicPath $ modulePath exe]
+componentHsFiles (CExe _ exe) = [getSymbolicPath $ modulePath exe]
 componentHsFiles
   ( CTest
+      _
       TestSuite
         { testInterface = TestSuiteExeV10 _ mainfile
         }
     ) = [getSymbolicPath mainfile]
 componentHsFiles
   ( CBench
+      _
       Benchmark
         { benchmarkInterface = BenchmarkExeV10 _ mainfile
         }

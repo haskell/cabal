@@ -10,6 +10,9 @@ import Control.Monad (mapM)
 import Distribution.Client.Compat.Prelude hiding (get)
 import Prelude ()
 
+import qualified Data.Map as Map
+import Distribution.Types.LibraryName (LibraryName (..))
+
 import qualified Distribution.Client.CmdBuild as CmdBuild
 import qualified Distribution.Client.CmdHaddock as CmdHaddock
 
@@ -258,7 +261,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                           infos =
                             (unPackageName packageName, interfacePath, Visible)
                               : [ (sublibDirPath, sublibInterfacePath, Visible)
-                                | lib <- subLibraries pkg_descr
+                                | lib <- LSubLibName <$> Map.keys (subLibraries pkg_descr)
                                 , let sublibDirPath = haddockLibraryDirPath ForDevelopment pkg_descr lib
                                       sublibInterfacePath =
                                         outputDir
@@ -266,7 +269,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                                           </> haddockLibraryPath (packageHeader pkg_descr) lib
                                 ]
                               ++ [ (testPath, testInterfacePath, Visible)
-                                 | test <- testSuites pkg_descr
+                                 | test <- Map.keys (testSuites pkg_descr)
                                  , let testPath = haddockTestDirPath ForDevelopment pkg_descr test
                                        testInterfacePath =
                                         outputDir
@@ -274,7 +277,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                                           </> haddockPath (packageHeader pkg_descr)
                                  ]
                               ++ [ (benchPath, benchInterfacePath, Visible)
-                                 | bench <- benchmarks pkg_descr
+                                 | bench <- Map.keys (benchmarks pkg_descr)
                                  , let benchPath = haddockBenchmarkDirPath ForDevelopment pkg_descr bench
                                        benchInterfacePath =
                                         outputDir

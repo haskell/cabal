@@ -34,7 +34,7 @@ import Distribution.InstalledPackageInfo
 import qualified Distribution.InstalledPackageInfo as Installed
 import Distribution.ModuleName
 import Distribution.Package
-import Distribution.PackageDescription (FlagAssignment, PackageDescription (..), PackageHeader (..), libName)
+import Distribution.PackageDescription (FlagAssignment, PackageDescription (..), PackageHeader (..))
 import Distribution.Simple.Compiler
 import Distribution.Simple.Flag
 import Distribution.Simple.LocalBuildInfo
@@ -420,7 +420,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
     isInternal x = Set.member x internalUnits
     go rc =
       case rc_component rc of
-        CLib lib ->
+        CLib libName_ _ ->
           let convModuleExport (modname', Module uid modname)
                 | this_uid == unDefUnitId uid
                 , modname' == modname =
@@ -454,7 +454,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
                     | (m, Module uid' m') <- instc_insts instc
                     ]
 
-              compat_name = MungedPackageName (packageName rc) (libName lib)
+              compat_name = MungedPackageName (packageName rc) libName_
               compat_key = computeCompatPackageKey comp compat_name (packageVersion rc) this_uid
            in LibComponentLocalBuildInfo
                 { componentPackageDeps = cpds
@@ -471,7 +471,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
                 , componentCompatPackageKey = compat_key
                 , componentCompatPackageName = compat_name
                 }
-        CFLib _ ->
+        CFLib _ _ ->
           FLibComponentLocalBuildInfo
             { componentUnitId = this_uid
             , componentComponentId = this_cid
@@ -481,7 +481,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
             , componentInternalDeps = internal_deps
             , componentIncludes = includes
             }
-        CExe _ ->
+        CExe _ _ ->
           ExeComponentLocalBuildInfo
             { componentUnitId = this_uid
             , componentComponentId = this_cid
@@ -491,7 +491,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
             , componentInternalDeps = internal_deps
             , componentIncludes = includes
             }
-        CTest _ ->
+        CTest _ _ ->
           TestComponentLocalBuildInfo
             { componentUnitId = this_uid
             , componentComponentId = this_cid
@@ -501,7 +501,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
             , componentInternalDeps = internal_deps
             , componentIncludes = includes
             }
-        CBench _ ->
+        CBench _ _ ->
           BenchComponentLocalBuildInfo
             { componentUnitId = this_uid
             , componentComponentId = this_cid

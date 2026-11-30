@@ -118,7 +118,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName
             "Database.PostgreSQL.LibPQ",
@@ -215,7 +214,6 @@ GenericPackageDescription {
           `CNot (Var (OS Windows))`,
           condBranchIfTrue = CondNode {
             condTreeData = Library {
-              libName = LMainLibName,
               exposedModules = [],
               reexportedModules = [],
               signatures = [],
@@ -293,7 +291,6 @@ GenericPackageDescription {
           `Var (OS Windows)`,
           condBranchIfTrue = CondNode {
             condTreeData = Library {
-              libName = LMainLibName,
               exposedModules = [],
               reexportedModules = [],
               signatures = [],
@@ -371,7 +368,6 @@ GenericPackageDescription {
           `Var (PackageFlag (FlagName "use-pkg-config"))`,
           condBranchIfTrue = CondNode {
             condTreeData = Library {
-              libName = LMainLibName,
               exposedModules = [],
               reexportedModules = [],
               signatures = [],
@@ -445,7 +441,6 @@ GenericPackageDescription {
           condBranchIfFalse = Just
             CondNode {
               condTreeData = Library {
-                libName = LMainLibName,
                 exposedModules = [],
                 reexportedModules = [],
                 signatures = [],
@@ -514,7 +509,6 @@ GenericPackageDescription {
                   `Var (OS Windows)`,
                   condBranchIfTrue = CondNode {
                     condTreeData = Library {
-                      libName = LMainLibName,
                       exposedModules = [],
                       reexportedModules = [],
                       signatures = [],
@@ -581,7 +575,6 @@ GenericPackageDescription {
                   condBranchIfFalse = Just
                     CondNode {
                       condTreeData = Library {
-                        libName = LMainLibName,
                         exposedModules = [],
                         reexportedModules = [],
                         signatures = [],
@@ -650,7 +643,6 @@ GenericPackageDescription {
                           `Var (OS OpenBSD)`,
                           condBranchIfTrue = CondNode {
                             condTreeData = Library {
-                              libName = LMainLibName,
                               exposedModules = [],
                               reexportedModules = [],
                               signatures = [],
@@ -716,8 +708,13 @@ GenericPackageDescription {
                             condTreeComponents = []},
                           condBranchIfFalse =
                           Nothing}]}}]}}]},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [],
-  condBenchmarks = []}
+  condSubLibraries = Map.fromList
+    [],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [],
+  condTestSuites = Map.fromList
+    [],
+  condBenchmarks = Map.fromList
+    []}

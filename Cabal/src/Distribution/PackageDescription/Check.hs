@@ -43,6 +43,8 @@ module Distribution.PackageDescription.Check
   ) where
 
 import Distribution.Compat.Prelude
+
+import qualified Data.Map as Map
 import Prelude ()
 
 import Data.List (group)
@@ -243,7 +245,7 @@ checkGenericPackageDescription
       -- Targets should be present...
       let condAllLibraries =
             maybeToList condLibrary_
-              ++ map snd condSubLibraries_
+              ++ Map.elems condSubLibraries_
       checkP
         ( and
             [ null condExecutables_
@@ -304,51 +306,20 @@ checkGenericPackageDescription
           )
       let ads =
             maybe [] ((: []) . extractAssocDeps pName) condLibrary_
-              ++ map (\(n, ct) -> extractAssocDeps (componentNameOfUnqual n) ct) condSubLibraries_
+              ++ Map.elems (Map.mapWithKey (extractAssocDeps . componentNameOfUnqual) condSubLibraries_)
 
-      case condLibrary_ of
-        Just cl ->
-          checkCondTarget
-            genPackageFlags_
-            (checkLibrary False ads)
-            (const id)
-            ((), cl)
-        Nothing -> return ()
-      mapM_
-        ( checkCondTarget
-            genPackageFlags_
-            (checkLibrary False ads)
-            (\u l -> l{libName = maybeToLibraryName (Just u)})
-        )
-        condSubLibraries_
-      mapM_
-        ( checkCondTarget
-            genPackageFlags_
-            checkForeignLib
-            (const id)
-        )
-        condForeignLibs_
-      mapM_
-        ( checkCondTarget
-            genPackageFlags_
-            (checkExecutable ads)
-            (const id)
-        )
-        condExecutables_
-      mapM_
-        ( checkCondTarget
-            genPackageFlags_
-            (checkTestSuite ads)
-            (\u l -> l{testName = u})
-        )
-        condTestSuites_
-      mapM_
-        ( checkCondTarget
-            genPackageFlags_
-            (checkBenchmark ads)
-            (\u l -> l{benchmarkName = u})
-        )
-        condBenchmarks_
+      for_ condLibrary_ $
+        checkCondTarget genPackageFlags_ (checkLibrary ads LMainLibName)
+      sequence_ $ flip Map.mapWithKey condSubLibraries_ $ \n ->
+        checkCondTarget genPackageFlags_ (checkLibrary ads (LSubLibName n))
+      sequence_ $ flip Map.mapWithKey condForeignLibs_ $ \n ->
+        checkCondTarget genPackageFlags_ (checkForeignLib n)
+      sequence_ $ flip Map.mapWithKey condExecutables_ $ \n ->
+        checkCondTarget genPackageFlags_ (checkExecutable ads n)
+      sequence_ $ flip Map.mapWithKey condTestSuites_ $ \n ->
+        checkCondTarget genPackageFlags_ (checkTestSuite ads n)
+      sequence_ $ flip Map.mapWithKey condBenchmarks_ $ \n ->
+        checkCondTarget genPackageFlags_ (checkBenchmark ads n)
 
       -- For unused flags it is clearer and more convenient to fold the
       -- data rather than walk it, an exception to the rule.
@@ -365,10 +336,10 @@ checkGenericPackageDescription
       let allModuleNames =
             Set.fromList $
               maybe [] (explicitLibModules . ignoreConditions) condLibrary_
-                ++ concatMap (explicitLibModules . ignoreConditions . snd) condSubLibraries_
-                ++ concatMap (exeModules . ignoreConditions . snd) condExecutables_
-                ++ concatMap (testModules . ignoreConditions . snd) condTestSuites_
-                ++ concatMap (benchmarkModules . ignoreConditions . snd) condBenchmarks_
+                ++ concatMap (explicitLibModules . ignoreConditions) (Map.elems condSubLibraries_)
+                ++ concatMap (exeModules . ignoreConditions) (Map.elems condExecutables_)
+                ++ concatMap (testModules . ignoreConditions) (Map.elems condTestSuites_)
+                ++ concatMap (benchmarkModules . ignoreConditions) (Map.elems condBenchmarks_)
       mapM_ (\m -> checkPackageFileNamesWithGlob PathKindFile (toFilePath m)) allModuleNames
     where
       -- todo is this caught at parse time?
@@ -389,11 +360,11 @@ checkGenericPackageDescription
       usedFlags =
         mconcat
           [ toSetOf (L.condLibrary . traverse . traverseCondTreeV . L._PackageFlag) gpd
-          , toSetOf (L.condSubLibraries . traverse . _2 . traverseCondTreeV . L._PackageFlag) gpd
-          , toSetOf (L.condForeignLibs . traverse . _2 . traverseCondTreeV . L._PackageFlag) gpd
-          , toSetOf (L.condExecutables . traverse . _2 . traverseCondTreeV . L._PackageFlag) gpd
-          , toSetOf (L.condTestSuites . traverse . _2 . traverseCondTreeV . L._PackageFlag) gpd
-          , toSetOf (L.condBenchmarks . traverse . _2 . traverseCondTreeV . L._PackageFlag) gpd
+          , toSetOf (L.condSubLibraries . traverse . traverseCondTreeV . L._PackageFlag) gpd
+          , toSetOf (L.condForeignLibs . traverse . traverseCondTreeV . L._PackageFlag) gpd
+          , toSetOf (L.condExecutables . traverse . traverseCondTreeV . L._PackageFlag) gpd
+          , toSetOf (L.condTestSuites . traverse . traverseCondTreeV . L._PackageFlag) gpd
+          , toSetOf (L.condBenchmarks . traverse . traverseCondTreeV . L._PackageFlag) gpd
           ]
 
 checkPackageHeader :: Monad m => PackageHeader -> CheckM m ()
@@ -1002,50 +973,16 @@ pd2gpd pd = gpd
       emptyGenericPackageDescription
         { gpdPackageHeader = packageHeader pd
         , condLibrary = fmap t2c (library pd)
-        , condSubLibraries = map (t2cName ln id) (subLibraries pd)
-        , condForeignLibs =
-            map
-              (t2cName foreignLibName id)
-              (foreignLibs pd)
-        , condExecutables =
-            map
-              (t2cName exeName id)
-              (executables pd)
-        , condTestSuites =
-            map
-              (t2cName testName remTest)
-              (testSuites pd)
-        , condBenchmarks =
-            map
-              (t2cName benchmarkName remBench)
-              (benchmarks pd)
+        , condSubLibraries = fmap t2c (subLibraries pd)
+        , condForeignLibs = fmap t2c (foreignLibs pd)
+        , condExecutables = fmap t2c (executables pd)
+        , condTestSuites = fmap t2c (testSuites pd)
+        , condBenchmarks = fmap t2c (benchmarks pd)
         }
 
     -- From target to simple, unconditional CondTree.
     t2c :: a -> CondTree ConfVar a
     t2c a = CondNode a []
-
-    -- From named target to unconditional CondTree. Notice we have
-    -- a function to extract the name *and* a function to modify
-    -- the target. This is needed for 'initTargetAnnotation' to work
-    -- properly and to contain all the quirks inside 'pd2gpd'.
-    t2cName
-      :: (a -> n)
-      -> (a -> a)
-      -> a
-      -> (n, CondTree ConfVar a)
-    t2cName nf mf a = (nf a, t2c . mf $ a)
-
-    ln :: Library -> SubLibraryName
-    ln wl = case libName wl of
-      (LSubLibName u) -> u
-      LMainLibName -> mkComponentNameOf "main-library"
-
-    remTest :: TestSuite -> TestSuite
-    remTest t = t{testName = mempty}
-
-    remBench :: Benchmark -> Benchmark
-    remBench b = b{benchmarkName = mempty}
 
 -- checkMissingDocs will check that we don’t have an interesting file
 -- (changes.txt, Changelog.md, NEWS, etc.) in our work-tree which is not

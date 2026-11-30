@@ -83,6 +83,8 @@ module Distribution.Simple
 import Control.Exception (try)
 
 import Distribution.Compat.Prelude
+
+import qualified Data.Map as Map
 import Distribution.Compat.ResponseFile (expandResponse)
 import Prelude ()
 
@@ -127,7 +129,7 @@ import Distribution.Version
 import Language.Haskell.Extension
 
 -- Base
-import Data.List (unionBy, (\\))
+import Data.List (unionBy)
 import System.Directory (removePathForcibly)
 import System.Environment (getArgs, getProgName)
 import System.IO (hPutStr, hPutStrLn)
@@ -818,9 +820,7 @@ sanityCheckHookedBuildInfo verbosity pkg_descr (_, hookExes)
   | exe1 : _ <- nonExistent =
       dieWithException verbosity $ SanityCheckHookedBuildInfo exe1
   where
-    pkgExeNames = ordNub (map exeName (executables pkg_descr))
-    hookExeNames = ordNub (map fst hookExes)
-    nonExistent = hookExeNames \\ pkgExeNames
+    nonExistent = filter (`Map.notMember` executables pkg_descr) (ordNub (map fst hookExes))
 sanityCheckHookedBuildInfo _ _ _ = return ()
 
 -- | Try to read the 'localBuildInfoFile'

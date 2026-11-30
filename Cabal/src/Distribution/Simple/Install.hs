@@ -226,7 +226,7 @@ copyComponent
   -> ComponentLocalBuildInfo
   -> CopyDest
   -> IO ()
-copyComponent verbosity pkg_descr lbi (CLib lib) clbi copydest = do
+copyComponent verbosity pkg_descr lbi (CLib libName_ lib) clbi copydest = do
   let InstallDirs
         { libdir = libPref
         , dynlibdir = dynlibPref
@@ -235,7 +235,7 @@ copyComponent verbosity pkg_descr lbi (CLib lib) clbi copydest = do
         } = absoluteInstallCommandDirs pkg_descr lbi (componentUnitId clbi) copydest
       buildPref = interpretSymbolicPathLBI lbi $ componentBuildDir lbi clbi
 
-  case libName lib of
+  case libName_ of
     LMainLibName -> noticeNoWrap verbosity ("Installing library in " ++ libPref)
     LSubLibName n -> noticeNoWrap verbosity ("Installing internal library " ++ prettyShow n ++ " in " ++ libPref)
 
@@ -247,20 +247,20 @@ copyComponent verbosity pkg_descr lbi (CLib lib) clbi copydest = do
     GHC -> GHC.installLib verbosity lbi libPref dynlibPref bytecodeLibPref buildPref (packageHeader pkg_descr) lib clbi
     _ ->
       dieWithException verbosity $ CompilerNotInstalled (compilerFlavor (compiler lbi))
-copyComponent verbosity pkg_descr lbi (CFLib flib) clbi copydest = do
+copyComponent verbosity pkg_descr lbi (CFLib flibName flib) clbi copydest = do
   let InstallDirs
         { flibdir = flibPref
         , includedir = incPref
         } = absoluteComponentInstallDirs pkg_descr lbi (componentUnitId clbi) copydest
       buildPref = interpretSymbolicPathLBI lbi $ componentBuildDir lbi clbi
 
-  noticeNoWrap verbosity ("Installing foreign library " ++ unComponentNameOf (foreignLibName flib) ++ " in " ++ flibPref)
+  noticeNoWrap verbosity ("Installing foreign library " ++ unComponentNameOf flibName ++ " in " ++ flibPref)
   installIncludeFiles verbosity (foreignLibBuildInfo flib) lbi clbi incPref
 
   case compilerFlavor (compiler lbi) of
-    GHC -> GHC.installFLib verbosity lbi flibPref buildPref pkg_descr flib
+    GHC -> GHC.installFLib verbosity lbi flibPref buildPref pkg_descr flibName flib
     _ -> dieWithException verbosity $ CompilerNotInstalled (compilerFlavor (compiler lbi))
-copyComponent verbosity pkg_descr lbi (CExe exe) clbi copydest = do
+copyComponent verbosity pkg_descr lbi (CExe exeName exe) clbi copydest = do
   let installDirs = absoluteComponentInstallDirs pkg_descr lbi (componentUnitId clbi) copydest
       -- the installers know how to find the actual location of the
       -- binaries
@@ -276,7 +276,7 @@ copyComponent verbosity pkg_descr lbi (CExe exe) clbi copydest = do
   noticeNoWrap
     verbosity
     ( "Installing executable "
-        ++ prettyShow (exeName exe)
+        ++ prettyShow exeName
         ++ " in "
         ++ binPref
     )
@@ -289,13 +289,13 @@ copyComponent verbosity pkg_descr lbi (CExe exe) clbi copydest = do
           ++ " is not in the system search path."
       )
   case compilerFlavor (compiler lbi) of
-    GHC -> GHC.installExe verbosity lbi binPref buildPref progFix pkg_descr exe
+    GHC -> GHC.installExe verbosity lbi binPref buildPref progFix pkg_descr exeName exe
     _ ->
       dieWithException verbosity $ CompilerNotInstalled (compilerFlavor (compiler lbi))
 
 -- Nothing to do for benchmark/testsuite
-copyComponent _ _ _ (CBench _) _ _ = return ()
-copyComponent _ _ _ (CTest _) _ _ = return ()
+copyComponent _ _ _ (CBench _ _) _ _ = return ()
+copyComponent _ _ _ (CTest _ _) _ _ = return ()
 
 -- | Install the files listed in data-files
 installDataFiles

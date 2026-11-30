@@ -8,6 +8,8 @@ module Distribution.Compat.Lens
   , Lens'
   , Traversal
   , Traversal'
+  , TraversalWithKey
+  , TraversalWithKey'
 
     -- ** LensLike
   , LensLike
@@ -82,6 +84,13 @@ type Traversal s t a b = forall f. Applicative f => LensLike f s t a b
 
 type Lens' s a = Lens s s a a
 type Traversal' s a = Traversal s s a a
+
+-- | A traversal that also gives each focus its key. This is lens's
+-- 'IndexedTraversal' specialised to plain functions, i.e. its
+-- @Indexable i (->)@ instance, so it needs no profunctor machinery.
+type TraversalWithKey i s t a b = forall f. Applicative f => (i -> a -> f b) -> s -> f t
+
+type TraversalWithKey' i s a = TraversalWithKey i s s a a
 
 type Getting r s a = LensLike (Const r) s s a a
 

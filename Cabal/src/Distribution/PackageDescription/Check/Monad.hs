@@ -42,6 +42,8 @@ module Distribution.PackageDescription.Check.Monad
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import qualified Data.Map as Map
+
 import Distribution.CabalSpecVersion (CabalSpecVersion)
 import Distribution.PackageDescription.Check.Warning
 import Distribution.Simple.BuildToolDepends (desugarBuildTool)
@@ -174,10 +176,10 @@ initPNames :: GenericPackageDescription -> PNames
 initPNames gpd =
   PNames
     (package . gpdPackageHeader $ gpd)
-    (map fst $ condSubLibraries gpd)
-    (map fst $ condExecutables gpd)
-    (map fst $ condTestSuites gpd)
-    (map fst $ condBenchmarks gpd)
+    (Map.keys $ condSubLibraries gpd)
+    (Map.keys $ condExecutables gpd)
+    (Map.keys $ condTestSuites gpd)
+    (Map.keys $ condBenchmarks gpd)
 
 -- | Check monad, carrying a context, collecting 'PackageCheck's.
 -- Using Set for writer (automatic sort) is useful for output stability

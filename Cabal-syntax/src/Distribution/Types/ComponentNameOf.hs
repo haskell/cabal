@@ -38,8 +38,6 @@ newtype ComponentNameOf (k :: ComponentKind) = ComponentNameOf UnqualComponentNa
     , Ord
     , Data
     , NFData
-    , Semigroup
-    , Monoid -- TODO: bad enabler of bad monoids, as for UnqualComponentName
     )
 
 -- | The name of a sub-library.

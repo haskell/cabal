@@ -238,9 +238,8 @@ foreignLibFieldGrammar
      , c (List VCat Token Text)
      , c (MQuoted Language)
      )
-  => ForeignLibName
-  -> g ForeignLib ForeignLib
-foreignLibFieldGrammar foreignLibName = do
+  => g ForeignLib ForeignLib
+foreignLibFieldGrammar = do
   foreignLibType <- optionalFieldDef "type" L.foreignLibType ForeignLibTypeUnknown
   foreignLibOptions <- monoidalFieldAla "options" (alaList FSep) L.foreignLibOptions
   foreignLibBuildInfo <- blurFieldGrammar L.foreignLibBuildInfo buildInfoFieldGrammar
@@ -248,8 +247,8 @@ foreignLibFieldGrammar foreignLibName = do
   foreignLibVersionLinux <- optionalField "lib-version-linux" L.foreignLibVersionLinux
   foreignLibModDefFile <- monoidalFieldAla "mod-def-file" (alaList' FSep RelativePathNT) L.foreignLibModDefFile
   pure ForeignLib{..}
-{-# SPECIALIZE foreignLibFieldGrammar :: ForeignLibName -> ParsecFieldGrammar' ForeignLib #-}
-{-# SPECIALIZE foreignLibFieldGrammar :: ForeignLibName -> PrettyFieldGrammar' ForeignLib #-}
+{-# SPECIALIZE foreignLibFieldGrammar :: ParsecFieldGrammar' ForeignLib #-}
+{-# SPECIALIZE foreignLibFieldGrammar :: PrettyFieldGrammar' ForeignLib #-}
 
 -------------------------------------------------------------------------------
 -- Executable
@@ -279,9 +278,8 @@ executableFieldGrammar
      , c (List VCat Token Text)
      , c (MQuoted Language)
      )
-  => ExecutableName
-  -> g Executable Executable
-executableFieldGrammar exeName = do
+  => g Executable Executable
+executableFieldGrammar = do
   -- main-is is optional as conditional blocks don't have it
   modulePath <- optionalFieldDefAla "main-is" RelativePathNT L.modulePath (modulePath mempty)
   exeScope <-
@@ -289,8 +287,8 @@ executableFieldGrammar exeName = do
       ^^^ availableSince CabalSpecV2_0 ExecutablePublic
   buildInfo <- blurFieldGrammar L.buildInfo buildInfoFieldGrammar
   pure Executable{..}
-{-# SPECIALIZE executableFieldGrammar :: ExecutableName -> ParsecFieldGrammar' Executable #-}
-{-# SPECIALIZE executableFieldGrammar :: ExecutableName -> PrettyFieldGrammar' Executable #-}
+{-# SPECIALIZE executableFieldGrammar :: ParsecFieldGrammar' Executable #-}
+{-# SPECIALIZE executableFieldGrammar :: PrettyFieldGrammar' Executable #-}
 
 -------------------------------------------------------------------------------
 -- TestSuite
@@ -926,8 +924,8 @@ _syntaxFieldNames =
             mconcat
               [ fieldGrammarKnownFieldList packageHeaderFieldGrammar
               , fieldGrammarKnownFieldList $ libraryFieldGrammar LMainLibName
-              , fieldGrammarKnownFieldList $ executableFieldGrammar "exe"
-              , fieldGrammarKnownFieldList $ foreignLibFieldGrammar "flib"
+              , fieldGrammarKnownFieldList executableFieldGrammar
+              , fieldGrammarKnownFieldList foreignLibFieldGrammar
               , fieldGrammarKnownFieldList testSuiteFieldGrammar
               , fieldGrammarKnownFieldList benchmarkFieldGrammar
               , fieldGrammarKnownFieldList $ flagFieldGrammar (error "flagname")

@@ -14,18 +14,18 @@ import Distribution.Compat.Prelude
 import Prelude ()
 
 import qualified Data.Map as Map
+import qualified Data.Set as Set
 
 import Distribution.Package
 import Distribution.PackageDescription
 
-import Distribution.Compat.Lens (toListOf)
 import qualified Distribution.Types.Executable.Lens as L
 
 -- | Same as 'desugarBuildTool', but requires atomic information (package
 -- name, executable names) instead of a whole 'PackageDescription'.
 desugarBuildToolSimple
   :: PackageName
-  -> [ExecutableName]
+  -> Set ExecutableName
   -> LegacyExeDependency
   -> Maybe ExeDependency
 desugarBuildToolSimple pname exes (LegacyExeDependency name reqVer)
@@ -33,7 +33,7 @@ desugarBuildToolSimple pname exes (LegacyExeDependency name reqVer)
   | otherwise = Map.lookup name allowMap
   where
     toolName = mkComponentNameOf name
-    foundLocal = toolName `elem` exes
+    foundLocal = toolName `Set.member` exes
     allowlist =
       [ "hscolour"
       , "haddock"
@@ -86,15 +86,15 @@ getAllToolDependencies pkg =
     (exeNames pkg)
 
 -- | The names of the package's executables.
-exeNames :: L.HasExecutables pkg => pkg -> [ExecutableName]
-exeNames = map exeName . toListOf L.traverseExecutables
+exeNames :: L.HasExecutables pkg => pkg -> Set ExecutableName
+exeNames = L.executableNames
 
 -- | Same as 'getAllToolDependencies', but requires atomic information
 -- (package name, executable names) instead of a whole 'PackageDescription',
 -- like 'desugarBuildToolSimple'.
 getAllToolDependenciesSimple
   :: PackageName
-  -> [ExecutableName]
+  -> Set ExecutableName
   -> BuildInfo
   -> [ExeDependency]
 getAllToolDependenciesSimple pname exes bi =

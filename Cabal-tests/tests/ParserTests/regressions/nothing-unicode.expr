@@ -50,7 +50,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName "\937"],
         reexportedModules = [],
@@ -121,7 +120,6 @@ GenericPackageDescription {
           `CNot (Var (PackageFlag (FlagName "\\28961")))`,
           condBranchIfTrue = CondNode {
             condTreeData = Library {
-              libName = LMainLibName,
               exposedModules = [],
               reexportedModules = [],
               signatures = [],
@@ -186,8 +184,13 @@ GenericPackageDescription {
                 mixins = []}},
             condTreeComponents = []},
           condBranchIfFalse = Nothing}]},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [],
-  condBenchmarks = []}
+  condSubLibraries = Map.fromList
+    [],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [],
+  condTestSuites = Map.fromList
+    [],
+  condBenchmarks = Map.fromList
+    []}

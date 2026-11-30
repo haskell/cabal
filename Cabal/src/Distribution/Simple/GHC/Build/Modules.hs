@@ -411,18 +411,18 @@ componentInputs
   -- ^ The main input file, and the Haskell modules
 componentInputs buildTargetDir verbHandles pkg_descr pbci =
   case component of
-    CLib lib ->
+    CLib _ lib ->
       pure (Nothing, allLibModules lib clbi)
-    CFLib flib ->
+    CFLib _ flib ->
       pure (Nothing, foreignLibModules flib)
-    CExe Executable{buildInfo = bi', modulePath} ->
+    CExe _ Executable{buildInfo = bi', modulePath} ->
       exeLikeInputs bi' modulePath
-    CTest TestSuite{testBuildInfo = bi', testInterface = TestSuiteExeV10 _ mainFile} ->
+    CTest _ TestSuite{testBuildInfo = bi', testInterface = TestSuiteExeV10 _ mainFile} ->
       exeLikeInputs bi' mainFile
-    CBench Benchmark{benchmarkBuildInfo = bi', benchmarkInterface = BenchmarkExeV10 _ mainFile} ->
+    CBench _ Benchmark{benchmarkBuildInfo = bi', benchmarkInterface = BenchmarkExeV10 _ mainFile} ->
       exeLikeInputs bi' mainFile
-    CTest TestSuite{} -> error "testSuiteExeV10AsExe: wrong kind"
-    CBench Benchmark{} -> error "benchmarkExeV10asExe: wrong kind"
+    CTest _ TestSuite{} -> error "testSuiteExeV10AsExe: wrong kind"
+    CBench _ Benchmark{} -> error "benchmarkExeV10asExe: wrong kind"
   where
     verbosity = mkVerbosity verbHandles $ buildVerbosity pbci
     component = buildComponent pbci

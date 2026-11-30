@@ -32,6 +32,8 @@ module Distribution.PackageDescription.PrettyPrint
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import qualified Data.Map as Map
+
 import Distribution.CabalSpecVersion
 import Distribution.Compat.Lens
 import Distribution.FieldGrammar (PrettyFieldGrammar', prettyFieldGrammar)
@@ -148,39 +150,39 @@ ppCondLibrary v (Just condTree) =
     PrettySection () "library" [] $
       ppCondTree2 v (libraryFieldGrammar LMainLibName) condTree
 
-ppCondSubLibraries :: CabalSpecVersion -> [(SubLibraryName, CondTree ConfVar Library)] -> [PrettyField ()]
+ppCondSubLibraries :: CabalSpecVersion -> Map SubLibraryName (CondTree ConfVar Library) -> [PrettyField ()]
 ppCondSubLibraries v libs =
   [ PrettySection () "library" [pretty n] $
     ppCondTree2 v (libraryFieldGrammar $ LSubLibName n) condTree
-  | (n, condTree) <- libs
+  | (n, condTree) <- Map.toList libs
   ]
 
-ppCondForeignLibs :: CabalSpecVersion -> [(ForeignLibName, CondTree ConfVar ForeignLib)] -> [PrettyField ()]
+ppCondForeignLibs :: CabalSpecVersion -> Map ForeignLibName (CondTree ConfVar ForeignLib) -> [PrettyField ()]
 ppCondForeignLibs v flibs =
   [ PrettySection () "foreign-library" [pretty n] $
-    ppCondTree2 v (foreignLibFieldGrammar n) condTree
-  | (n, condTree) <- flibs
+    ppCondTree2 v foreignLibFieldGrammar condTree
+  | (n, condTree) <- Map.toList flibs
   ]
 
-ppCondExecutables :: CabalSpecVersion -> [(ExecutableName, CondTree ConfVar Executable)] -> [PrettyField ()]
+ppCondExecutables :: CabalSpecVersion -> Map ExecutableName (CondTree ConfVar Executable) -> [PrettyField ()]
 ppCondExecutables v exes =
   [ PrettySection () "executable" [pretty n] $
-    ppCondTree2 v (executableFieldGrammar n) condTree
-  | (n, condTree) <- exes
+    ppCondTree2 v executableFieldGrammar condTree
+  | (n, condTree) <- Map.toList exes
   ]
 
-ppCondTestSuites :: CabalSpecVersion -> [(TestSuiteName, CondTree ConfVar TestSuite)] -> [PrettyField ()]
+ppCondTestSuites :: CabalSpecVersion -> Map TestSuiteName (CondTree ConfVar TestSuite) -> [PrettyField ()]
 ppCondTestSuites v suites =
   [ PrettySection () "test-suite" [pretty n] $
     ppCondTree2 v testSuiteFieldGrammar (fmap FG.unvalidateTestSuite condTree)
-  | (n, condTree) <- suites
+  | (n, condTree) <- Map.toList suites
   ]
 
-ppCondBenchmarks :: CabalSpecVersion -> [(BenchmarkName, CondTree ConfVar Benchmark)] -> [PrettyField ()]
+ppCondBenchmarks :: CabalSpecVersion -> Map BenchmarkName (CondTree ConfVar Benchmark) -> [PrettyField ()]
 ppCondBenchmarks v suites =
   [ PrettySection () "benchmark" [pretty n] $
     ppCondTree2 v benchmarkFieldGrammar (fmap FG.unvalidateBenchmark condTree)
-  | (n, condTree) <- suites
+  | (n, condTree) <- Map.toList suites
   ]
 
 ppCondition :: Condition ConfVar -> Doc
@@ -233,23 +235,16 @@ pdToGpd pd =
     , gpdScannedVersion = Nothing
     , genPackageFlags = []
     , condLibrary = mkCondTree <$> library pd
-    , condSubLibraries = mkCondTreeL <$> subLibraries pd
-    , condForeignLibs = mkCondTree' foreignLibName <$> foreignLibs pd
-    , condExecutables = mkCondTree' exeName <$> executables pd
-    , condTestSuites = mkCondTree' testName <$> testSuites pd
-    , condBenchmarks = mkCondTree' benchmarkName <$> benchmarks pd
+    , condSubLibraries = mkCondTree <$> subLibraries pd
+    , condForeignLibs = mkCondTree <$> foreignLibs pd
+    , condExecutables = mkCondTree <$> executables pd
+    , condTestSuites = mkCondTree <$> testSuites pd
+    , condBenchmarks = mkCondTree <$> benchmarks pd
     }
   where
     -- We set CondTree's [Dependency] to an empty list, as it
     -- is not pretty printed anyway.
     mkCondTree x = CondNode x []
-    mkCondTreeL l = (fromMaybe (mkComponentNameOf "") (libraryNameString (libName l)), CondNode l [])
-
-    mkCondTree'
-      :: (a -> n)
-      -> a
-      -> (n, CondTree ConfVar a)
-    mkCondTree' f x = (f x, CondNode x [])
 
 -------------------------------------------------------------------------------
 -- Internal libs

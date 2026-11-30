@@ -1,3 +1,4 @@
+{-# LANGUAGE LambdaCase #-}
 -- -Wno-deprecations for use of Map.foldWithKey
 {-# OPTIONS_GHC -Wno-deprecations #-}
 
@@ -37,6 +38,8 @@ module Distribution.PackageDescription.Configuration
 import Data.Functor ((<&>))
 import Distribution.Compat.Prelude
 import Prelude ()
+
+import qualified Data.Map as Map
 
 -- lens
 import qualified Distribution.Compat.Lens as L
@@ -322,10 +325,10 @@ extractConditions
 extractConditions f gpkg =
   concat
     [ extractCondition (f . libBuildInfo) <$> maybeToList (condLibrary gpkg)
-    , extractCondition (f . libBuildInfo) . snd <$> condSubLibraries gpkg
-    , extractCondition (f . buildInfo) . snd <$> condExecutables gpkg
-    , extractCondition (f . testBuildInfo) . snd <$> condTestSuites gpkg
-    , extractCondition (f . benchmarkBuildInfo) . snd <$> condBenchmarks gpkg
+    , extractCondition (f . libBuildInfo) <$> Map.elems (condSubLibraries gpkg)
+    , extractCondition (f . buildInfo) <$> Map.elems (condExecutables gpkg)
+    , extractCondition (f . testBuildInfo) <$> Map.elems (condTestSuites gpkg)
+    , extractCondition (f . benchmarkBuildInfo) <$> Map.elems (condBenchmarks gpkg)
     ]
 
 freeVars :: CondTree ConfVar a -> [FlagName]
@@ -464,15 +467,13 @@ finalizePD
     let
       (mb_lib, comps) = flattenTaggedTargets targetSet
       mb_lib' = fmap libFillInDefaults mb_lib
-      comps' =
-        flip map comps $
-          foldComponent
-            (\l -> CLib (libFillInDefaults l){libExposed = False})
-            (CFLib . flibFillInDefaults)
-            (CExe . exeFillInDefaults)
-            (CTest . testFillInDefaults)
-            (CBench . benchFillInDefaults)
-      (sub_libs', flibs', exes', tests', bms') = partitionComponents comps'
+      comps' = flip map comps $ \case
+        CLib n l -> CLib n (libFillInDefaults l){libExposed = False}
+        CFLib n l -> CFLib n (flibFillInDefaults l)
+        CExe n e -> CExe n (exeFillInDefaults e)
+        CTest n t -> CTest n (testFillInDefaults t)
+        CBench n b -> CBench n (benchFillInDefaults b)
+      (_, sub_libs', flibs', exes', tests', bms') = partitionComponents comps'
     return
       ( PackageDescription
           { packageHeader = pkg
@@ -489,11 +490,14 @@ finalizePD
       -- Combine lib, exes, and tests into one list of @CondTree@s with tagged data
       condTrees =
         maybeToList (fmap (mapTreeData Lib) mb_lib0)
-          ++ map (\(name, tree) -> mapTreeData (\l -> SubComp (CLib l{libName = LSubLibName name})) tree) sub_libs0
-          ++ map (\(name, tree) -> mapTreeData (\l -> SubComp (CFLib l{foreignLibName = name})) tree) flibs0
-          ++ map (\(name, tree) -> mapTreeData (\e -> SubComp (CExe e{exeName = name})) tree) exes0
-          ++ map (\(name, tree) -> mapTreeData (\t -> SubComp (CTest t{testName = name})) tree) tests0
-          ++ map (\(name, tree) -> mapTreeData (\b -> SubComp (CBench b{benchmarkName = name})) tree) bms0
+          ++ tag (CLib . LSubLibName) sub_libs0
+          ++ tag CFLib flibs0
+          ++ tag CExe exes0
+          ++ tag CTest tests0
+          ++ tag CBench bms0
+      -- Tag each node of each tree with its component, named.
+      tag :: (n -> a -> Component) -> Map n (CondTree ConfVar a) -> [CondTree ConfVar PDTagged]
+      tag c = Map.elems . Map.mapWithKey (\name -> mapTreeData (SubComp . c name))
 
       flagChoices = map (\(MkPackageFlag n _ d manual) -> (n, d2c manual n d)) flags
       d2c manual n b = case lookupFlagAssignment n userflags of
@@ -541,58 +545,14 @@ flattenPackageDescription
     PackageDescription
       { packageHeader = pkg
       , library = mlib
-      , subLibraries = reverse sub_libs
-      , foreignLibs = reverse flibs
-      , executables = reverse exes
-      , testSuites = reverse tests
-      , benchmarks = reverse bms
+      , subLibraries = (\t -> libFillInDefaults (ignoreConditions t){libExposed = False}) <$> sub_libs0
+      , foreignLibs = flibFillInDefaults . ignoreConditions <$> flibs0
+      , executables = exeFillInDefaults . ignoreConditions <$> exes0
+      , testSuites = testFillInDefaults . ignoreConditions <$> tests0
+      , benchmarks = benchFillInDefaults . ignoreConditions <$> bms0
       }
     where
-      mlib = f <$> mlib0
-        where
-          f :: CondTree ConfVar Library -> Library
-          f lib = (libFillInDefaults . ignoreConditions $ lib){libName = LMainLibName}
-      sub_libs = flattenLib <$> sub_libs0
-      flibs = flattenFLib <$> flibs0
-      exes = flattenExe <$> exes0
-      tests = flattenTst <$> tests0
-      bms = flattenBm <$> bms0
-
-      flattenLib :: (SubLibraryName, CondTree ConfVar Library) -> Library
-      flattenLib (n, t) =
-        libFillInDefaults $
-          (ignoreConditions t)
-            { libName = LSubLibName n
-            , libExposed = False
-            }
-
-      flattenFLib :: (ForeignLibName, CondTree ConfVar ForeignLib) -> ForeignLib
-      flattenFLib (n, t) =
-        flibFillInDefaults $
-          (ignoreConditions t)
-            { foreignLibName = n
-            }
-
-      flattenExe :: (ExecutableName, CondTree ConfVar Executable) -> Executable
-      flattenExe (n, t) =
-        exeFillInDefaults $
-          (ignoreConditions t)
-            { exeName = n
-            }
-
-      flattenTst :: (TestSuiteName, CondTree ConfVar TestSuite) -> TestSuite
-      flattenTst (n, t) =
-        testFillInDefaults $
-          (ignoreConditions t)
-            { testName = n
-            }
-
-      flattenBm :: (BenchmarkName, CondTree ConfVar Benchmark) -> Benchmark
-      flattenBm (n, t) =
-        benchFillInDefaults $
-          (ignoreConditions t)
-            { benchmarkName = n
-            }
+      mlib = libFillInDefaults . ignoreConditions <$> mlib0
 
 -- This is in fact rather a hack.  The original version just overrode the
 -- default values, however, when adding conditions we had to switch to a

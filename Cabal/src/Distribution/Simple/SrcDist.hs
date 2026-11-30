@@ -414,7 +414,7 @@ filterAutogenModules pkg_descr0 =
     mapLib f pkg =
       pkg
         { library = fmap f (library pkg)
-        , subLibraries = map f (subLibraries pkg)
+        , subLibraries = fmap f (subLibraries pkg)
         }
     filterAutogenModuleLib lib =
       lib
