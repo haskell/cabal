@@ -2146,7 +2146,7 @@ elaborateInstallPlan
                 -- Monolithic mode: all exes of the package
                 ElabPackage _ ->
                   unComponentNameOf
-                    <$> Map.keys (PD.executables (elabPkgDescription elab))
+                    <$> Map.keys (PD.executables (PD.packageComponents (elabPkgDescription elab)))
                 -- Per-component mode: just the selected exe
                 ElabComponent comp ->
                   case fmap
@@ -2333,8 +2333,8 @@ elaborateInstallPlan
               -- package needs to be rebuilt.  (It needs to be done here,
               -- because the ElaboratedConfiguredPackage is where we test
               -- whether or not there have been changes.)
-              TestStanzas -> listToMaybe [v | not (null (PD.testSuites elabPkgDescription)), v <- maybeToList tests]
-              BenchStanzas -> listToMaybe [v | not (null (PD.benchmarks elabPkgDescription)), v <- maybeToList benchmarks]
+              TestStanzas -> listToMaybe [v | not (null (PD.testSuites (PD.packageComponents elabPkgDescription))), v <- maybeToList tests]
+              BenchStanzas -> listToMaybe [v | not (null (PD.benchmarks (PD.packageComponents elabPkgDescription))), v <- maybeToList benchmarks]
               where
                 tests, benchmarks :: Maybe Bool
                 tests = perPkgOptionMaybe pkgid packageConfigTests
@@ -2764,7 +2764,7 @@ matchElabPkg p elab =
       -- test is if the component in question is *buildable.*
       any
         (p . componentName)
-        (Cabal.pkgBuildableComponents (elabPkgDescription elab))
+        (Cabal.pkgBuildableComponents (PD.packageComponents (elabPkgDescription elab)))
 
 -- | Given an 'ElaboratedPlanPackage', generate the mapping from 'PackageName'
 -- and 'ComponentName' to the 'ComponentId' that should be used
@@ -2804,7 +2804,7 @@ mkCCMapping =
                 Map.fromList $
                   map
                     (\comp -> let cn = Cabal.componentName comp in (cn, mk_aid cn))
-                    (Cabal.pkgBuildableComponents (elabPkgDescription elab))
+                    (Cabal.pkgBuildableComponents (PD.packageComponents (elabPkgDescription elab)))
           )
 
 -- | Given an 'ElaboratedPlanPackage', generate the mapping from 'ComponentId'
@@ -2854,10 +2854,11 @@ binDirectories layout config package = case elabBuildStyle package of
       map prettyShow
         . Map.keys
         . PD.executables
+        . PD.packageComponents
         . elabPkgDescription
         $ package
   where
-    noExecutables = null . PD.executables . elabPkgDescription $ package
+    noExecutables = null . PD.executables . PD.packageComponents . elabPkgDescription $ package
     root =
       distBuildDirectory layout (elabDistDirParams config package)
         </> "build"
@@ -3277,7 +3278,7 @@ availableSourceTargets elab =
   -- the normal buildable targets. (This is done above in 'availableTargets'.)
   --
   [ (packageId elab, cname, fake, target)
-  | component <- pkgComponents (elabPkgDescription elab)
+  | component <- pkgComponents (PD.packageComponents (elabPkgDescription elab))
   , let cname = componentName component
         status = componentAvailableTargetStatus component
         target =

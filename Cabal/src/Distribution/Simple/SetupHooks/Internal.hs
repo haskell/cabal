@@ -730,12 +730,12 @@ traverseComponents
   -> m PackageDescription
 traverseComponents f pd =
   upd_pd
-    <$> traverse (f_lib LMainLibName) (library pd)
-    <*> Map.traverseWithKey (f_lib . LSubLibName) (subLibraries pd)
-    <*> Map.traverseWithKey f_flib (foreignLibs pd)
-    <*> Map.traverseWithKey f_exe (executables pd)
-    <*> Map.traverseWithKey f_test (testSuites pd)
-    <*> Map.traverseWithKey f_bench (benchmarks pd)
+    <$> traverse (f_lib LMainLibName) (library (packageComponents pd))
+    <*> Map.traverseWithKey (f_lib . LSubLibName) (subLibraries (packageComponents pd))
+    <*> Map.traverseWithKey f_flib (foreignLibs (packageComponents pd))
+    <*> Map.traverseWithKey f_exe (executables (packageComponents pd))
+    <*> Map.traverseWithKey f_test (testSuites (packageComponents pd))
+    <*> Map.traverseWithKey f_bench (benchmarks (packageComponents pd))
   where
     f_lib n lib = \case { CLib _ lib' -> lib'; c -> mismatch (CLib n lib) c } <$> f (CLib n lib)
     f_flib n flib = \case { CFLib _ flib' -> flib'; c -> mismatch (CFLib n flib) c } <$> f (CFLib n flib)
@@ -744,14 +744,7 @@ traverseComponents f pd =
     f_bench n bench = \case { CBench _ bench' -> bench'; c -> mismatch (CBench n bench) c } <$> f (CBench n bench)
 
     upd_pd lib sublibs flibs exes tests benchs =
-      pd
-        { library = lib
-        , subLibraries = sublibs
-        , foreignLibs = flibs
-        , executables = exes
-        , testSuites = tests
-        , benchmarks = benchs
-        }
+      pd{packageComponents = PackageComponents lib sublibs flibs exes tests benchs}
 
     -- This is a panic, because we maintain this invariant elsewhere:
     -- see 'componentDiffError' in 'applyComponentDiff', which catches an

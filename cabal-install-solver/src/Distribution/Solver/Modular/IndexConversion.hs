@@ -179,7 +179,7 @@ convGPD :: OS -> Arch -> CompilerInfo -> [LabeledPackageConstraint]
         -> StrongFlags -> SolveExecutables -> PN -> GenericPackageDescription
         -> PInfo
 convGPD os arch cinfo constraints strfl solveExes pn
-        gpd@(GenericPackageDescription pkg scannedVersion flags mlib sub_libs flibs exes tests benchs) =
+        gpd@(GenericPackageDescription pkg scannedVersion flags (PackageComponents mlib sub_libs flibs exes tests benchs)) =
   let
     fds  = flagInfo strfl flags
 

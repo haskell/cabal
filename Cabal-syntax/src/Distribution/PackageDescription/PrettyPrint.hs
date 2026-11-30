@@ -234,17 +234,8 @@ pdToGpd pd =
     { gpdPackageHeader = packageHeader pd
     , gpdScannedVersion = Nothing
     , genPackageFlags = []
-    , condLibrary = mkCondTree <$> library pd
-    , condSubLibraries = mkCondTree <$> subLibraries pd
-    , condForeignLibs = mkCondTree <$> foreignLibs pd
-    , condExecutables = mkCondTree <$> executables pd
-    , condTestSuites = mkCondTree <$> testSuites pd
-    , condBenchmarks = mkCondTree <$> benchmarks pd
+    , gpdComponents = unconditionalComponents (packageComponents pd)
     }
-  where
-    -- We set CondTree's [Dependency] to an empty list, as it
-    -- is not pretty printed anyway.
-    mkCondTree x = CondNode x []
 
 -------------------------------------------------------------------------------
 -- Internal libs

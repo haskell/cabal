@@ -258,7 +258,7 @@ roundtripTest testFieldsTransform fpath bs = do
 
     -- Note: The pattern matching is to ensure this doesn't go unnoticed when new fields are added.
     let checkField field = assertEqual' bs' (field x) (field y)
-    let (GenericPackageDescription _ _ _ _ _ _ _ _ _) = x0
+    let (GenericPackageDescription _ _ _ _) = x0
     sequence_
       [ checkField gpdPackageHeader
       , checkField gpdScannedVersion

@@ -1,3 +1,5 @@
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -freduction-depth=0 #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 module Data.TreeDiff.Instances.Cabal () where
@@ -65,12 +67,7 @@ instance ToExpr GenericPackageDescription where
       { gpdPackageHeader
       , gpdScannedVersion
       , genPackageFlags
-      , condLibrary
-      , condSubLibraries
-      , condForeignLibs
-      , condExecutables
-      , condTestSuites
-      , condBenchmarks
+      , gpdComponents
       }
     ) = Rec
           "GenericPackageDescription"
@@ -78,14 +75,11 @@ instance ToExpr GenericPackageDescription where
               [ ("gpdPackageHeader", toExpr gpdPackageHeader)
               , ("gpdScannedVersion", toExpr gpdScannedVersion)
               , ("genPackageFlags", toExpr genPackageFlags)
-              , ("condLibrary", toExpr condLibrary)
-              , ("condSubLibraries", toExpr condSubLibraries)
-              , ("condForeignLibs", toExpr condForeignLibs)
-              , ("condExecutables", toExpr condExecutables)
-              , ("condTestSuites", toExpr condTestSuites)
-              , ("condBenchmarks", toExpr condBenchmarks)
+              , ("gpdComponents", toExpr gpdComponents)
               ]
           )
+
+instance ForAllComponents ToExpr f => ToExpr (PackageComponents f)
 
 instance (ToExpr ann) => ToExpr (Comment ann)
 instance (ToExpr ann) => ToExpr (WithComments ann)

@@ -192,7 +192,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suiteName suite = do
     -- testsuite.  When it is fixed, we can remove this predicate and allow a
     -- testsuite without a library to cover libraries in other packages of the
     -- same project
-    when (null $ PD.allLibraries pkg_descr) $
+    when (null $ PD.allLibraries (PD.packageComponents pkg_descr)) $
       dieWithException verbosity TestCoverageSupport
 
     markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) (Map.singleton suiteName suite)

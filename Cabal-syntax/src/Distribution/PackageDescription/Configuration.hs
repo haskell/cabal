@@ -461,7 +461,7 @@ finalizePD
   (Platform arch os)
   impl
   constraints
-  (GenericPackageDescription pkg _ver flags mb_lib0 sub_libs0 flibs0 exes0 tests0 bms0) = do
+  (GenericPackageDescription pkg _ver flags (PackageComponents mb_lib0 sub_libs0 flibs0 exes0 tests0 bms0)) = do
     (targetSet, flagVals) <-
       resolveWithFlags flagChoices enabled os arch impl constraints condTrees check
     let
@@ -473,16 +473,10 @@ finalizePD
         CExe n e -> CExe n (exeFillInDefaults e)
         CTest n t -> CTest n (testFillInDefaults t)
         CBench n b -> CBench n (benchFillInDefaults b)
-      (_, sub_libs', flibs', exes', tests', bms') = partitionComponents comps'
     return
       ( PackageDescription
           { packageHeader = pkg
-          , library = mb_lib'
-          , subLibraries = sub_libs'
-          , foreignLibs = flibs'
-          , executables = exes'
-          , testSuites = tests'
-          , benchmarks = bms'
+          , packageComponents = (partitionComponents comps'){library = mb_lib'}
           }
       , flagVals
       )
@@ -541,15 +535,18 @@ resolveWithFlags [] Distribution.System.Linux Distribution.System.I386 (Distribu
 -- function.
 flattenPackageDescription :: GenericPackageDescription -> PackageDescription
 flattenPackageDescription
-  (GenericPackageDescription pkg _ _ mlib0 sub_libs0 flibs0 exes0 tests0 bms0) =
+  (GenericPackageDescription pkg _ _ (PackageComponents mlib0 sub_libs0 flibs0 exes0 tests0 bms0)) =
     PackageDescription
       { packageHeader = pkg
-      , library = mlib
-      , subLibraries = (\t -> libFillInDefaults (ignoreConditions t){libExposed = False}) <$> sub_libs0
-      , foreignLibs = flibFillInDefaults . ignoreConditions <$> flibs0
-      , executables = exeFillInDefaults . ignoreConditions <$> exes0
-      , testSuites = testFillInDefaults . ignoreConditions <$> tests0
-      , benchmarks = benchFillInDefaults . ignoreConditions <$> bms0
+      , packageComponents =
+          PackageComponents
+            { library = mlib
+            , subLibraries = (\t -> libFillInDefaults (ignoreConditions t){libExposed = False}) <$> sub_libs0
+            , foreignLibs = flibFillInDefaults . ignoreConditions <$> flibs0
+            , executables = exeFillInDefaults . ignoreConditions <$> exes0
+            , testSuites = testFillInDefaults . ignoreConditions <$> tests0
+            , benchmarks = benchFillInDefaults . ignoreConditions <$> bms0
+            }
       }
     where
       mlib = libFillInDefaults . ignoreConditions <$> mlib0

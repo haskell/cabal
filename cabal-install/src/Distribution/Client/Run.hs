@@ -22,6 +22,7 @@ import Distribution.Client.Utils (tryCanonicalizePath)
 import Distribution.PackageDescription
   ( BuildInfo (buildable)
   , Executable (..)
+  , PackageComponents (..)
   , PackageDescription (..)
   )
 import Distribution.Simple (PackageDBX (..))
@@ -101,7 +102,7 @@ splitRunArgs verbosity lbi args =
           Nothing -> Left $ "No executable named '" ++ x ++ "'."
           Just exe -> return (True, (mkComponentNameOf x, exe), xs)
       where
-        enabledExes = Map.filter (buildable . buildInfo) (executables pkg_descr)
+        enabledExes = Map.filter (buildable . buildInfo) (executables (packageComponents pkg_descr))
 
     maybeWarning :: Maybe String
     maybeWarning = case args of
@@ -111,7 +112,7 @@ splitRunArgs verbosity lbi args =
         components :: [(UnqualComponentName, String)] -- Component name, message.
         components =
           [ (name, "The executable '" ++ prettyShow name ++ "' is disabled.")
-          | (n, e) <- Map.toList (executables pkg_descr)
+          | (n, e) <- Map.toList (executables (packageComponents pkg_descr))
           , not . buildable . buildInfo $ e
           , let name = componentNameOfUnqual n
           ]
@@ -121,7 +122,7 @@ splitRunArgs verbosity lbi args =
                     ++ "',"
                     ++ " but the `run` command is only for executables."
                  )
-               | n <- Map.keys (testSuites pkg_descr)
+               | n <- Map.keys (testSuites (packageComponents pkg_descr))
                , let name = componentNameOfUnqual n
                ]
             ++ [ ( name
@@ -130,7 +131,7 @@ splitRunArgs verbosity lbi args =
                     ++ "',"
                     ++ " but the `run` command is only for executables."
                  )
-               | n <- Map.keys (benchmarks pkg_descr)
+               | n <- Map.keys (benchmarks (packageComponents pkg_descr))
                , let name = componentNameOfUnqual n
                ]
 

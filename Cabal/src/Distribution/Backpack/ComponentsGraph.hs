@@ -57,7 +57,7 @@ mkComponentsGraph enabled pkg_descr =
   let g =
         Graph.fromDistinctList
           [ N c (componentName c) (componentDeps c)
-          | c <- pkgBuildableComponents pkg_descr
+          | c <- pkgBuildableComponents (packageComponents pkg_descr)
           , componentEnabled enabled c
           ]
    in case Graph.cycles g of

@@ -19,6 +19,7 @@ module Distribution.PackageDescription
     -- * Components
   , module Distribution.Types.ComponentName
   , module Distribution.Types.ComponentNameOf
+  , module Distribution.Types.PackageComponents
 
     -- ** Library
   , module Distribution.Types.Library
@@ -116,6 +117,7 @@ import Distribution.Types.LibraryVisibility
 import Distribution.Types.Mixin
 import Distribution.Types.ModuleReexport
 import Distribution.Types.ModuleRenaming
+import Distribution.Types.PackageComponents
 import Distribution.Types.PackageDescription
 import Distribution.Types.PackageHeader
 import Distribution.Types.PackageId

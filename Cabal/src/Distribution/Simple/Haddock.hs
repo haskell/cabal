@@ -248,7 +248,7 @@ haddock_setupHooks
   _
   _
   haddockFlags
-    | not (hasLibs pkg_descr)
+    | not (hasLibs (packageComponents pkg_descr))
         && not (fromFlag $ haddockExecutables haddockFlags)
         && not (fromFlag $ haddockTestSuites haddockFlags)
         && not (fromFlag $ haddockBenchmarks haddockFlags)

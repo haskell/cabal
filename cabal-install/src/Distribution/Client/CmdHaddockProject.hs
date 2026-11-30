@@ -103,7 +103,8 @@ import Distribution.Simple.Utils
   , warn
   )
 import Distribution.Types.InstalledPackageInfo (InstalledPackageInfo (..))
-import Distribution.Types.PackageDescription (PackageDescription (benchmarks, packageHeader, subLibraries, testSuites))
+import Distribution.Types.PackageComponents (PackageComponents (benchmarks, subLibraries, testSuites))
+import Distribution.Types.PackageDescription (PackageDescription (packageComponents, packageHeader))
 import Distribution.Types.PackageId (pkgName)
 import Distribution.Types.PackageName (unPackageName)
 import Distribution.Types.UnitId (unUnitId)
@@ -261,7 +262,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                           infos =
                             (unPackageName packageName, interfacePath, Visible)
                               : [ (sublibDirPath, sublibInterfacePath, Visible)
-                                | lib <- LSubLibName <$> Map.keys (subLibraries pkg_descr)
+                                | lib <- LSubLibName <$> Map.keys (subLibraries (packageComponents pkg_descr))
                                 , let sublibDirPath = haddockLibraryDirPath ForDevelopment pkg_descr lib
                                       sublibInterfacePath =
                                         outputDir
@@ -269,7 +270,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                                           </> haddockLibraryPath (packageHeader pkg_descr) lib
                                 ]
                               ++ [ (testPath, testInterfacePath, Visible)
-                                 | test <- Map.keys (testSuites pkg_descr)
+                                 | test <- Map.keys (testSuites (packageComponents pkg_descr))
                                  , let testPath = haddockTestDirPath ForDevelopment pkg_descr test
                                        testInterfacePath =
                                         outputDir
@@ -277,7 +278,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                                           </> haddockPath (packageHeader pkg_descr)
                                  ]
                               ++ [ (benchPath, benchInterfacePath, Visible)
-                                 | bench <- Map.keys (benchmarks pkg_descr)
+                                 | bench <- Map.keys (benchmarks (packageComponents pkg_descr))
                                  , let benchPath = haddockBenchmarkDirPath ForDevelopment pkg_descr bench
                                        benchInterfacePath =
                                         outputDir

@@ -78,6 +78,7 @@ import Distribution.Package
 import Distribution.PackageDescription
   ( GenericPackageDescription (..)
   , PackageHeader (..)
+  , emptyPackageComponents
   , emptyPackageHeader
   )
 import Distribution.Simple.Compiler
@@ -1162,12 +1163,7 @@ packageListFromCache verbosity mkPkg hnd Cache{..} = accum mempty [] mempty cach
                   }
             , gpdScannedVersion = Just specVer -- tells index scanner to skip this file.
             , genPackageFlags = []
-            , condLibrary = Nothing
-            , condSubLibraries = mempty
-            , condForeignLibs = mempty
-            , condExecutables = mempty
-            , condTestSuites = mempty
-            , condBenchmarks = mempty
+            , gpdComponents = emptyPackageComponents
             }
 
         dummySynopsis = "<could not be parsed due to unsupported CABAL spec-version>"

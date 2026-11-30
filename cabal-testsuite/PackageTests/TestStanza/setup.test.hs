@@ -15,7 +15,7 @@ main = setupAndCabalTest $ do
     assertOutputDoesNotContain "unknown section type"
         =<< setup' "configure" ["--enable-tests"]
     lbi <- getLocalBuildInfoM
-    let (gotTestName, gotTestSuite) = head $ Map.toList $ testSuites (localPkgDescr lbi)
+    let (gotTestName, gotTestSuite) = head $ Map.toList $ testSuites (packageComponents (localPkgDescr lbi))
     assertEqual "testName"  (mkComponentNameOf "dummy")
                             gotTestName
     assertEqual "testInterface" (TestSuiteExeV10 (mkVersion [1,0])

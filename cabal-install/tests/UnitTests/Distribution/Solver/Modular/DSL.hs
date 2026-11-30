@@ -456,33 +456,36 @@ exAvSrcPkg ex =
                       }
                 , C.gpdScannedVersion = Nothing
                 , C.genPackageFlags = flags
-                , C.condLibrary =
-                    let mkLib v bi = mempty{C.libVisibility = v, C.libBuildInfo = bi}
-                        -- Avoid using the Monoid instance for [a] when getting
-                        -- the library dependencies, to allow for the possibility
-                        -- that the package doesn't have a library:
-                        libDeps = lookup CD.ComponentLib (CD.toList (exAvDeps ex))
-                     in mkTopLevelCondTree defaultLib mkLib <$> libDeps
-                , C.condSubLibraries =
-                    let mkTree = mkTopLevelCondTree defaultSubLib mkLib
-                        mkLib v bi = mempty{C.libVisibility = v, C.libBuildInfo = bi}
-                     in mkTree <$> Map.fromList subLibraries
-                , C.condForeignLibs =
-                    let mkTree = mkTopLevelCondTree (mkLib defaultTopLevelBuildInfo) (const mkLib)
-                        mkLib bi = mempty{C.foreignLibBuildInfo = bi}
-                     in mkTree <$> Map.fromList foreignLibraries
-                , C.condExecutables =
-                    let mkTree = mkTopLevelCondTree defaultExe (const mkExe)
-                        mkExe bi = mempty{C.buildInfo = bi}
-                     in mkTree <$> Map.fromList executables
-                , C.condTestSuites =
-                    let mkTree = mkTopLevelCondTree defaultTest (const mkTest)
-                        mkTest bi = mempty{C.testBuildInfo = bi}
-                     in mkTree <$> Map.fromList testSuites
-                , C.condBenchmarks =
-                    let mkTree = mkTopLevelCondTree defaultBenchmark (const mkBench)
-                        mkBench bi = mempty{C.benchmarkBuildInfo = bi}
-                     in mkTree <$> Map.fromList benchmarks
+                , C.gpdComponents =
+                    C.PackageComponents
+                      { C.library =
+                          let mkLib v bi = mempty{C.libVisibility = v, C.libBuildInfo = bi}
+                              -- Avoid using the Monoid instance for [a] when getting
+                              -- the library dependencies, to allow for the possibility
+                              -- that the package doesn't have a library:
+                              libDeps = lookup CD.ComponentLib (CD.toList (exAvDeps ex))
+                           in mkTopLevelCondTree defaultLib mkLib <$> libDeps
+                      , C.subLibraries =
+                          let mkTree = mkTopLevelCondTree defaultSubLib mkLib
+                              mkLib v bi = mempty{C.libVisibility = v, C.libBuildInfo = bi}
+                           in mkTree <$> Map.fromList subLibraries
+                      , C.foreignLibs =
+                          let mkTree = mkTopLevelCondTree (mkLib defaultTopLevelBuildInfo) (const mkLib)
+                              mkLib bi = mempty{C.foreignLibBuildInfo = bi}
+                           in mkTree <$> Map.fromList foreignLibraries
+                      , C.executables =
+                          let mkTree = mkTopLevelCondTree defaultExe (const mkExe)
+                              mkExe bi = mempty{C.buildInfo = bi}
+                           in mkTree <$> Map.fromList executables
+                      , C.testSuites =
+                          let mkTree = mkTopLevelCondTree defaultTest (const mkTest)
+                              mkTest bi = mempty{C.testBuildInfo = bi}
+                           in mkTree <$> Map.fromList testSuites
+                      , C.benchmarks =
+                          let mkTree = mkTopLevelCondTree defaultBenchmark (const mkBench)
+                              mkBench bi = mempty{C.benchmarkBuildInfo = bi}
+                           in mkTree <$> Map.fromList benchmarks
+                      }
                 }
           }
       pkgCheckErrors =

@@ -161,7 +161,7 @@ mkComponentInfo wdir pkg_descr lbi clbi =
     name = componentLocalName clbi
     bi = componentBuildInfo comp
     -- If this error happens, a cabal invariant has been violated
-    comp = fromMaybe (error $ "mkBuildInfo: no component " ++ prettyShow name) $ lookupComponent pkg_descr name
+    comp = fromMaybe (error $ "mkBuildInfo: no component " ++ prettyShow name) $ lookupComponent (packageComponents pkg_descr) name
     compType = case comp of
       CLib _ _ -> "lib"
       CExe _ _ -> "exe"

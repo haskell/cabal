@@ -66,7 +66,7 @@ import Distribution.PackageDescription
   , BenchmarkInterface (..)
   , BuildInfo (..)
   , Executable (..)
-  , PackageDescription
+  , PackageDescription (packageComponents)
   , TestSuite (..)
   , TestSuiteInterface (..)
   , benchmarkModules
@@ -1863,7 +1863,7 @@ collectKnownComponentInfo pkg =
     , cinfoCFiles = ordNub (map getSymbolicPath $ cSources bi)
     , cinfoJsFiles = ordNub (map getSymbolicPath $ jsSources bi)
     }
-  | c <- pkgComponents pkg
+  | c <- pkgComponents (packageComponents pkg)
   , let bi = componentBuildInfo c
   ]
 

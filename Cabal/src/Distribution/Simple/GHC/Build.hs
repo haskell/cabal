@@ -145,7 +145,7 @@ build numJobs verbHandles pkg_descr pbci = do
         -- The implementation below means we will get 'Nothing' when the
         -- current component is a 'detailed-0.9' test-suite, which is fine
         -- as nothing can depend on a test-suite.
-        Just revDepComp <- [lookupComponent pkg_descr $ componentLocalName revDepCLBI]
+        Just revDepComp <- [lookupComponent (packageComponents pkg_descr) $ componentLocalName revDepCLBI]
         ]
 
       defaultGhcWay = compilerBuildWay (buildCompiler pbci)
