@@ -1808,9 +1808,9 @@ elaborateInstallPlan
       -- (cabal-install-solver), and their dependencies are taken from it:
       -- all of that is high-level and free of paths. Elaboration only adds
       -- paths, the store, and unit-id hashing, mapping each plan node to an
-      -- elaborated unit; the 'ConfiguredComponentMap' it keeps is for
-      -- swapping the plan's ids for the hashed ones. Don't compute edges or
-      -- instantiations here.
+      -- elaborated unit; the map from plan ids to elaborated component ids
+      -- that it keeps is only for swapping the plan's ids for the hashed
+      -- ones. Don't compute edges or instantiations here.
       elaborateSolverToComponents
         :: (SolverId -> [ElaboratedPlanPackage])
         -> SolverPackage UnresolvedPkgLoc
@@ -1921,17 +1921,17 @@ elaborateInstallPlan
                     ++ " not implemented yet"
 
           buildComponent
-            :: ( ConfiguredComponentMap
+            :: ( Map ComponentId ComponentId
                , Map ComponentId FilePath
                )
             -> Cabal.Component
             -> LogProgress
-                ( ( ConfiguredComponentMap
+                ( ( Map ComponentId ComponentId
                   , Map ComponentId FilePath
                   )
                 , ElaboratedConfiguredPackage
                 )
-          buildComponent (cc_map, exe_map) comp =
+          buildComponent (cid_map, exe_map) comp =
             addProgressCtx
               ( text "In the stanza"
                   <+> quotes (text (componentNameStanza cname))
@@ -2043,10 +2043,10 @@ elaborateInstallPlan
                       }
 
                 -- 6. Construct the updated local maps
-                let cc_map' = extendConfiguredComponentMap cc cc_map
+                let cid_map' = Map.insert (cc_cid cc_plan) cid cid_map
                     exe_map' = Map.insert cid (inplace_bin_dir elab) exe_map
 
-                return ((cc_map', exe_map'), elab)
+                return ((cid_map', exe_map'), elab)
             where
               compLinkedLibDependencies = error "buildComponent: compLinkedLibDependencies"
               compOrderLibDependencies = error "buildComponent: compOrderLibDependencies"
@@ -2080,12 +2080,6 @@ elaborateInstallPlan
                   ]
               exe_map1 = Map.union external_exe_map $ fmap (\x -> [x]) exe_map
 
-              external_lib_cc_map =
-                Map.fromListWith Map.union $
-                  map mkCCMapping external_lib_dep_pkgs
-              external_exe_cc_map =
-                Map.fromListWith Map.union $
-                  map mkCCMapping external_exe_dep_pkgs
               -- The component, configured and linked by the component plan,
               -- whether its package is built per component or whole.
               plannedLinking :: Maybe (ConfiguredComponent, LinkedComponent)
@@ -2107,11 +2101,10 @@ elaborateInstallPlan
               toElabCid :: ComponentId -> ComponentId
               toElabCid c = Map.findWithDefault c c elabCids
               elabCids =
-                Map.fromList
-                  [ (planComponentId (ann_pid aid) (ann_cname aid), ann_id aid)
-                  | ccm <- [external_lib_cc_map, external_exe_cc_map, cc_map]
-                  , m <- Map.elems ccm
-                  , aid <- Map.elems m
+                Map.unions
+                  [ cid_map
+                  , Map.fromList (concatMap planIdMapping external_exe_dep_pkgs)
+                  , Map.fromList (concatMap planIdMapping external_lib_dep_pkgs)
                   ]
 
               compPkgConfigDependencies =
@@ -2732,7 +2725,7 @@ elaborateInstallPlan
 -- + vanilla libs & exes, exe needs lib, recursive
 -- + ghci or shared lib needed by TH, recursive, ghc version dependent
 
--- TODO: Drop matchPlanPkg/matchElabPkg in favor of mkCCMapping
+-- TODO: Drop matchPlanPkg/matchElabPkg in favor of planIdMapping
 
 shouldBeLocal :: PackageSpecifier (SourcePackage (PackageLocation loc)) -> Maybe PackageId
 shouldBeLocal NamedPackage{} = Nothing
@@ -2768,46 +2761,25 @@ matchElabPkg p elab =
         (p . componentName)
         (Cabal.pkgBuildableComponents (PD.packageComponents (elabPkgDescription elab)))
 
--- | Given an 'ElaboratedPlanPackage', generate the mapping from 'PackageName'
--- and 'ComponentName' to the 'ComponentId' that should be used
--- in this case.
-mkCCMapping
-  :: ElaboratedPlanPackage
-  -> (PackageName, Map ComponentName (AnnotatedId ComponentId))
-mkCCMapping =
+-- | Given an 'ElaboratedPlanPackage', map the component plan's id
+-- ('planComponentId') of each of its components to the 'ComponentId'
+-- elaboration gave that component.
+planIdMapping :: ElaboratedPlanPackage -> [(ComponentId, ComponentId)]
+planIdMapping =
   InstallPlan.foldPlanPackage
     ( \ipkg ->
-        ( packageName ipkg
-        , Map.singleton
-            (ipiComponentName ipkg)
-            -- TODO: libify
-            ( AnnotatedId
-                { ann_id = IPI.installedComponentId ipkg
-                , ann_pid = packageId ipkg
-                , ann_cname = IPI.sourceComponentName ipkg
-                }
-            )
-        )
+        -- TODO: libify
+        [ (planComponentId (packageId ipkg) (IPI.sourceComponentName ipkg), IPI.installedComponentId ipkg)
+        ]
     )
     $ \elab ->
-      let mk_aid cn =
-            AnnotatedId
-              { ann_id = elabComponentId elab
-              , ann_pid = packageId elab
-              , ann_cname = cn
-              }
-       in ( packageName elab
-          , case elabPkgOrComp elab of
-              ElabComponent comp ->
-                case compComponentName comp of
-                  Nothing -> Map.empty
-                  Just n -> Map.singleton n (mk_aid n)
-              ElabPackage _ ->
-                Map.fromList $
-                  map
-                    (\comp -> let cn = Cabal.componentName comp in (cn, mk_aid cn))
-                    (Cabal.pkgBuildableComponents (PD.packageComponents (elabPkgDescription elab)))
-          )
+      let entry cn = (planComponentId (packageId elab) cn, elabComponentId elab)
+       in case elabPkgOrComp elab of
+            ElabComponent comp -> maybe [] (pure . entry) (compComponentName comp)
+            ElabPackage _ ->
+              map
+                (entry . Cabal.componentName)
+                (Cabal.pkgBuildableComponents (PD.packageComponents (elabPkgDescription elab)))
 
 -- | Swap the component plan's ids of the components that a configured
 -- component names for elaboration's.
