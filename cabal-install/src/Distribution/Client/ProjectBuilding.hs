@@ -483,9 +483,9 @@ We do this to avoid repeatedly querying @ghc-pkg@ on a per-package basis when
 configuring individual packages.
 
   (ProjIPI1)
-    We fill the index with a single @ghc-pkg dump@ invocation, which queries
-    all the package DBs that the plan touches. This single read replaces the
-    per-package query that 'computePackageInfo' would otherwise perform.
+    We fill the index with a single bulk read, one @ghc-pkg dump@ per package
+    DB that the plan touches. This replaces the per-package query that
+    'computePackageInfo' would otherwise perform.
 
     The read runs the first time a package is configured, not when execution
     starts. Many runs configure nothing: a @cabal repl@ of an already
