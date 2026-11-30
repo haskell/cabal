@@ -257,7 +257,7 @@ configureToolchain _implInfo ghcProg ghcInfo =
           hClose testohnd
           runProgram
             verbosity
-            ghcProg
+            (suppressOverrideArgs ghcProg)
             [ "-hide-all-packages"
             , "-c"
             , testcfile
