@@ -491,8 +491,10 @@ configuring individual packages.
     starts. Many runs configure nothing: a @cabal repl@ of an already
     configured component, or a @cabal build@ after editing a source file.
     Those would otherwise pay for dumping every package DB, the store in
-    particular, on every run. The read also still handles resuming an
-    interrupted build, since it sees the DBs as they are when it runs.
+    particular, on every run. Whenever it runs, the read sees the DBs as
+    they are at that moment, so libraries registered by an earlier run,
+    including one that was interrupted, are in the index without being
+    registered again.
 
   (ProjIPI2)
     During execution, each time we register a library, we insert its
