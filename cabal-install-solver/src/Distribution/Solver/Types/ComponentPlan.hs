@@ -420,15 +420,15 @@ componentPlan perComponent detailed platform comp pkgs =
     depKeys cp c = traverse (uncurry key) (depNames cp c)
       where
         spkg = cpSolverPackage cp
-        key pn cn = case depSolverId cp c pn of
+        key pn cn = case depSolverId cp c pn cn of
           Just sid' -> Right (componentKey sid' cn)
           Nothing -> Left (NoSolverChoice (packageId spkg) (componentName c) pn)
 
     -- The same, split into libraries and executables, once 'depProblems'
     -- is known to be empty.
     libKeys, exeKeys :: ConfiguredPackage loc -> Component -> [PlanNodeKey]
-    libKeys cp c = [k | (pn, cn@CLibName{}) <- depNames cp c, Just sid' <- [depSolverId cp c pn], let k = componentKey sid' cn]
-    exeKeys cp c = [k | (pn, cn@CExeName{}) <- depNames cp c, Just sid' <- [depSolverId cp c pn], let k = componentKey sid' cn]
+    libKeys cp c = [k | (pn, cn@CLibName{}) <- depNames cp c, Just sid' <- [depSolverId cp c pn cn], let k = componentKey sid' cn]
+    exeKeys cp c = [k | (pn, cn@CExeName{}) <- depNames cp c, Just sid' <- [depSolverId cp c pn cn], let k = componentKey sid' cn]
 
     depNames :: ConfiguredPackage loc -> Component -> [(PackageName, ComponentName)]
     depNames _ c = libDeps ++ exeDeps
@@ -444,20 +444,24 @@ componentPlan perComponent detailed platform comp pkgs =
           | ExeDependency pn en _ <- buildToolDepends bi
           ]
 
-    -- The package the solver chose for a dependency of a component, or the
-    -- component's own package.
-    depSolverId :: ConfiguredPackage loc -> Component -> PackageName -> Maybe SolverId
-    depSolverId cp c pn
+    -- The package the solver chose for a dependency of a component on a
+    -- library or executable of it, or the component's own package. The
+    -- solver chooses for library and executable dependencies separately, and
+    -- may choose different versions of one package for each (#5409).
+    depSolverId :: ConfiguredPackage loc -> Component -> PackageName -> ComponentName -> Maybe SolverId
+    depSolverId cp c pn cn
       | pn == packageName spkg = Just (PlannedId (packageId spkg))
-      | otherwise = Map.lookup pn (byName (solverDeps cp c))
+      | otherwise = Map.lookup pn (byName (solverDeps cp c cn))
       where
         spkg = cpSolverPackage cp
         byName sids = Map.fromList [(packageName sid', sid') | sid' <- sids]
 
-    -- The packages the solver chose for a component's dependencies,
-    -- libraries and then executables.
-    solverDeps :: ConfiguredPackage loc -> Component -> [SolverId]
-    solverDeps cp c = sel solverPkgLibDeps ++ sel solverPkgExeDeps
+    -- The packages the solver chose for a component's dependencies on
+    -- executables, or on libraries (and anything else).
+    solverDeps :: ConfiguredPackage loc -> Component -> ComponentName -> [SolverId]
+    solverDeps cp c = \case
+      CExeName{} -> sel solverPkgExeDeps
+      _ -> sel solverPkgLibDeps
       where
         sel f = CD.select (== CD.componentNameToComponent (componentName c)) (f (cpSolverPackage cp))
 
@@ -506,7 +510,7 @@ componentPlan perComponent detailed platform comp pkgs =
           (packageId (cpSolverPackage cp), componentName c)
           [ (pid, cn)
           | (pn, cn) <- depNames cp c
-          , Just (PlannedId pid) <- [depSolverId cp c pn]
+          , Just (PlannedId pid) <- [depSolverId cp c pn cn]
           ]
         | cp <- configured
         , c <- cpComponents cp
