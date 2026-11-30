@@ -137,6 +137,10 @@ import Distribution.Types.MungedPackageId
        (MungedPackageId)
 import Distribution.Types.UnqualComponentName
        (unUnqualComponentName)
+#if MIN_VERSION_Cabal(3,19,0)
+import Distribution.Types.ComponentNameOf
+       (unComponentNameOf)
+#endif
 
 -- For amendGPD
 import Distribution.PackageDescription
@@ -557,7 +561,9 @@ generateBuildModule testSuiteName flags pkg lbi = do
        isSpecific _                     = False
 
     mbLibraryName :: Library -> Name
-#if MIN_VERSION_Cabal(3,0,0)
+#if MIN_VERSION_Cabal(3,19,0)
+    mbLibraryName = NameLib . fmap unComponentNameOf . libraryNameString . libName
+#elif MIN_VERSION_Cabal(3,0,0)
     mbLibraryName = NameLib . fmap unUnqualComponentName . libraryNameString . libName
 #elif MIN_VERSION_Cabal(2,0,0)
     -- Cabal-2.0 introduced internal libraries, which are named.
@@ -569,7 +575,9 @@ generateBuildModule testSuiteName flags pkg lbi = do
 #endif
 
     executableName :: Executable -> String
-#if MIN_VERSION_Cabal(2,0,0)
+#if MIN_VERSION_Cabal(3,19,0)
+    executableName = unComponentNameOf . exeName
+#elif MIN_VERSION_Cabal(2,0,0)
     executableName = unUnqualComponentName . exeName
 #else
     executableName = exeName

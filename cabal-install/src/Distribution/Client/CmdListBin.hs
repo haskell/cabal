@@ -16,6 +16,8 @@ module Distribution.Client.CmdListBin
 import Distribution.Client.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Client.CmdErrorMessages
   ( plural
   , renderListCommaAnd
@@ -195,13 +197,13 @@ listbinAction flags args globalFlags = do
 
         bin_file c = case c of
           CD.ComponentExe s
-            | s == selectedComponent -> [moved_bin_file s]
+            | componentNameOfUnqual s == selectedComponent -> [moved_bin_file s]
           CD.ComponentTest s
-            | s == selectedComponent -> [bin_file' s]
+            | componentNameOfUnqual s == selectedComponent -> [bin_file' s]
           CD.ComponentBench s
-            | s == selectedComponent -> [bin_file' s]
+            | componentNameOfUnqual s == selectedComponent -> [bin_file' s]
           CD.ComponentFLib s
-            | s == selectedComponent -> [flib_file' s]
+            | componentNameOfUnqual s == selectedComponent -> [flib_file' s]
           _ -> []
 
         plat :: Platform
@@ -219,7 +221,7 @@ listbinAction flags args globalFlags = do
             then dist_dir </> "build" </> prettyShow s </> ("lib" ++ prettyShow s) <.> dllExtension plat
             else InstallDirs.bindir (elabInstallDirs elab) </> ("lib" ++ prettyShow s) <.> dllExtension plat
 
-        moved_bin_file s = fromMaybe (bin_file' s) (movedExePath selectedComponent distDirLayout elaboratedSharedConfig elab)
+        moved_bin_file s = fromMaybe (bin_file' s) (movedExePath s distDirLayout elaboratedSharedConfig elab)
 
 -------------------------------------------------------------------------------
 -- Target Problem: the very similar to CmdRun
@@ -228,10 +230,10 @@ listbinAction flags args globalFlags = do
 singleComponentOrElse :: IO (UnitId, UnqualComponentName) -> TargetsMap -> IO (UnitId, UnqualComponentName)
 singleComponentOrElse action targetsMap =
   case Set.toList . distinctTargetComponents $ targetsMap of
-    [(unitId, CExeName component)] -> return (unitId, component)
-    [(unitId, CTestName component)] -> return (unitId, component)
-    [(unitId, CBenchName component)] -> return (unitId, component)
-    [(unitId, CFLibName component)] -> return (unitId, component)
+    [(unitId, CExeName component)] -> return (unitId, componentNameOfUnqual component)
+    [(unitId, CTestName component)] -> return (unitId, componentNameOfUnqual component)
+    [(unitId, CBenchName component)] -> return (unitId, componentNameOfUnqual component)
+    [(unitId, CFLibName component)] -> return (unitId, componentNameOfUnqual component)
     _ -> action
 
 -- | This defines what a 'TargetSelector' means for the @list-bin@ command.

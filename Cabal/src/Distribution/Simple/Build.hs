@@ -607,7 +607,7 @@ buildComponent
 
 generateCode
   :: [String]
-  -> UnqualComponentName
+  -> TestSuiteName
   -> PackageDescription
   -> BuildInfo
   -> LocalBuildInfo
@@ -621,7 +621,7 @@ generateCode codeGens nm pdesc bi lbi clbi verbosity = do
     allLibs = (maybe id (:) $ library pdesc) (subLibraries pdesc)
     dependencyLibs = filter (const True) allLibs -- intersect with componentPackageDeps of clbi
     srcDirs = concatMap (hsSourceDirs . libBuildInfo) dependencyLibs
-    nm' = unUnqualComponentName nm
+    nm' = unComponentNameOf nm
     mbWorkDir = mbWorkDirLBI lbi
     i = interpretSymbolicPath mbWorkDir -- See Note [Symbolic paths] in Distribution.Utils.Path
     tgtDir = buildDir lbi </> makeRelativePathEx (nm' </> nm' ++ "-gen")
@@ -770,7 +770,7 @@ replComponent
 testSuiteExeV10AsExe :: TestSuite -> Executable
 testSuiteExeV10AsExe test@TestSuite{testInterface = TestSuiteExeV10 _ mainFile} =
   Executable
-    { exeName = testName test
+    { exeName = castComponentNameOf (testName test)
     , modulePath = mainFile
     , exeScope = ExecutablePublic
     , buildInfo = testBuildInfo test
@@ -781,7 +781,7 @@ testSuiteExeV10AsExe TestSuite{} = error "testSuiteExeV10AsExe: wrong kind"
 benchmarkExeV10asExe :: Benchmark -> Executable
 benchmarkExeV10asExe bm@Benchmark{benchmarkInterface = BenchmarkExeV10 _ mainFile} =
   Executable
-    { exeName = benchmarkName bm
+    { exeName = castComponentNameOf (benchmarkName bm)
     , modulePath = mainFile
     , exeScope = ExecutablePublic
     , buildInfo = benchmarkBuildInfo bm
@@ -829,7 +829,7 @@ testSuiteLibV09AsLibAndExe
       -- Should NOT use library name, since that could conflict!
       PackageIdentifier pkg_name pkg_ver = package (packageHeader pkg_descr)
       -- Note: we do make internal library from the test!
-      compat_name = MungedPackageName pkg_name (LSubLibName (testName test))
+      compat_name = MungedPackageName pkg_name (LSubLibName (castComponentNameOf (testName test)))
       compat_key = computeCompatPackageKey (compiler lbi) compat_name pkg_ver (componentUnitId clbi)
       libClbi =
         LibComponentLocalBuildInfo
@@ -837,7 +837,7 @@ testSuiteLibV09AsLibAndExe
           , componentInternalDeps = componentInternalDeps clbi
           , componentIsIndefinite_ = False
           , componentExeDeps = componentExeDeps clbi
-          , componentLocalName = CLibName $ LSubLibName $ testName test
+          , componentLocalName = CLibName $ LSubLibName $ castComponentNameOf $ testName test
           , componentIsPublic = False
           , componentIncludes = componentIncludes clbi
           , componentUnitId = componentUnitId clbi
@@ -866,7 +866,7 @@ testSuiteLibV09AsLibAndExe
           mainLibSet
       exe =
         Executable
-          { exeName = mkUnqualComponentName $ stubName test
+          { exeName = mkComponentNameOf $ stubName test
           , modulePath = makeRelativePathEx $ stubFilePath test
           , exeScope = ExecutablePublic
           , buildInfo =
@@ -895,7 +895,7 @@ testSuiteLibV09AsLibAndExe
           , componentComponentId = mkComponentId (stubName test)
           , componentInternalDeps = [componentUnitId clbi]
           , componentExeDeps = []
-          , componentLocalName = CExeName $ mkUnqualComponentName $ stubName test
+          , componentLocalName = CExeName $ mkComponentNameOf $ stubName test
           , componentPackageDeps = deps
           , -- Assert DefUnitId invariant!
             -- Executable can't be indefinite, so dependencies must
@@ -952,7 +952,7 @@ addInternalBuildTools pwd pkg lbi bi progs =
         { programOverrideEnv = [pkgDataDirVar]
         }
       | toolName <- getAllInternalToolDependencies pkg bi
-      , let toolName' = unUnqualComponentName toolName
+      , let toolName' = unComponentNameOf toolName
       , let toolLocation =
               interpretSymbolicPathLBI lbi $
                 buildDir lbi

@@ -869,8 +869,8 @@ installExe
   _pkg
   exe = do
     createDirectoryIfMissingVerbose verbosity True binDir
-    let exeName' = unUnqualComponentName $ exeName exe
-        exeFileName = exeTargetName (hostPlatform lbi) (exeName exe)
+    let exeName' = unComponentNameOf $ exeName exe
+        exeFileName = exeTargetName (hostPlatform lbi) (componentNameOfUnqual (exeName exe))
         fixedExeBaseName = progprefix ++ exeName' ++ progsuffix
         installBinary dest = do
           installExecutableFile
@@ -932,7 +932,7 @@ installFLib verbosity lbi targetDir builtDir _pkg flib =
             renameFile (tmpDir </> link2) (dstDir </> link2)
       where
         nm :: String
-        nm = unUnqualComponentName $ foreignLibName flib
+        nm = unComponentNameOf $ foreignLibName flib
 #endif /* mingw32_HOST_OS */
 
 -- | Install for ghc, .hi, .a, .so, .bytecodelib and, if --with-ghci given, .o

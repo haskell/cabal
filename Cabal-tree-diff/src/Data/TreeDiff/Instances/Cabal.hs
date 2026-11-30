@@ -150,6 +150,10 @@ instance ToExpr TestSuiteInterface
 instance ToExpr TestType
 instance ToExpr UnitId
 instance ToExpr UnqualComponentName
+
+-- | Transparent, so that typing component names does not change the goldens.
+instance ToExpr (ComponentNameOf k) where
+  toExpr = toExpr . componentNameOfUnqual
 instance ToExpr VerbosityFlags
 instance ToExpr VerbosityFlag
 instance ToExpr VerbosityLevel

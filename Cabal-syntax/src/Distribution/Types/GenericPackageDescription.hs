@@ -20,6 +20,7 @@ import Distribution.Types.PackageHeader
 
 import Distribution.Package
 import Distribution.Types.Benchmark
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.CondTree
 import Distribution.Types.ConfVar
 import Distribution.Types.Executable
@@ -27,7 +28,6 @@ import Distribution.Types.Flag
 import Distribution.Types.ForeignLib
 import Distribution.Types.Library
 import Distribution.Types.TestSuite
-import Distribution.Types.UnqualComponentName
 import Distribution.Version
 
 -- ---------------------------------------------------------------------------
@@ -49,27 +49,27 @@ data GenericPackageDescription = GenericPackageDescription
   , genPackageFlags :: [PackageFlag]
   , condLibrary :: Maybe (CondTree ConfVar Library)
   , condSubLibraries
-      :: [ ( UnqualComponentName
+      :: [ ( SubLibraryName
            , CondTree ConfVar Library
            )
          ]
   , condForeignLibs
-      :: [ ( UnqualComponentName
+      :: [ ( ForeignLibName
            , CondTree ConfVar ForeignLib
            )
          ]
   , condExecutables
-      :: [ ( UnqualComponentName
+      :: [ ( ExecutableName
            , CondTree ConfVar Executable
            )
          ]
   , condTestSuites
-      :: [ ( UnqualComponentName
+      :: [ ( TestSuiteName
            , CondTree ConfVar TestSuite
            )
          ]
   , condBenchmarks
-      :: [ ( UnqualComponentName
+      :: [ ( BenchmarkName
            , CondTree ConfVar Benchmark
            )
          ]

@@ -113,6 +113,8 @@ import Text.PrettyPrint
   )
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Client.Config
 import Distribution.Client.Dependency
 import Distribution.Client.DistDirLayout
@@ -2129,7 +2131,7 @@ elaborateInstallPlan
               case elabPkgOrComp elab of
                 -- Monolithic mode: all exes of the package
                 ElabPackage _ ->
-                  unUnqualComponentName . PD.exeName
+                  unComponentNameOf . PD.exeName
                     <$> PD.executables (elabPkgDescription elab)
                 -- Per-component mode: just the selected exe
                 ElabComponent comp ->
@@ -3822,9 +3824,10 @@ pruneInstallPlanPass2 pkgs =
           -- than package name
           [ ComponentTarget
             ( Cabal.CExeName $
-                packageNameToUnqualComponentName $
-                  packageName $
-                    elabPkgSourceId elab
+                ComponentNameOf $
+                  packageNameToUnqualComponentName $
+                    packageName $
+                      elabPkgSourceId elab
             )
             WholeComponent
           | installedUnitId elab `Set.member` exeDeps

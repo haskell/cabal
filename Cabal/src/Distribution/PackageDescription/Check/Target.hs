@@ -415,7 +415,7 @@ checkBuildInfoPathsContent bi = do
           )
       lns <- asksCM (pnSubLibs . ccNames)
       pVer <- asksCM (pkgVersion . pnPackageId . ccNames)
-      let allLibNs = mpn : lns
+      let allLibNs = mpn : map componentNameOfUnqual lns
       when
         ( mpn == packageNameToUnqualComponentName name
             -- Make sure it is not a library with the

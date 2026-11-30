@@ -173,7 +173,7 @@ flibTargetName lbi flib =
     (_any, ForeignLibTypeUnknown) -> cabalBug "unknown foreign lib type"
   where
     nm :: String
-    nm = unUnqualComponentName $ foreignLibName flib
+    nm = unComponentNameOf $ foreignLibName flib
 
     os :: OS
     Platform _ os = hostPlatform lbi
@@ -217,7 +217,7 @@ flibBuildName lbi flib
     Platform _ os = hostPlatform lbi
 
     nm :: String
-    nm = unUnqualComponentName $ foreignLibName flib
+    nm = unComponentNameOf $ foreignLibName flib
 
 -- | Gets the target name (name of actual executable file) from the name of an
 -- executable-like component ('Executable', 'TestSuite', 'Benchmark').

@@ -10,16 +10,16 @@ import Distribution.Compat.Prelude
 import Prelude ()
 
 import Distribution.Types.BuildInfo (BuildInfo)
+import Distribution.Types.ComponentNameOf (ForeignLibName)
 import Distribution.Types.ForeignLib (ForeignLib, LibVersionInfo)
 import Distribution.Types.ForeignLibOption (ForeignLibOption)
 import Distribution.Types.ForeignLibType (ForeignLibType)
-import Distribution.Types.UnqualComponentName (UnqualComponentName)
 import Distribution.Utils.Path
 import Distribution.Version (Version)
 
 import qualified Distribution.Types.ForeignLib as T
 
-foreignLibName :: Lens' ForeignLib UnqualComponentName
+foreignLibName :: Lens' ForeignLib ForeignLibName
 foreignLibName f s = fmap (\x -> s{T.foreignLibName = x}) (f (T.foreignLibName s))
 {-# INLINE foreignLibName #-}
 

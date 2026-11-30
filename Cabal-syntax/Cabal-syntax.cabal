@@ -129,7 +129,9 @@ library
     Distribution.Types.BuildType
     Distribution.Types.Component
     Distribution.Types.ComponentId
+    Distribution.Types.ComponentKind
     Distribution.Types.ComponentName
+    Distribution.Types.ComponentNameOf
     Distribution.Types.ComponentRequestedSpec
     Distribution.Types.CondTree
     Distribution.Types.Condition

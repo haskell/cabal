@@ -326,7 +326,7 @@ withSubLibraries :: ExampleAvailable -> [ExSubLib] -> ExampleAvailable
 withSubLibraries ex libs =
   let subLibCDs =
         CD.fromList
-          [ (CD.ComponentSubLib $ C.mkUnqualComponentName name, deps)
+          [ (CD.ComponentSubLib $ C.mkComponentNameOf name, deps)
           | ExSubLib name deps <- libs
           ]
    in ex{exAvDeps = exAvDeps ex <> subLibCDs}
@@ -344,7 +344,7 @@ withTests :: ExampleAvailable -> [ExTest] -> ExampleAvailable
 withTests ex tests =
   let testCDs =
         CD.fromList
-          [ (CD.ComponentTest $ C.mkUnqualComponentName name, deps)
+          [ (CD.ComponentTest $ C.mkComponentNameOf name, deps)
           | ExTest name deps <- tests
           ]
    in ex{exAvDeps = exAvDeps ex <> testCDs}
@@ -356,7 +356,7 @@ withExes :: ExampleAvailable -> [ExExe] -> ExampleAvailable
 withExes ex exes =
   let exeCDs =
         CD.fromList
-          [ (CD.ComponentExe $ C.mkUnqualComponentName name, deps)
+          [ (CD.ComponentExe $ C.mkComponentNameOf name, deps)
           | ExExe name deps <- exes
           ]
    in ex{exAvDeps = exAvDeps ex <> exeCDs}
@@ -632,7 +632,7 @@ exAvSrcPkg ex =
               { C.otherExtensions = exts
               , C.defaultLanguage = mlang
               , C.buildToolDepends =
-                  [ C.ExeDependency (C.mkPackageName p) (C.mkUnqualComponentName e) vr
+                  [ C.ExeDependency (C.mkPackageName p) (C.mkComponentNameOf e) vr
                   | (p, e, vr) <- buildTools
                   ]
               , C.buildTools =
@@ -690,10 +690,10 @@ exAvSrcPkg ex =
        in ((p, C.LMainLibName, mkVersionRange v1 v2) : directDeps, flaggedDeps)
     splitDeps (ExSubLibAny p lib : deps) =
       let (directDeps, flaggedDeps) = splitDeps deps
-       in ((p, C.LSubLibName (C.mkUnqualComponentName lib), C.anyVersion) : directDeps, flaggedDeps)
+       in ((p, C.LSubLibName (C.mkComponentNameOf lib), C.anyVersion) : directDeps, flaggedDeps)
     splitDeps (ExSubLibFix p lib v : deps) =
       let (directDeps, flaggedDeps) = splitDeps deps
-       in ((p, C.LSubLibName (C.mkUnqualComponentName lib), C.thisVersion $ mkSimpleVersion v) : directDeps, flaggedDeps)
+       in ((p, C.LSubLibName (C.mkComponentNameOf lib), C.thisVersion $ mkSimpleVersion v) : directDeps, flaggedDeps)
     splitDeps (ExFlagged f a b : deps) =
       let (directDeps, flaggedDeps) = splitDeps deps
        in (directDeps, (f, a, b) : flaggedDeps)

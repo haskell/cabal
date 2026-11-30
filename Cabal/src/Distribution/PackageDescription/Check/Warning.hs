@@ -37,6 +37,7 @@ import Distribution.ModuleName (ModuleName)
 import Distribution.Parsec.Warning (PWarning, showPWarning)
 import Distribution.Pretty (prettyShow)
 import Distribution.Types.BenchmarkType (BenchmarkType, knownBenchmarkTypes)
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.Dependency (Dependency (..))
 import Distribution.Types.ExeDependency (ExeDependency)
 import Distribution.Types.Flag (FlagName, unFlagName)
@@ -150,7 +151,7 @@ data CheckExplanation
   | SignaturesCabal2
   | AutogenNotExposed
   | AutogenIncludesNotIncluded
-  | NoMainIs UnqualComponentName
+  | NoMainIs ExecutableName
   | NoHsLhsMain
   | MainCCabal1_18
   | AutogenNoOther CEType
@@ -765,10 +766,10 @@ readExplanationID s = maybe (Left s) Right (lookup s idsDict)
 -- | Which stanza does `CheckExplanation` refer to?
 data CEType
   = CETLibrary LibraryName
-  | CETForeignLibrary UnqualComponentName
-  | CETExecutable UnqualComponentName
-  | CETTest UnqualComponentName
-  | CETBenchmark UnqualComponentName
+  | CETForeignLibrary ForeignLibName
+  | CETExecutable ExecutableName
+  | CETTest TestSuiteName
+  | CETBenchmark BenchmarkName
   | CETSetup
   deriving (Eq, Ord, Show)
 
@@ -782,7 +783,7 @@ ppCET cet = case cet of
   CETBenchmark n -> "benchmark" ++ qn n
   CETSetup -> "custom-setup"
   where
-    qn :: UnqualComponentName -> String
+    qn :: ComponentNameOf k -> String
     qn wn = (" " ++) . quote . prettyShow $ wn
 
 -- | Which language are we referring to in our warning message?

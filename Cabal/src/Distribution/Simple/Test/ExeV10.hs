@@ -5,6 +5,8 @@ module Distribution.Simple.Test.ExeV10
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import qualified Distribution.PackageDescription as PD
 import Distribution.Simple.BuildPaths
 import Distribution.Simple.Compiler
@@ -32,7 +34,6 @@ import qualified Distribution.Types.LocalBuildInfo as LBI
   , localUnitId
   , testCoverage
   )
-import Distribution.Types.UnqualComponentName
 import Distribution.Verbosity
 
 import Distribution.Utils.Path
@@ -198,7 +199,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
     i = interpretSymbolicPathLBI lbi -- See Note [Symbolic paths] in Distribution.Utils.Path
     commonFlags = testCommonFlags flags
 
-    testName' = unUnqualComponentName $ PD.testName suite
+    testName' = unComponentNameOf $ PD.testName suite
 
     distPref = fromFlag $ setupDistPref commonFlags
     verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity commonFlags)
@@ -217,7 +218,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
               , testResult = r
               }
        in TestSuiteLog
-            { testSuiteName = PD.testName suite
+            { testSuiteName = componentNameOfUnqual (PD.testName suite)
             , testLogs = l
             , logFile =
                 i testLogDir
@@ -246,4 +247,4 @@ testOption pkg_descr lbi suite template =
         (LBI.localUnitId lbi)
         (compilerInfo $ LBI.compiler lbi)
         (LBI.hostPlatform lbi)
-        ++ [(TestSuiteNameVar, toPathTemplate $ unUnqualComponentName $ PD.testName suite)]
+        ++ [(TestSuiteNameVar, toPathTemplate $ unComponentNameOf $ PD.testName suite)]

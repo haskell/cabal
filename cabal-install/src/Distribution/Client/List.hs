@@ -25,10 +25,9 @@ import Distribution.Package
   , packageName
   , packageVersion
   )
-import Distribution.PackageDescription (PackageFlag (..), repoKind, repoLocation, sourceRepos, unFlagName)
+import Distribution.PackageDescription (ExecutableName, PackageFlag (..), repoKind, repoLocation, sourceRepos, unFlagName)
 import qualified Distribution.PackageDescription as Source
 import Distribution.Types.Dependency
-import Distribution.Types.UnqualComponentName
 
 import Distribution.Simple.Compiler
 import Distribution.Simple.PackageIndex (InstalledPackageIndex)
@@ -392,7 +391,7 @@ data PackageDisplayInfo = PackageDisplayInfo
   , flags :: [PackageFlag]
   , hasLib :: Bool
   , hasExe :: Bool
-  , executables :: [UnqualComponentName]
+  , executables :: [ExecutableName]
   , modules :: [ModuleName]
   , haddockHtml :: FilePath
   , haveTarball :: Bool

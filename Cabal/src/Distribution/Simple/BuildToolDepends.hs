@@ -25,14 +25,14 @@ import qualified Distribution.Types.Executable.Lens as L
 -- name, executable names) instead of a whole 'PackageDescription'.
 desugarBuildToolSimple
   :: PackageName
-  -> [UnqualComponentName]
+  -> [ExecutableName]
   -> LegacyExeDependency
   -> Maybe ExeDependency
 desugarBuildToolSimple pname exes (LegacyExeDependency name reqVer)
   | foundLocal = Just $ ExeDependency pname toolName reqVer
   | otherwise = Map.lookup name allowMap
   where
-    toolName = mkUnqualComponentName name
+    toolName = mkComponentNameOf name
     foundLocal = toolName `elem` exes
     allowlist =
       [ "hscolour"
@@ -45,7 +45,7 @@ desugarBuildToolSimple pname exes (LegacyExeDependency name reqVer)
       , "hspec-discover"
       ]
     allowMap = Map.fromList $ flip map allowlist $ \n ->
-      (n, ExeDependency (mkPackageName n) (mkUnqualComponentName n) reqVer)
+      (n, ExeDependency (mkPackageName n) (mkComponentNameOf n) reqVer)
 
 -- | Desugar a "build-tools" entry into a proper executable dependency if
 -- possible.
@@ -86,7 +86,7 @@ getAllToolDependencies pkg =
     (exeNames pkg)
 
 -- | The names of the package's executables.
-exeNames :: L.HasExecutables pkg => pkg -> [UnqualComponentName]
+exeNames :: L.HasExecutables pkg => pkg -> [ExecutableName]
 exeNames = map exeName . toListOf L.traverseExecutables
 
 -- | Same as 'getAllToolDependencies', but requires atomic information
@@ -94,7 +94,7 @@ exeNames = map exeName . toListOf L.traverseExecutables
 -- like 'desugarBuildToolSimple'.
 getAllToolDependenciesSimple
   :: PackageName
-  -> [UnqualComponentName]
+  -> [ExecutableName]
   -> BuildInfo
   -> [ExeDependency]
 getAllToolDependenciesSimple pname exes bi =
@@ -132,7 +132,7 @@ getAllInternalToolDependencies
   :: (Package pkg, L.HasExecutables pkg)
   => pkg
   -> BuildInfo
-  -> [UnqualComponentName]
+  -> [ExecutableName]
 getAllInternalToolDependencies pkg bi =
   [ toolname
   | dep@(ExeDependency _ toolname _) <- getAllToolDependencies pkg bi

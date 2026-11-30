@@ -18,6 +18,7 @@ module Distribution.PackageDescription
 
     -- * Components
   , module Distribution.Types.ComponentName
+  , module Distribution.Types.ComponentNameOf
 
     -- ** Library
   , module Distribution.Types.Library
@@ -93,6 +94,7 @@ import Distribution.Types.BenchmarkType
 import Distribution.Types.BuildInfo
 import Distribution.Types.BuildType
 import Distribution.Types.ComponentName
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.CondTree
 import Distribution.Types.Condition
 import Distribution.Types.ConfVar

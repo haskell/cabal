@@ -15,6 +15,8 @@ import Distribution.Compat.Prelude
 import Distribution.Types.UnqualComponentName
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Compat.Internal.TempFile
 import Distribution.Compat.Process (proc)
 import Distribution.ModuleName
@@ -131,7 +133,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
         }
       $ \mIn _ _ -> do
         let wIn = fromCreatePipe mIn
-        hPutStr wIn $ show (tempLog, PD.testName suite)
+        hPutStr wIn $ show (tempLog, PD.componentNameOfUnqual (PD.testName suite))
         hClose wIn
 
         -- Append contents of temporary log file to the final human-
@@ -203,7 +205,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
   where
     i = LBI.interpretSymbolicPathLBI lbi
     common = testCommonFlags flags
-    testName' = unUnqualComponentName $ PD.testName suite
+    testName' = unComponentNameOf $ PD.testName suite
 
     testLogDir = distPref </> makeRelativePathEx "test"
     openCabalTemp = do
@@ -230,7 +232,7 @@ testOption pkg_descr lbi suite template =
         (LBI.localUnitId lbi)
         (compilerInfo $ LBI.compiler lbi)
         (LBI.hostPlatform lbi)
-        ++ [(TestSuiteNameVar, toPathTemplate $ unUnqualComponentName $ PD.testName suite)]
+        ++ [(TestSuiteNameVar, toPathTemplate $ unComponentNameOf $ PD.testName suite)]
 
 -- Test stub ----------
 

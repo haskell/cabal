@@ -46,12 +46,12 @@ import Distribution.CabalSpecVersion (CabalSpecVersion)
 import Distribution.PackageDescription.Check.Warning
 import Distribution.Simple.BuildToolDepends (desugarBuildTool)
 import Distribution.Simple.Glob (Glob, GlobResult)
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.ExeDependency (ExeDependency)
 import Distribution.Types.GenericPackageDescription
 import Distribution.Types.LegacyExeDependency (LegacyExeDependency)
 import Distribution.Types.PackageHeader (package, specVersion)
 import Distribution.Types.PackageId (PackageIdentifier)
-import Distribution.Types.UnqualComponentName
 
 import qualified Control.Monad.Reader as Reader
 import qualified Control.Monad.Trans.Class as Trans
@@ -163,10 +163,10 @@ data TargetAnnotation a = TargetAnnotation
 data PNames = PNames
   { pnPackageId :: PackageIdentifier -- Package ID…
   -- … and a bunch of lib, exe, test, bench names.
-  , pnSubLibs :: [UnqualComponentName]
-  , pnExecs :: [UnqualComponentName]
-  , pnTests :: [UnqualComponentName]
-  , pnBenchs :: [UnqualComponentName]
+  , pnSubLibs :: [SubLibraryName]
+  , pnExecs :: [ExecutableName]
+  , pnTests :: [TestSuiteName]
+  , pnBenchs :: [BenchmarkName]
   }
 
 -- | Init names from a GPD.

@@ -148,35 +148,35 @@ ppCondLibrary v (Just condTree) =
     PrettySection () "library" [] $
       ppCondTree2 v (libraryFieldGrammar LMainLibName) condTree
 
-ppCondSubLibraries :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar Library)] -> [PrettyField ()]
+ppCondSubLibraries :: CabalSpecVersion -> [(SubLibraryName, CondTree ConfVar Library)] -> [PrettyField ()]
 ppCondSubLibraries v libs =
   [ PrettySection () "library" [pretty n] $
     ppCondTree2 v (libraryFieldGrammar $ LSubLibName n) condTree
   | (n, condTree) <- libs
   ]
 
-ppCondForeignLibs :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar ForeignLib)] -> [PrettyField ()]
+ppCondForeignLibs :: CabalSpecVersion -> [(ForeignLibName, CondTree ConfVar ForeignLib)] -> [PrettyField ()]
 ppCondForeignLibs v flibs =
   [ PrettySection () "foreign-library" [pretty n] $
     ppCondTree2 v (foreignLibFieldGrammar n) condTree
   | (n, condTree) <- flibs
   ]
 
-ppCondExecutables :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar Executable)] -> [PrettyField ()]
+ppCondExecutables :: CabalSpecVersion -> [(ExecutableName, CondTree ConfVar Executable)] -> [PrettyField ()]
 ppCondExecutables v exes =
   [ PrettySection () "executable" [pretty n] $
     ppCondTree2 v (executableFieldGrammar n) condTree
   | (n, condTree) <- exes
   ]
 
-ppCondTestSuites :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar TestSuite)] -> [PrettyField ()]
+ppCondTestSuites :: CabalSpecVersion -> [(TestSuiteName, CondTree ConfVar TestSuite)] -> [PrettyField ()]
 ppCondTestSuites v suites =
   [ PrettySection () "test-suite" [pretty n] $
     ppCondTree2 v testSuiteFieldGrammar (fmap FG.unvalidateTestSuite condTree)
   | (n, condTree) <- suites
   ]
 
-ppCondBenchmarks :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar Benchmark)] -> [PrettyField ()]
+ppCondBenchmarks :: CabalSpecVersion -> [(BenchmarkName, CondTree ConfVar Benchmark)] -> [PrettyField ()]
 ppCondBenchmarks v suites =
   [ PrettySection () "benchmark" [pretty n] $
     ppCondTree2 v benchmarkFieldGrammar (fmap FG.unvalidateBenchmark condTree)
@@ -243,12 +243,12 @@ pdToGpd pd =
     -- We set CondTree's [Dependency] to an empty list, as it
     -- is not pretty printed anyway.
     mkCondTree x = CondNode x []
-    mkCondTreeL l = (fromMaybe (mkUnqualComponentName "") (libraryNameString (libName l)), CondNode l [])
+    mkCondTreeL l = (fromMaybe (mkComponentNameOf "") (libraryNameString (libName l)), CondNode l [])
 
     mkCondTree'
-      :: (a -> UnqualComponentName)
+      :: (a -> n)
       -> a
-      -> (UnqualComponentName, CondTree ConfVar a)
+      -> (n, CondTree ConfVar a)
     mkCondTree' f x = (f x, CondNode x [])
 
 -------------------------------------------------------------------------------
@@ -278,7 +278,7 @@ preProcessInternalDeps specVer gpd
             else sublibs
       where
         sublibs =
-          [ Dependency (unqualComponentNameToPackageName uqn) vr mainLibSet
+          [ Dependency (unqualComponentNameToPackageName (componentNameOfUnqual uqn)) vr mainLibSet
           | LSubLibName uqn <- NES.toList ln
           ]
     transformD d = [d]
@@ -289,7 +289,7 @@ preProcessInternalDeps specVer gpd
     transformM :: Mixin -> Mixin
     transformM (Mixin pn (LSubLibName uqn) inc)
       | pn == thisPn && specVer < CabalSpecV3_4 =
-          mkMixin (unqualComponentNameToPackageName uqn) LMainLibName inc
+          mkMixin (unqualComponentNameToPackageName (componentNameOfUnqual uqn)) LMainLibName inc
     transformM m = m
 
     thisPn :: PackageName

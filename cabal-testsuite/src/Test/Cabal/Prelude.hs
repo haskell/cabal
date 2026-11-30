@@ -481,7 +481,7 @@ planExePath pkg_name cname = do
         planDistDir
           plan
           (mkPackageName pkg_name)
-          (CExeName (mkUnqualComponentName cname))
+          (CExeName (mkComponentNameOf cname))
       exePath = case distDirOrBinFile of
         DistDir dist_dir -> dist_dir </> "build" </> cname </> cname
         BinFile bin_file -> bin_file
