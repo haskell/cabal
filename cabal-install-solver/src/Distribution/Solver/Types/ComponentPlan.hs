@@ -32,12 +32,15 @@ module Distribution.Solver.Types.ComponentPlan
 
     -- * Making a plan
   , componentPlan
+  , ComponentPlanProblem (..)
   ) where
 
 import Distribution.Solver.Compat.Prelude
 import Prelude ()
 
+import Data.Either (fromRight, lefts)
 import Data.Map qualified as Map
+import Data.Set qualified as Set
 
 import Distribution.CabalSpecVersion (CabalSpecVersion (..))
 import Distribution.Compat.Graph (Graph, IsNode (..))
@@ -47,7 +50,6 @@ import Distribution.Compiler (CompilerInfo)
 import Distribution.Package
 import Distribution.PackageDescription
 import Distribution.PackageDescription.Configuration (finalizePD)
-import Distribution.Pretty (prettyShow)
 import Distribution.Solver.Types.ComponentDeps qualified as CD
 import Distribution.Solver.Types.InstSolverPackage (InstSolverPackage (..))
 import Distribution.Solver.Types.OptionalStanza (OptionalStanza (..), OptionalStanzaSet, optStanzaSetToList)
@@ -59,6 +61,7 @@ import Distribution.System (Platform)
 import Distribution.Types.Component (Component (..), componentBuildInfo, componentName)
 import Distribution.Types.ComponentRequestedSpec (ComponentRequestedSpec (..))
 import Distribution.Types.DependencySatisfaction (DependencySatisfaction (..))
+import Distribution.Types.MissingDependency (MissingDependency)
 import Distribution.Utils.Generic (ordNub)
 
 -- | The key of a node: the package the solver chose, and the component of it,
@@ -187,6 +190,26 @@ notPerComponentReasons perComponent pd comps =
       | perComponent = []
       | otherwise = [CuzDisablePerComponent]
 
+-- | A source package of the solver's plan, finalized for its flags and
+-- stanzas.
+data ConfiguredPackage loc = ConfiguredPackage
+  { cpSolverPackage :: SolverPackage loc
+  , cpDescription :: PackageDescription
+  , cpComponents :: [Component]
+  , cpReasons :: Maybe (NonEmpty NotPerComponentReason)
+  -- ^ Why it is built whole, if it is.
+  }
+
+-- | Why the solver's plan can't be made into a component plan.
+data ComponentPlanProblem
+  = -- | The solver's flags and stanzas leave the package with these
+    -- dependencies unsatisfiable, so its conditionals can't be resolved.
+    UnfinalizablePackage PackageId [MissingDependency]
+  | -- | A component of a package depends on a package that the solver chose
+    -- nothing for.
+    NoSolverChoice PackageId ComponentName PackageName
+  deriving (Show, Generic)
+
 -- | Make a plan from the solver's plan.
 componentPlan
   :: forall loc
@@ -196,14 +219,58 @@ componentPlan
   -> CompilerInfo
   -> [ResolverPackage loc]
   -- ^ The packages of the solver's plan.
-  -> ComponentPlan
+  -> Either (NonEmpty ComponentPlanProblem) ComponentPlan
 componentPlan perComponent platform comp pkgs =
-  Graph.fromDistinctList (concatMap planPackage pkgs)
+  case nonEmpty (finalizeProblems ++ depProblems) of
+    Just problems -> Left problems
+    Nothing ->
+      Right . Graph.fromDistinctList $
+        [PlanPreExisting (preExistingId ipkg) ipkg | PreExisting ipkg <- pkgs]
+          ++ concatMap planPackage configured
   where
-    planPackage :: ResolverPackage loc -> [ComponentPlanNode]
-    planPackage (PreExisting ipkg) = [PlanPreExisting (preExistingId ipkg) ipkg]
-    planPackage (Configured spkg) =
-      case nonEmpty (notPerComponentReasons perComponent pd comps) of
+    (finalizeProblems, configured) =
+      partitionEithers [configure spkg | Configured spkg <- pkgs]
+
+    depProblems = lefts [depKeys cp c | cp <- configured, c <- cpComponents cp]
+
+    -- Each source package, finalized once for the solver's flags and
+    -- stanzas, with its components and whether it's built whole.
+    configure :: SolverPackage loc -> Either ComponentPlanProblem (ConfiguredPackage loc)
+    configure spkg =
+      case finalizePD
+        (solverPkgFlags spkg)
+        (stanzasSpec (solverPkgStanzas spkg))
+        (const Satisfied)
+        platform
+        comp
+        []
+        (srcpkgDescription (solverPkgSource spkg)) of
+        Left missing -> Left (UnfinalizablePackage (packageId spkg) missing)
+        Right (pd, _) ->
+          let comps = pkgBuildableComponents (packageComponents pd)
+           in Right
+                ConfiguredPackage
+                  { cpSolverPackage = spkg
+                  , cpDescription = pd
+                  , cpComponents = comps
+                  , cpReasons = nonEmpty (notPerComponentReasons perComponent pd comps)
+                  }
+
+    wholePackages :: Set SolverId
+    wholePackages =
+      Set.fromList
+        [ PlannedId (packageId (cpSolverPackage cp))
+        | cp <- configured
+        , isJust (cpReasons cp)
+        ]
+
+    -- Only called once 'depProblems' is empty, so 'depKeys' succeeds.
+    deps :: ConfiguredPackage loc -> Component -> [PlanNodeKey]
+    deps cp c = fromRight [] (depKeys cp c)
+
+    planPackage :: ConfiguredPackage loc -> [ComponentPlanNode]
+    planPackage cp =
+      case cpReasons cp of
         Just reasons ->
           [ PlanWholePackage
               PlannedPackage
@@ -212,8 +279,7 @@ componentPlan perComponent platform comp pkgs =
                 , plannedPackageFlags = solverPkgFlags spkg
                 , plannedPackageStanzas = solverPkgStanzas spkg
                 , plannedPackageReasons = reasons
-                , plannedPackageDeps =
-                    ordNub (concatMap (depKeys spkg) comps)
+                , plannedPackageDeps = ordNub (concatMap (deps cp) (cpComponents cp))
                 }
           ]
         Nothing ->
@@ -223,67 +289,47 @@ componentPlan perComponent platform comp pkgs =
               , plannedComponentHeader = packageHeader pd
               , plannedComponent = c
               , plannedComponentFlags = solverPkgFlags spkg
-              , plannedComponentDeps = depKeys spkg c
+              , plannedComponentDeps = deps cp c
               }
-          | c <- comps
+          | c <- cpComponents cp
           ]
       where
+        spkg = cpSolverPackage cp
+        pd = cpDescription cp
         sid = PlannedId (packageId spkg)
-        pd = configuredDescription spkg
-        comps = pkgBuildableComponents (packageComponents pd)
-
-    configuredDescription :: SolverPackage loc -> PackageDescription
-    configuredDescription spkg =
-      case finalizePD
-        (solverPkgFlags spkg)
-        (stanzasSpec (solverPkgStanzas spkg))
-        (const Satisfied)
-        platform
-        comp
-        []
-        (srcpkgDescription (solverPkgSource spkg)) of
-        Right (pd, _) -> pd
-        Left _ -> error "componentPlan: the solver's flags don't finalize the package"
 
     -- The keys of what a component needs: the libraries it names in its
     -- build-depends and the executables in its build-tool-depends, of its
     -- own package or of the packages the solver chose for them.
-    depKeys :: SolverPackage loc -> Component -> [PlanNodeKey]
-    depKeys spkg c = libKeys ++ exeKeys
+    depKeys :: ConfiguredPackage loc -> Component -> Either ComponentPlanProblem [PlanNodeKey]
+    depKeys cp c = traverse (uncurry key) (libDeps ++ exeDeps)
       where
+        spkg = cpSolverPackage cp
         self = packageName spkg
         bi = componentBuildInfo c
         solverDeps sel = CD.select (== CD.componentNameToComponent (componentName c)) (sel spkg)
         byName = Map.fromList [(packageName sid', sid') | sid' <- solverDeps solverPkgLibDeps ++ solverDeps solverPkgExeDeps]
-        libKeys =
-          [ key pn (CLibName ln)
+        libDeps =
+          [ (pn, CLibName ln)
           | Dependency pn _ lns <- targetBuildDepends bi
           , ln <- NES.toList lns
           ]
-        exeKeys =
-          [ key pn (CExeName en)
+        exeDeps =
+          [ (pn, CExeName en)
           | ExeDependency pn en _ <- buildToolDepends bi
           ]
         key pn cn
-          | pn == self = componentKey (PlannedId (packageId spkg)) cn
-          | Just sid' <- Map.lookup pn byName = componentKey sid' cn
-          | otherwise = error ("componentPlan: no solver choice for " ++ prettyShow pn)
+          | pn == self = Right (componentKey (PlannedId (packageId spkg)) cn)
+          | Just sid' <- Map.lookup pn byName = Right (componentKey sid' cn)
+          | otherwise = Left (NoSolverChoice (packageId spkg) (componentName c) pn)
 
     -- A dependency on a component points at the component's node, or at
     -- its package's node if the package is installed or built whole.
     componentKey :: SolverId -> ComponentName -> PlanNodeKey
     componentKey sid@PreExistingId{} _ = PlanNodeKey sid Nothing
     componentKey sid cn
-      | sid `elem` wholePackages = PlanNodeKey sid Nothing
+      | sid `Set.member` wholePackages = PlanNodeKey sid Nothing
       | otherwise = PlanNodeKey sid (Just cn)
-
-    wholePackages :: [SolverId]
-    wholePackages =
-      [ PlannedId (packageId spkg)
-      | Configured spkg <- pkgs
-      , let pd = configuredDescription spkg
-      , not (null (notPerComponentReasons perComponent pd (pkgBuildableComponents (packageComponents pd))))
-      ]
 
     preExistingId :: InstSolverPackage -> SolverId
     preExistingId ipkg = PreExistingId (packageId ipkg) (installedUnitId ipkg)
