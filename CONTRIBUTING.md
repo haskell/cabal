@@ -278,6 +278,27 @@ $ hlint --refactor --refactor-options=--inplace <.../filename.hs>
 > not recursive. Any linting failures it introduces will not be fixed until it
 > is run again.
 
+### Notes
+
+Longer explanations in the source go in Notes, in the style GHC uses. A Note is
+a comment headed by `Note [Some name]` with a rule of tildes under the heading,
+and any other `Note [Some name]` in the tree refers to it, usually as
+`See Note [Some name]`, or `See Note [Some name] in Some.Module` when the Note
+is in another module.
+
+```haskell
+{- Note [Some name]
+~~~~~~~~~~~~~~~~~~~
+The explanation.
+-}
+```
+
+CI checks that every reference in the Haskell sources names a Note that
+exists. Locally that check is `make lint-notes`. The same tool lists the Notes
+and their references with
+`cabal run --project-file=cabal.meta.project lint-notes -- defs`, or `refs`,
+`unreferenced` or `dump`.
+
 
 ## Whitespace Conventions
 

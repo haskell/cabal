@@ -105,3 +105,17 @@ executable analyse-imports
     , containers
     , regex-applicative
     , haskell-lexer  ^>=1.1
+
+executable lint-notes
+  default-language: GHC2021
+  main-is:          LintNotes.hs
+  hs-source-dirs:   src
+  ghc-options:      -Wall
+  build-depends:
+    , array
+    , base        >=4.18 && <5
+    , bytestring
+    , containers
+    , directory
+    , process
+    , text
