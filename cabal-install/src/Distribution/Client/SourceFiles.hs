@@ -76,11 +76,11 @@ needElaboratedComponent elab ecomp =
 needComponent :: PackageHeader -> Component -> Rebuild ()
 needComponent pkg_descr comp =
   case comp of
-    CLib lib -> needLibrary pkg_descr lib
-    CFLib flib -> needForeignLib pkg_descr flib
-    CExe exe -> needExecutable pkg_descr exe
-    CTest test -> needTestSuite pkg_descr test
-    CBench bench -> needBenchmark pkg_descr bench
+    CLib _ lib -> needLibrary pkg_descr lib
+    CFLib _ flib -> needForeignLib pkg_descr flib
+    CExe _ exe -> needExecutable pkg_descr exe
+    CTest _ test -> needTestSuite pkg_descr test
+    CBench _ bench -> needBenchmark pkg_descr bench
 
 needSetup :: Rebuild ()
 needSetup = do

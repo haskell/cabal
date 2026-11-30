@@ -160,8 +160,8 @@ objectFilePath buildTargetDir objExt src =
 -- TODO: We do use `dllExtension` and co here, but really that's wrong: they
 -- use the OS used to build cabal to determine which extension to use, rather
 -- than the target OS (but this is wrong elsewhere in Cabal as well).
-flibTargetName :: LocalBuildInfo -> ForeignLib -> String
-flibTargetName lbi flib =
+flibTargetName :: LocalBuildInfo -> ForeignLibName -> ForeignLib -> String
+flibTargetName lbi flibName flib =
   case (os, foreignLibType flib) of
     (Windows, ForeignLibNativeShared) -> nm <.> "dll"
     (Windows, ForeignLibNativeStatic) -> nm <.> "lib"
@@ -173,7 +173,7 @@ flibTargetName lbi flib =
     (_any, ForeignLibTypeUnknown) -> cabalBug "unknown foreign lib type"
   where
     nm :: String
-    nm = unComponentNameOf $ foreignLibName flib
+    nm = unComponentNameOf flibName
 
     os :: OS
     Platform _ os = hostPlatform lbi
@@ -203,21 +203,21 @@ flibTargetName lbi flib =
 --
 -- This method allows to adjust the name of the library at build time
 -- such that the correct soname can be set.
-flibBuildName :: LocalBuildInfo -> ForeignLib -> String
-flibBuildName lbi flib
+flibBuildName :: LocalBuildInfo -> ForeignLibName -> ForeignLib -> String
+flibBuildName lbi flibName flib
   -- On linux, if a foreign-library has version data, the first digit is used
   -- to produce the SONAME.
   | (os, foreignLibType flib)
       == (Linux, ForeignLibNativeShared) =
       let nums = foreignLibVersion flib os
        in "lib" ++ nm <.> foldl (<.>) "so" (map show (take 1 nums))
-  | otherwise = flibTargetName lbi flib
+  | otherwise = flibTargetName lbi flibName flib
   where
     os :: OS
     Platform _ os = hostPlatform lbi
 
     nm :: String
-    nm = unComponentNameOf $ foreignLibName flib
+    nm = unComponentNameOf flibName
 
 -- | Gets the target name (name of actual executable file) from the name of an
 -- executable-like component ('Executable', 'TestSuite', 'Benchmark').

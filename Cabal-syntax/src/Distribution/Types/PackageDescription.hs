@@ -48,9 +48,12 @@ module Distribution.Types.PackageDescription
   , getComponent
   ) where
 
+import qualified Data.Map as Map
 import Distribution.Compat.Lens (toListOf)
 import Distribution.Compat.Prelude
 import Prelude ()
+
+import Distribution.Types.ComponentNameOf
 
 import Control.Monad ((<=<))
 
@@ -65,6 +68,7 @@ import Distribution.Types.ForeignLib
 import qualified Distribution.Types.ForeignLib.Lens as L
 import Distribution.Types.Library
 import qualified Distribution.Types.Library.Lens as L
+import Distribution.Types.LibraryName
 import qualified Distribution.Types.PackageHeader.Lens as L
 import Distribution.Types.TestSuite
 import qualified Distribution.Types.TestSuite.Lens as L
@@ -72,7 +76,6 @@ import qualified Distribution.Types.TestSuite.Lens as L
 import Distribution.Types.BuildInfo
 import Distribution.Types.Component
 import Distribution.Types.ComponentName
-import Distribution.Types.ComponentNameOf
 import Distribution.Types.ComponentRequestedSpec
 import Distribution.Types.Dependency
 import Distribution.Types.HookedBuildInfo
@@ -94,11 +97,11 @@ data PackageDescription = PackageDescription
   -- 'Distribution.Types.GenericPackageDescription.GenericPackageDescription'.
   , -- components
     library :: Maybe Library
-  , subLibraries :: [Library]
-  , executables :: [Executable]
-  , foreignLibs :: [ForeignLib]
-  , testSuites :: [TestSuite]
-  , benchmarks :: [Benchmark]
+  , subLibraries :: Map SubLibraryName Library
+  , executables :: Map ExecutableName Executable
+  , foreignLibs :: Map ForeignLibName ForeignLib
+  , testSuites :: Map TestSuiteName TestSuite
+  , benchmarks :: Map BenchmarkName Benchmark
   }
   deriving (Generic, Show, Read, Eq, Ord, Data)
 
@@ -115,11 +118,11 @@ emptyPackageDescription =
   PackageDescription
     { packageHeader = emptyPackageHeader
     , library = Nothing
-    , subLibraries = []
-    , foreignLibs = []
-    , executables = []
-    , testSuites = []
-    , benchmarks = []
+    , subLibraries = mempty
+    , foreignLibs = mempty
+    , executables = mempty
+    , testSuites = mempty
+    , benchmarks = mempty
     }
 
 -- ---------------------------------------------------------------------------
@@ -136,8 +139,12 @@ hasPublicLib p =
 hasLibs :: PackageDescription -> Bool
 hasLibs p = any (buildable . libBuildInfo) (allLibraries p)
 
-allLibraries :: PackageDescription -> [Library]
-allLibraries p = maybeToList (library p) ++ subLibraries p
+-- | All the libraries of the package, by name: its main library, if it has
+-- one, under 'LMainLibName', and its sub-libraries.
+allLibraries :: PackageDescription -> Map LibraryName Library
+allLibraries p =
+  maybe id (Map.insert LMainLibName) (library p) $
+    Map.mapKeysMonotonic LSubLibName (subLibraries p)
 
 -- | If the package description has a buildable library section,
 -- call the given function with the library build info as argument.
@@ -145,9 +152,9 @@ allLibraries p = maybeToList (library p) ++ subLibraries p
 -- see the note in
 -- "Distribution.Types.ComponentRequestedSpec#buildable_vs_enabled_components"
 -- for more information.
-withLib :: PackageDescription -> (Library -> IO ()) -> IO ()
+withLib :: PackageDescription -> (LibraryName -> Library -> IO ()) -> IO ()
 withLib pkg_descr f =
-  sequence_ [f lib | lib <- allLibraries pkg_descr, buildable (libBuildInfo lib)]
+  sequence_ [f n lib | (n, lib) <- Map.toList (allLibraries pkg_descr), buildable (libBuildInfo lib)]
 
 -- ---------------------------------------------------------------------------
 -- The Executable type
@@ -161,9 +168,9 @@ hasExes p = any (buildable . buildInfo) (executables p)
 -- 'LocalBuildInfo', see the note in
 -- "Distribution.Types.ComponentRequestedSpec#buildable_vs_enabled_components"
 -- for more information.
-withExe :: PackageDescription -> (Executable -> IO ()) -> IO ()
+withExe :: PackageDescription -> (ExecutableName -> Executable -> IO ()) -> IO ()
 withExe pkg_descr f =
-  sequence_ [f exe | exe <- executables pkg_descr, buildable (buildInfo exe)]
+  sequence_ [f n exe | (n, exe) <- Map.toList (executables pkg_descr), buildable (buildInfo exe)]
 
 -- ---------------------------------------------------------------------------
 -- The TestSuite type
@@ -176,9 +183,9 @@ hasTests = any (buildable . testBuildInfo) . testSuites
 -- You probably want 'withTestLBI' if you have a 'LocalBuildInfo', see the note in
 -- "Distribution.Types.ComponentRequestedSpec#buildable_vs_enabled_components"
 -- for more information.
-withTest :: PackageDescription -> (TestSuite -> IO ()) -> IO ()
+withTest :: PackageDescription -> (TestSuiteName -> TestSuite -> IO ()) -> IO ()
 withTest pkg_descr f =
-  sequence_ [f test | test <- testSuites pkg_descr, buildable (testBuildInfo test)]
+  sequence_ [f n test | (n, test) <- Map.toList (testSuites pkg_descr), buildable (testBuildInfo test)]
 
 -- ---------------------------------------------------------------------------
 -- The Benchmark type
@@ -191,9 +198,9 @@ hasBenchmarks = any (buildable . benchmarkBuildInfo) . benchmarks
 -- You probably want 'withBenchLBI' if you have a 'LocalBuildInfo', see the note in
 -- "Distribution.Types.ComponentRequestedSpec#buildable_vs_enabled_components"
 -- for more information.
-withBenchmark :: PackageDescription -> (Benchmark -> IO ()) -> IO ()
+withBenchmark :: PackageDescription -> (BenchmarkName -> Benchmark -> IO ()) -> IO ()
 withBenchmark pkg_descr f =
-  sequence_ [f bench | bench <- benchmarks pkg_descr, buildable (benchmarkBuildInfo bench)]
+  sequence_ [f n bench | (n, bench) <- Map.toList (benchmarks pkg_descr), buildable (benchmarkBuildInfo bench)]
 
 -- ---------------------------------------------------------------------------
 -- The ForeignLib type
@@ -204,11 +211,11 @@ hasForeignLibs p = any (buildable . foreignLibBuildInfo) (foreignLibs p)
 
 -- | Perform the action on each buildable 'ForeignLib' in the package
 -- description.
-withForeignLib :: PackageDescription -> (ForeignLib -> IO ()) -> IO ()
+withForeignLib :: PackageDescription -> (ForeignLibName -> ForeignLib -> IO ()) -> IO ()
 withForeignLib pkg_descr f =
   sequence_
-    [ f flib
-    | flib <- foreignLibs pkg_descr
+    [ f n flib
+    | (n, flib) <- Map.toList (foreignLibs pkg_descr)
     , buildable (foreignLibBuildInfo flib)
     ]
 
@@ -282,26 +289,16 @@ updatePackageDescription (mb_lib_bi, exe_bi) p =
     updateLibrary Nothing mb_lib = mb_lib
     updateLibrary (Just _) Nothing = Nothing
 
+    -- Add the build info of each named executable to it.
     updateExecutables
       :: [(ExecutableName, BuildInfo)]
-      -- \^[(exeName, new buildinfo)]
-      -> [Executable]
-      -- \^list of executables to update
-      -> [Executable]
-    -- \^list with exeNames updated
-    updateExecutables exe_bi' executables' = foldr updateExecutable executables' exe_bi'
-
-    updateExecutable
-      :: (ExecutableName, BuildInfo)
-      -- \^(exeName, new buildinfo)
-      -> [Executable]
-      -- \^list of executables to update
-      -> [Executable]
-    -- \^list with exeName updated
-    updateExecutable _ [] = []
-    updateExecutable exe_bi'@(name, bi) (exe : exes)
-      | exeName exe == name = exe{buildInfo = bi <> buildInfo exe} : exes
-      | otherwise = exe : updateExecutable exe_bi' exes
+      -> Map ExecutableName Executable
+      -> Map ExecutableName Executable
+    updateExecutables exe_bi' executables' =
+      foldr
+        (\(name, bi) -> Map.adjust (\exe -> exe{buildInfo = bi <> buildInfo exe}) name)
+        executables'
+        exe_bi'
 
 -- -----------------------------------------------------------------------------
 -- Source-representation of buildable components
@@ -309,11 +306,11 @@ updatePackageDescription (mb_lib_bi, exe_bi) p =
 -- | All the components in the package.
 pkgComponents :: PackageDescription -> [Component]
 pkgComponents pkg =
-  [CLib lib | lib <- allLibraries pkg]
-    ++ [CFLib flib | flib <- foreignLibs pkg]
-    ++ [CExe exe | exe <- executables pkg]
-    ++ [CTest tst | tst <- testSuites pkg]
-    ++ [CBench bm | bm <- benchmarks pkg]
+  [CLib n lib | (n, lib) <- Map.toList (allLibraries pkg)]
+    ++ [CFLib n flib | (n, flib) <- Map.toList (foreignLibs pkg)]
+    ++ [CExe n exe | (n, exe) <- Map.toList (executables pkg)]
+    ++ [CTest n tst | (n, tst) <- Map.toList (testSuites pkg)]
+    ++ [CBench n bm | (n, bm) <- Map.toList (benchmarks pkg)]
 
 -- | A list of all components in the package that are buildable,
 -- i.e., were not marked with @buildable: False@.  This does NOT
@@ -332,15 +329,15 @@ enabledComponents pkg enabled = filter (componentEnabled enabled) $ pkgBuildable
 
 lookupComponent :: PackageDescription -> ComponentName -> Maybe Component
 lookupComponent pkg (CLibName name) =
-  CLib <$> find ((name ==) . libName) (allLibraries pkg)
+  CLib name <$> Map.lookup name (allLibraries pkg)
 lookupComponent pkg (CFLibName name) =
-  CFLib <$> find ((name ==) . foreignLibName) (foreignLibs pkg)
+  CFLib name <$> Map.lookup name (foreignLibs pkg)
 lookupComponent pkg (CExeName name) =
-  CExe <$> find ((name ==) . exeName) (executables pkg)
+  CExe name <$> Map.lookup name (executables pkg)
 lookupComponent pkg (CTestName name) =
-  CTest <$> find ((name ==) . testName) (testSuites pkg)
+  CTest name <$> Map.lookup name (testSuites pkg)
 lookupComponent pkg (CBenchName name) =
-  CBench <$> find ((name ==) . benchmarkName) (benchmarks pkg)
+  CBench name <$> Map.lookup name (benchmarks pkg)
 
 getComponent :: PackageDescription -> ComponentName -> Component
 getComponent pkg cname = fromMaybe missingComponent (lookupComponent pkg cname)
@@ -365,22 +362,22 @@ instance L.HasBuildInfos PackageDescription where
       <*> (traverse . L.buildInfo) f x6 -- benchmarks
 
 instance L.HasLibraries PackageDescription where
-  traverseLibraries f s =
+  traverseLibrariesWithKey f s =
     (\l ls -> s{library = l, subLibraries = ls})
-      <$> traverse f (library s)
-      <*> traverse f (subLibraries s)
+      <$> traverse (f LMainLibName) (library s)
+      <*> Map.traverseWithKey (f . LSubLibName) (subLibraries s)
 
 instance L.HasExecutables PackageDescription where
-  traverseExecutables f s = fmap (\x -> s{executables = x}) (traverse f (executables s))
+  traverseExecutablesWithKey f s = fmap (\x -> s{executables = x}) (Map.traverseWithKey f (executables s))
 
 instance L.HasForeignLibs PackageDescription where
-  traverseForeignLibs f s = fmap (\x -> s{foreignLibs = x}) (traverse f (foreignLibs s))
+  traverseForeignLibsWithKey f s = fmap (\x -> s{foreignLibs = x}) (Map.traverseWithKey f (foreignLibs s))
 
 instance L.HasTestSuites PackageDescription where
-  traverseTestSuites f s = fmap (\x -> s{testSuites = x}) (traverse f (testSuites s))
+  traverseTestSuitesWithKey f s = fmap (\x -> s{testSuites = x}) (Map.traverseWithKey f (testSuites s))
 
 instance L.HasBenchmarks PackageDescription where
-  traverseBenchmarks f s = fmap (\x -> s{benchmarks = x}) (traverse f (benchmarks s))
+  traverseBenchmarksWithKey f s = fmap (\x -> s{benchmarks = x}) (Map.traverseWithKey f (benchmarks s))
 
 instance L.HasPackageHeader PackageDescription where
   packageHeader f s = fmap (\x -> s{packageHeader = x}) (f (packageHeader s))

@@ -23,13 +23,16 @@ module Distribution.Simple.Hpc
   ) where
 
 import Distribution.Compat.Prelude
+
+import qualified Data.Map as Map
 import Prelude ()
+
+import Distribution.Types.ComponentNameOf
 
 import Distribution.ModuleName (ModuleName, main)
 import Distribution.PackageDescription
   ( TestSuite (..)
   , testModules
-  , unComponentNameOf
   )
 import qualified Distribution.PackageDescription as PD
 import Distribution.Pretty
@@ -131,7 +134,7 @@ markupPackage
   -> SymbolicPath Pkg (Dir Dist)
   -- ^ Testsuite \"dist/\" prefix
   -> PD.PackageHeader
-  -> [TestSuite]
+  -> Map TestSuiteName TestSuite
   -> IO ()
 markupPackage verbosity HPCMarkupInfo{pathsToLibsArtifacts, libsModulesToInclude} lbi testDistPref pkg_descr suites = do
   let tixFiles = map (tixFilePath testDistPref way) testNames
@@ -156,17 +159,17 @@ markupPackage verbosity HPCMarkupInfo{pathsToLibsArtifacts, libsModulesToInclude
     -- and report, and perhaps even the testsuites from other packages in
     -- the project which are currently not accounted for in the summed
     -- report.
-    tixFile <- case suites of
+    tixFile <- case Map.toList suites of
       -- We call 'markupPackage' once for each testsuite to run individually,
       -- to get the coverage report of just the one testsuite
-      [oneTest] -> do
-        let testName' = unComponentNameOf $ testName oneTest
+      [(oneTestName, _)] -> do
+        let testName' = unComponentNameOf oneTestName
         return $
           tixFilePath testDistPref way testName'
       -- And call 'markupPackage' once per `test` invocation with all the
       -- testsuites to run, which results in multiple tix files being considered
       _ -> do
-        let excluded = concatMap testModules suites ++ [main]
+        let excluded = concatMap testModules (Map.elems suites) ++ [main]
             pkgName = prettyShow $ PD.package pkg_descr
             summedTixFile = tixFilePath testDistPref way pkgName
         createDirectoryIfMissing True $ i $ takeDirectorySymbolicPath summedTixFile
@@ -180,5 +183,5 @@ markupPackage verbosity HPCMarkupInfo{pathsToLibsArtifacts, libsModulesToInclude
         </> "hpc_index.html"
   where
     way = guessWay lbi
-    testNames = fmap (unComponentNameOf . testName) suites
+    testNames = map unComponentNameOf (Map.keys suites)
     mixDirs = map ((`mixDir` way) . coerceSymbolicPath) pathsToLibsArtifacts

@@ -150,11 +150,11 @@ build numJobs verbHandles pkg_descr pbci = do
 
       defaultGhcWay = compilerBuildWay (buildCompiler pbci)
       wantedModBuildWays = case comp of
-        CLib _ -> wantedLibWays isIndef
-        CFLib fl -> [wantedFLibWay (withDynFLib fl)]
-        CExe _ -> [wantedExeWay]
-        CTest _ -> [wantedExeWay]
-        CBench _ -> [wantedExeWay]
+        CLib _ _ -> wantedLibWays isIndef
+        CFLib _ fl -> [wantedFLibWay (withDynFLib fl)]
+        CExe _ _ -> [wantedExeWay]
+        CTest _ _ -> [wantedExeWay]
+        CBench _ _ -> [wantedExeWay]
       finalModBuildWays =
         wantedModBuildWays
           ++ [defaultGhcWay | doingTH && defaultGhcWay `notElem` wantedModBuildWays]

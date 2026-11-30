@@ -643,12 +643,12 @@ testTargetSelectorAmbiguous reportSubCase = do
         , TS.getCurrentDirectory = return "/"
         }
 
-    mkpkg :: String -> [Executable] -> SourcePackage (PackageLocation a)
+    mkpkg :: String -> [(ExecutableName, Executable)] -> SourcePackage (PackageLocation a)
     mkpkg pkgidstr exes = mkpkgAt pkgidstr exes ""
 
     mkpkgAt
       :: String
-      -> [Executable]
+      -> [(ExecutableName, Executable)]
       -> FilePath
       -> SourcePackage (PackageLocation a)
     mkpkgAt pkgidstr exes loc =
@@ -662,33 +662,30 @@ testTargetSelectorAmbiguous reportSubCase = do
               , gpdScannedVersion = Nothing
               , genPackageFlags = []
               , condLibrary = Nothing
-              , condSubLibraries = []
-              , condForeignLibs = []
-              , condExecutables =
-                  [ (exeName exe, CondNode exe [])
-                  | exe <- exes
-                  ]
-              , condTestSuites = []
-              , condBenchmarks = []
+              , condSubLibraries = mempty
+              , condForeignLibs = mempty
+              , condExecutables = (`CondNode` []) <$> Map.fromList exes
+              , condTestSuites = mempty
+              , condBenchmarks = mempty
               }
         }
       where
         pkgid = fromMaybe (error $ "failed to parse " ++ pkgidstr) $ simpleParse pkgidstr
 
-    mkexe :: String -> Executable
-    mkexe name = mempty{exeName = fromString name}
+    mkexe :: String -> (ExecutableName, Executable)
+    mkexe name = (fromString name, mempty)
 
-    withModules :: Executable -> [String] -> Executable
-    withModules exe mods =
-      exe{buildInfo = (buildInfo exe){otherModules = map fromString mods}}
+    withModules :: (ExecutableName, Executable) -> [String] -> (ExecutableName, Executable)
+    withModules (name, exe) mods =
+      (,) name exe{buildInfo = (buildInfo exe){otherModules = map fromString mods}}
 
-    withCFiles :: Executable -> [FilePath] -> Executable
-    withCFiles exe files =
-      exe{buildInfo = (buildInfo exe){cSources = map unsafeMakeSymbolicPath files}}
+    withCFiles :: (ExecutableName, Executable) -> [FilePath] -> (ExecutableName, Executable)
+    withCFiles (name, exe) files =
+      (,) name exe{buildInfo = (buildInfo exe){cSources = map unsafeMakeSymbolicPath files}}
 
-    withHsSrcDirs :: Executable -> [FilePath] -> Executable
-    withHsSrcDirs exe srcDirs =
-      exe{buildInfo = (buildInfo exe){hsSourceDirs = map unsafeMakeSymbolicPath srcDirs}}
+    withHsSrcDirs :: (ExecutableName, Executable) -> [FilePath] -> (ExecutableName, Executable)
+    withHsSrcDirs (name, exe) srcDirs =
+      (,) name exe{buildInfo = (buildInfo exe){hsSourceDirs = map unsafeMakeSymbolicPath srcDirs}}
 
 mkTargetPackage :: PackageId -> TargetSelector
 mkTargetPackage pkgid =

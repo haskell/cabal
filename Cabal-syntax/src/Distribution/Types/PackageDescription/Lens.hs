@@ -5,24 +5,28 @@ module Distribution.Types.PackageDescription.Lens
   , module Distribution.Types.PackageDescription.Lens
   ) where
 
+import qualified Data.Map as Map
 import Distribution.Compat.Lens
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.ModuleName (ModuleName)
 import Distribution.Types.Benchmark (Benchmark, benchmarkModules)
-import Distribution.Types.Benchmark.Lens (benchmarkBuildInfo, benchmarkName)
+import Distribution.Types.Benchmark.Lens (benchmarkBuildInfo)
 import Distribution.Types.BuildInfo (BuildInfo)
 import Distribution.Types.ComponentName (ComponentName (..))
 import Distribution.Types.Executable (Executable, exeModules)
-import Distribution.Types.Executable.Lens (exeBuildInfo, exeName)
+import Distribution.Types.Executable.Lens (exeBuildInfo)
 import Distribution.Types.ForeignLib (ForeignLib, foreignLibModules)
-import Distribution.Types.ForeignLib.Lens (foreignLibBuildInfo, foreignLibName)
+import Distribution.Types.ForeignLib.Lens (foreignLibBuildInfo)
 import Distribution.Types.Library (Library, explicitLibModules)
-import Distribution.Types.Library.Lens (libBuildInfo, libName)
+import Distribution.Types.Library.Lens (libBuildInfo)
+import Distribution.Types.LibraryName (LibraryName (..))
 import Distribution.Types.PackageDescription (PackageDescription)
 import Distribution.Types.TestSuite (TestSuite, testModules)
-import Distribution.Types.TestSuite.Lens (testBuildInfo, testName)
+import Distribution.Types.TestSuite.Lens (testBuildInfo)
 
 import qualified Distribution.Types.PackageDescription as T
 
@@ -30,23 +34,23 @@ library :: Lens' PackageDescription (Maybe Library)
 library f s = fmap (\x -> s{T.library = x}) (f (T.library s))
 {-# INLINE library #-}
 
-subLibraries :: Lens' PackageDescription [Library]
+subLibraries :: Lens' PackageDescription (Map SubLibraryName Library)
 subLibraries f s = fmap (\x -> s{T.subLibraries = x}) (f (T.subLibraries s))
 {-# INLINE subLibraries #-}
 
-executables :: Lens' PackageDescription [Executable]
+executables :: Lens' PackageDescription (Map ExecutableName Executable)
 executables f s = fmap (\x -> s{T.executables = x}) (f (T.executables s))
 {-# INLINE executables #-}
 
-foreignLibs :: Lens' PackageDescription [ForeignLib]
+foreignLibs :: Lens' PackageDescription (Map ForeignLibName ForeignLib)
 foreignLibs f s = fmap (\x -> s{T.foreignLibs = x}) (f (T.foreignLibs s))
 {-# INLINE foreignLibs #-}
 
-testSuites :: Lens' PackageDescription [TestSuite]
+testSuites :: Lens' PackageDescription (Map TestSuiteName TestSuite)
 testSuites f s = fmap (\x -> s{T.testSuites = x}) (f (T.testSuites s))
 {-# INLINE testSuites #-}
 
-benchmarks :: Lens' PackageDescription [Benchmark]
+benchmarks :: Lens' PackageDescription (Map BenchmarkName Benchmark)
 benchmarks f s = fmap (\x -> s{T.benchmarks = x}) (f (T.benchmarks s))
 {-# INLINE benchmarks #-}
 
@@ -59,57 +63,28 @@ allLibraries f pd = mk <$> traverse f (T.library pd) <*> traverse f (T.subLibrar
 -- | @since 2.4
 componentModules :: Monoid r => ComponentName -> Getting r PackageDescription [ModuleName]
 componentModules cname = case cname of
-  CLibName name ->
-    componentModules' name allLibraries libName explicitLibModules
-  CFLibName name ->
-    componentModules' name (foreignLibs . traverse) foreignLibName foreignLibModules
-  CExeName name ->
-    componentModules' name (executables . traverse) exeName exeModules
-  CTestName name ->
-    componentModules' name (testSuites . traverse) testName testModules
-  CBenchName name ->
-    componentModules' name (benchmarks . traverse) benchmarkName benchmarkModules
-  where
-    componentModules'
-      :: (Eq name, Monoid r)
-      => name
-      -> Traversal' PackageDescription a
-      -> Lens' a name
-      -> (a -> [ModuleName])
-      -> Getting r PackageDescription [ModuleName]
-    componentModules' name pdL nameL modules =
-      pdL
-        . filtered ((== name) . view nameL)
-        . getting modules
-
-    filtered :: (a -> Bool) -> Traversal' a a
-    filtered p f s = if p s then f s else pure s
+  CLibName name -> library' name . getting explicitLibModules
+  CFLibName name -> foreignLibs . atKey name . getting foreignLibModules
+  CExeName name -> executables . atKey name . getting exeModules
+  CTestName name -> testSuites . atKey name . getting testModules
+  CBenchName name -> benchmarks . atKey name . getting benchmarkModules
 
 -- | @since 2.4
 componentBuildInfo :: ComponentName -> Traversal' PackageDescription BuildInfo
 componentBuildInfo cname = case cname of
-  CLibName name ->
-    componentBuildInfo' name allLibraries libName libBuildInfo
-  CFLibName name ->
-    componentBuildInfo' name (foreignLibs . traverse) foreignLibName foreignLibBuildInfo
-  CExeName name ->
-    componentBuildInfo' name (executables . traverse) exeName exeBuildInfo
-  CTestName name ->
-    componentBuildInfo' name (testSuites . traverse) testName testBuildInfo
-  CBenchName name ->
-    componentBuildInfo' name (benchmarks . traverse) benchmarkName benchmarkBuildInfo
-  where
-    componentBuildInfo'
-      :: Eq name
-      => name
-      -> Traversal' PackageDescription a
-      -> Lens' a name
-      -> Traversal' a BuildInfo
-      -> Traversal' PackageDescription BuildInfo
-    componentBuildInfo' name pdL nameL biL =
-      pdL
-        . filtered ((== name) . view nameL)
-        . biL
+  CLibName name -> library' name . libBuildInfo
+  CFLibName name -> foreignLibs . atKey name . foreignLibBuildInfo
+  CExeName name -> executables . atKey name . exeBuildInfo
+  CTestName name -> testSuites . atKey name . testBuildInfo
+  CBenchName name -> benchmarks . atKey name . benchmarkBuildInfo
 
-    filtered :: (a -> Bool) -> Traversal' a a
-    filtered p f s = if p s then f s else pure s
+-- | The library of the given name, if the package has it.
+library' :: LibraryName -> Traversal' PackageDescription Library
+library' LMainLibName = library . traverse
+library' (LSubLibName name) = subLibraries . atKey name
+
+-- | The value at the given key, if there is one.
+atKey :: Ord k => k -> Traversal' (Map k v) v
+atKey k f m = case Map.lookup k m of
+  Just v -> (\v' -> Map.insert k v' m) <$> f v
+  Nothing -> pure m

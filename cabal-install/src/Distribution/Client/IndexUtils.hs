@@ -1163,11 +1163,11 @@ packageListFromCache verbosity mkPkg hnd Cache{..} = accum mempty [] mempty cach
             , gpdScannedVersion = Just specVer -- tells index scanner to skip this file.
             , genPackageFlags = []
             , condLibrary = Nothing
-            , condSubLibraries = []
-            , condForeignLibs = []
-            , condExecutables = []
-            , condTestSuites = []
-            , condBenchmarks = []
+            , condSubLibraries = mempty
+            , condForeignLibs = mempty
+            , condExecutables = mempty
+            , condTestSuites = mempty
+            , condBenchmarks = mempty
             }
 
         dummySynopsis = "<could not be parsed due to unsupported CABAL spec-version>"

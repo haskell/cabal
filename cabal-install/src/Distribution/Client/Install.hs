@@ -2120,9 +2120,9 @@ withWin32SelfUpgrade verbosity uid configFlags cinfo platform pkg action = do
 
     exeInstallPaths defaultDirs =
       [ InstallDirs.bindir absoluteDirs </> exeName <.> exeExtension buildPlatform
-      | exe <- PackageDescription.executables pkg
+      | (name, exe) <- Map.toList (PackageDescription.executables pkg)
       , PackageDescription.buildable (PackageDescription.buildInfo exe)
-      , let exeName = prefix ++ prettyShow (PackageDescription.exeName exe) ++ suffix
+      , let exeName = prefix ++ prettyShow name ++ suffix
             prefix = substTemplate prefixTemplate
             suffix = substTemplate suffixTemplate
       ]

@@ -3,6 +3,8 @@ module Distribution.Simple.Test.ExeV10
   ) where
 
 import Distribution.Compat.Prelude
+
+import qualified Data.Map as Map
 import Prelude ()
 
 import Distribution.Types.ComponentNameOf
@@ -54,9 +56,10 @@ runTest
   -> LBI.ComponentLocalBuildInfo
   -> HPCMarkupInfo
   -> TestFlags
+  -> TestSuiteName
   -> PD.TestSuite
   -> IO TestSuiteLog
-runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
+runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suiteName suite = do
   let isCoverageEnabled = LBI.testCoverage lbi
       way = guessWay lbi
       tixDir_ = i $ tixDir distPref way
@@ -88,7 +91,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
   newPath <- programSearchPathAsPATHVar pathVar
   let opts =
         map
-          (testOption (PD.packageHeader pkg_descr) lbi suite)
+          (testOption (PD.packageHeader pkg_descr) lbi suiteName)
           (testOptions flags)
       tixFile = i $ tixFilePath distPref way testName'
 
@@ -192,14 +195,14 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
     when (null $ PD.allLibraries pkg_descr) $
       dieWithException verbosity TestCoverageSupport
 
-    markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) [suite]
+    markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) (Map.singleton suiteName suite)
 
   return suiteLog
   where
     i = interpretSymbolicPathLBI lbi -- See Note [Symbolic paths] in Distribution.Utils.Path
     commonFlags = testCommonFlags flags
 
-    testName' = unComponentNameOf $ PD.testName suite
+    testName' = unComponentNameOf suiteName
 
     distPref = fromFlag $ setupDistPref commonFlags
     verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity commonFlags)
@@ -210,7 +213,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
       let r = case exit of
             ExitSuccess -> Pass
             ExitFailure c -> Fail $ "exit code: " ++ show c
-          -- n = unUnqualComponentName $ PD.testName suite
+          -- n = unUnqualComponentName $ suiteName
           l =
             TestLog
               { testName = testName'
@@ -218,7 +221,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
               , testResult = r
               }
        in TestSuiteLog
-            { testSuiteName = componentNameOfUnqual (PD.testName suite)
+            { testSuiteName = componentNameOfUnqual suiteName
             , testLogs = l
             , logFile =
                 i testLogDir
@@ -235,10 +238,10 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
 testOption
   :: PD.PackageHeader
   -> LBI.LocalBuildInfo
-  -> PD.TestSuite
+  -> TestSuiteName
   -> PathTemplate
   -> String
-testOption pkg_descr lbi suite template =
+testOption pkg_descr lbi suiteName template =
   fromPathTemplate $ substPathTemplate env template
   where
     env =
@@ -247,4 +250,4 @@ testOption pkg_descr lbi suite template =
         (LBI.localUnitId lbi)
         (compilerInfo $ LBI.compiler lbi)
         (LBI.hostPlatform lbi)
-        ++ [(TestSuiteNameVar, toPathTemplate $ unComponentNameOf $ PD.testName suite)]
+        ++ [(TestSuiteNameVar, toPathTemplate $ unComponentNameOf suiteName)]

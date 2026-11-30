@@ -18,6 +18,8 @@ module Distribution.Client.CmdRun
 import Distribution.Client.Compat.Prelude hiding (toList)
 import Prelude ()
 
+import qualified Data.Map as Map
+
 import Distribution.Types.ComponentNameOf
 
 import qualified Data.Set as Set
@@ -112,7 +114,6 @@ import Distribution.Types.ComponentName
   )
 import qualified Distribution.Types.Executable as PD
   ( buildInfo
-  , exeName
   )
 import qualified Distribution.Types.PackageDescription as PD
   ( executables
@@ -320,7 +321,7 @@ runAction flags targetAndArgs globalFlags = do
       internalToolDepsOfThisExe
         | ElabPackage{} <- elabPkgOrComp pkg
         , let pkg_descr = elabPkgDescription pkg
-        , thisExe : _ <- filter ((== exeName) . unComponentNameOf . PD.exeName) $ PD.executables pkg_descr
+        , Just thisExe <- Map.lookup (ComponentNameOf selectedComponent) $ PD.executables pkg_descr
         , let thisExeBI = PD.buildInfo thisExe =
             [ binDirectoryFor (distDirLayout baseCtx) (elaboratedShared buildCtx) pkg depExeNm
             | depExe <- getAllInternalToolDependencies pkg_descr thisExeBI

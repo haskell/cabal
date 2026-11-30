@@ -180,7 +180,6 @@ import Distribution.Client.Version
 import Distribution.Package (packageId)
 import Distribution.PackageDescription
   ( BuildType (..)
-  , Executable (..)
   , buildable
   )
 
@@ -1491,7 +1490,7 @@ runAction buildFlags extraArgs globalFlags = do
   lbi <- getPersistBuildConfig mbWorkDir distPref
   (exe, exeArgs) <- splitRunArgs verbosity lbi extraArgs
 
-  build verbosity config' distPref buildFlags ["exe:" ++ display (exeName exe)]
+  build verbosity config' distPref buildFlags ["exe:" ++ display (fst exe)]
   run verbosity lbi exe exeArgs
 
 getAction :: GetFlags -> [String] -> Action

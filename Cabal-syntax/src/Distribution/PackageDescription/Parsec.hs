@@ -62,8 +62,6 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Distribution.Compat.NonEmptySet as NES
 import qualified Distribution.Types.BuildInfo.Lens as L
-import qualified Distribution.Types.Executable.Lens as L
-import qualified Distribution.Types.ForeignLib.Lens as L
 import qualified Distribution.Types.GenericPackageDescription.Lens as L
 import qualified Distribution.Types.PackageHeader.Lens as L
 import qualified Distribution.Types.SetupBuildInfo.Lens as L
@@ -298,17 +296,16 @@ goSections specVer = traverse_ process
       -- TODO: check cabal-version
       | name == "library" = do
           commonStanzas <- use stateCommonStanzas
-          name' <- ComponentNameOf <$> parseUnqualComponentName pos args
+          name' <- parseComponentName pos args
           let name'' = LSubLibName name'
           lib <- lift $ parseCondTree' (libraryFieldGrammar name'') (libraryFromBuildInfo name'') commonStanzas fields
-          -- TODO check duplicate name here?
-          stateGpd . L.condSubLibraries %= snoc (name', lib)
+          addComponent "library" pos L.condSubLibraries name' lib
 
       -- TODO: check cabal-version
       | name == "foreign-library" = do
           commonStanzas <- use stateCommonStanzas
-          name' <- parseUnqualComponentName pos args
-          flib <- lift $ parseCondTree' (foreignLibFieldGrammar (ComponentNameOf name')) (fromBuildInfo' name') commonStanzas fields
+          name' <- parseComponentName pos args
+          flib <- lift $ parseCondTree' foreignLibFieldGrammar fromBuildInfo' commonStanzas fields
 
           let hasType ts = foreignLibType ts /= foreignLibType mempty
           unless (onAllBranches hasType flib) $
@@ -322,18 +319,16 @@ goSections specVer = traverse_ process
                   , intercalate ", " (map prettyShow knownForeignLibTypes)
                   ]
 
-          -- TODO check duplicate name here?
-          stateGpd . L.condForeignLibs %= snoc (ComponentNameOf name', flib)
+          addComponent "foreign-library" pos L.condForeignLibs name' flib
       | name == "executable" = do
           commonStanzas <- use stateCommonStanzas
-          name' <- parseUnqualComponentName pos args
-          exe <- lift $ parseCondTree' (executableFieldGrammar (ComponentNameOf name')) (fromBuildInfo' name') commonStanzas fields
-          -- TODO check duplicate name here?
-          stateGpd . L.condExecutables %= snoc (ComponentNameOf name', exe)
+          name' <- parseComponentName pos args
+          exe <- lift $ parseCondTree' executableFieldGrammar fromBuildInfo' commonStanzas fields
+          addComponent "executable" pos L.condExecutables name' exe
       | name == "test-suite" = do
           commonStanzas <- use stateCommonStanzas
-          name' <- parseUnqualComponentName pos args
-          testStanza <- lift $ parseCondTree' testSuiteFieldGrammar (fromBuildInfo' name') commonStanzas fields
+          name' <- parseComponentName pos args
+          testStanza <- lift $ parseCondTree' testSuiteFieldGrammar fromBuildInfo' commonStanzas fields
           testSuite <- lift $ traverse (validateTestSuite specVer pos) testStanza
 
           let hasType ts = testInterface ts /= testInterface mempty
@@ -356,12 +351,11 @@ goSections specVer = traverse_ process
                         ]
                   ]
 
-          -- TODO check duplicate name here?
-          stateGpd . L.condTestSuites %= snoc (ComponentNameOf name', testSuite)
+          addComponent "test-suite" pos L.condTestSuites name' testSuite
       | name == "benchmark" = do
           commonStanzas <- use stateCommonStanzas
-          name' <- parseUnqualComponentName pos args
-          benchStanza <- lift $ parseCondTree' benchmarkFieldGrammar (fromBuildInfo' name') commonStanzas fields
+          name' <- parseComponentName pos args
+          benchStanza <- lift $ parseCondTree' benchmarkFieldGrammar fromBuildInfo' commonStanzas fields
           bench <- lift $ traverse (validateBenchmark specVer pos) benchStanza
 
           let hasType ts = benchmarkInterface ts /= benchmarkInterface mempty
@@ -384,8 +378,7 @@ goSections specVer = traverse_ process
                         ]
                   ]
 
-          -- TODO check duplicate name here?
-          stateGpd . L.condBenchmarks %= snoc (ComponentNameOf name', bench)
+          addComponent "benchmark" pos L.condBenchmarks name' bench
       | name == "flag" = do
           name' <- parseNameBS pos args
           name'' <- lift $ runFieldParser' [pos] parsec specVer (fieldLineStreamFromBS name') `recoverWith` mkFlagName ""
@@ -446,8 +439,24 @@ parseCommonName pos args = case args of
     pure ""
 
 -- TODO: avoid conversion to 'String'.
-parseUnqualComponentName :: Position -> [SectionArg Position] -> SectionParser src UnqualComponentName
-parseUnqualComponentName pos args = mkUnqualComponentName <$> parseName pos args
+
+-- | Add a component of a kind (such as @executable@) to the package, unless
+-- the package already has one of that kind and name, which is an error.
+addComponent
+  :: String
+  -> Position
+  -> Lens' GenericPackageDescription (Map (ComponentNameOf k) a)
+  -> ComponentNameOf k
+  -> a
+  -> SectionParser src ()
+addComponent kind pos l name x = do
+  existing <- use (stateGpd . l)
+  if Map.member name existing
+    then lift $ parseFailure pos $ "Duplicate " ++ kind ++ " section " ++ show (prettyShow name)
+    else stateGpd . l %= Map.insert name x
+
+parseComponentName :: Position -> [SectionArg Position] -> SectionParser src (ComponentNameOf k)
+parseComponentName pos args = mkComponentNameOf <$> parseName pos args
 
 -- | Parse a non-recursive list of fields.
 parseFields
@@ -596,30 +605,27 @@ type CondTreeBuildInfo = CondTree ConfVar BuildInfo
 -- This class is used to implement common stanza parsing.
 --
 -- Law: @view buildInfo . fromBuildInfo = id@
---
--- This takes name, as 'FieldGrammar's take names too.
 class L.HasBuildInfo a => FromBuildInfo a where
-  fromBuildInfo' :: UnqualComponentName -> BuildInfo -> a
+  fromBuildInfo' :: BuildInfo -> a
 
 libraryFromBuildInfo :: LibraryName -> BuildInfo -> Library
 libraryFromBuildInfo n bi =
   emptyLibrary
-    { libName = n
-    , libVisibility = case n of
+    { libVisibility = case n of
         LMainLibName -> LibraryVisibilityPublic
         LSubLibName _ -> LibraryVisibilityPrivate
     , libBuildInfo = bi
     }
 
-instance FromBuildInfo BuildInfo where fromBuildInfo' _ = id
-instance FromBuildInfo ForeignLib where fromBuildInfo' n bi = set L.foreignLibName (ComponentNameOf n) $ set L.buildInfo bi emptyForeignLib
-instance FromBuildInfo Executable where fromBuildInfo' n bi = set L.exeName (ComponentNameOf n) $ set L.buildInfo bi emptyExecutable
+instance FromBuildInfo BuildInfo where fromBuildInfo' = id
+instance FromBuildInfo ForeignLib where fromBuildInfo' bi = set L.buildInfo bi emptyForeignLib
+instance FromBuildInfo Executable where fromBuildInfo' bi = set L.buildInfo bi emptyExecutable
 
 instance FromBuildInfo TestSuiteStanza where
-  fromBuildInfo' _ bi = TestSuiteStanza Nothing Nothing Nothing bi []
+  fromBuildInfo' bi = TestSuiteStanza Nothing Nothing Nothing bi []
 
 instance FromBuildInfo BenchmarkStanza where
-  fromBuildInfo' _ bi = BenchmarkStanza Nothing Nothing Nothing bi
+  fromBuildInfo' bi = BenchmarkStanza Nothing Nothing Nothing bi
 
 parseCondTreeWithCommonStanzas
   :: forall src a
@@ -866,11 +872,7 @@ postProcessInternalDeps specVer gpd
     thisPn = pkgName (package (gpdPackageHeader gpd))
 
     internalLibs :: Set SubLibraryName
-    internalLibs =
-      Set.fromList
-        [ n
-        | (n, _) <- condSubLibraries gpd
-        ]
+    internalLibs = Map.keysSet (condSubLibraries gpd)
 
 -------------------------------------------------------------------------------
 -- Old syntax

@@ -6,8 +6,9 @@ module Distribution.Types.GenericPackageDescription
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import qualified Data.Map as Map
+
 -- lens
-import Distribution.Compat.Lens as L
 import qualified Distribution.Types.Benchmark.Lens as L
 import qualified Distribution.Types.BuildInfo.Lens as L
 import qualified Distribution.Types.Executable.Lens as L
@@ -27,6 +28,7 @@ import Distribution.Types.Executable
 import Distribution.Types.Flag
 import Distribution.Types.ForeignLib
 import Distribution.Types.Library
+import Distribution.Types.LibraryName
 import Distribution.Types.TestSuite
 import Distribution.Version
 
@@ -49,30 +51,25 @@ data GenericPackageDescription = GenericPackageDescription
   , genPackageFlags :: [PackageFlag]
   , condLibrary :: Maybe (CondTree ConfVar Library)
   , condSubLibraries
-      :: [ ( SubLibraryName
-           , CondTree ConfVar Library
-           )
-         ]
+      :: Map
+          SubLibraryName
+          (CondTree ConfVar Library)
   , condForeignLibs
-      :: [ ( ForeignLibName
-           , CondTree ConfVar ForeignLib
-           )
-         ]
+      :: Map
+          ForeignLibName
+          (CondTree ConfVar ForeignLib)
   , condExecutables
-      :: [ ( ExecutableName
-           , CondTree ConfVar Executable
-           )
-         ]
+      :: Map
+          ExecutableName
+          (CondTree ConfVar Executable)
   , condTestSuites
-      :: [ ( TestSuiteName
-           , CondTree ConfVar TestSuite
-           )
-         ]
+      :: Map
+          TestSuiteName
+          (CondTree ConfVar TestSuite)
   , condBenchmarks
-      :: [ ( BenchmarkName
-           , CondTree ConfVar Benchmark
-           )
-         ]
+      :: Map
+          BenchmarkName
+          (CondTree ConfVar Benchmark)
   }
   deriving (Show, Eq, Data, Generic)
 
@@ -84,7 +81,7 @@ instance Structured GenericPackageDescription
 instance NFData GenericPackageDescription
 
 emptyGenericPackageDescription :: GenericPackageDescription
-emptyGenericPackageDescription = GenericPackageDescription emptyPackageHeader Nothing [] Nothing [] [] [] [] []
+emptyGenericPackageDescription = GenericPackageDescription emptyPackageHeader Nothing [] Nothing mempty mempty mempty mempty mempty
 
 -- -----------------------------------------------------------------------------
 -- Traversal Instances
@@ -93,41 +90,33 @@ instance L.HasBuildInfos GenericPackageDescription where
   traverseBuildInfos f (GenericPackageDescription p v a1 x1 x2 x3 x4 x5 x6) =
     GenericPackageDescription p v a1
       <$> (traverse . traverse . L.buildInfo) f x1
-      <*> (traverse . L._2 . traverse . L.buildInfo) f x2
-      <*> (traverse . L._2 . traverse . L.buildInfo) f x3
-      <*> (traverse . L._2 . traverse . L.buildInfo) f x4
-      <*> (traverse . L._2 . traverse . L.buildInfo) f x5
-      <*> (traverse . L._2 . traverse . L.buildInfo) f x6
+      <*> (traverse . traverse . L.buildInfo) f x2
+      <*> (traverse . traverse . L.buildInfo) f x3
+      <*> (traverse . traverse . L.buildInfo) f x4
+      <*> (traverse . traverse . L.buildInfo) f x5
+      <*> (traverse . traverse . L.buildInfo) f x6
 
 instance L.HasLibraries GenericPackageDescription where
-  traverseLibraries f (GenericPackageDescription p v a1 x1 x2 x3 x4 x5 x6) =
+  traverseLibrariesWithKey f (GenericPackageDescription p v a1 x1 x2 x3 x4 x5 x6) =
     GenericPackageDescription p v a1
-      <$> (traverse . traverse) f x1
-      <*> (traverse . L._2 . traverse) f x2
+      <$> (traverse . traverse) (f LMainLibName) x1
+      <*> Map.traverseWithKey (traverse . f . LSubLibName) x2
       <*> pure x3
       <*> pure x4
       <*> pure x5
       <*> pure x6
 
 instance L.HasExecutables GenericPackageDescription where
-  traverseExecutables = lens . traverse . L._2 . traverse
-    where
-      lens f s = fmap (\x -> s{condExecutables = x}) (f (condExecutables s))
+  traverseExecutablesWithKey f s = fmap (\x -> s{condExecutables = x}) (Map.traverseWithKey (traverse . f) (condExecutables s))
 
 instance L.HasForeignLibs GenericPackageDescription where
-  traverseForeignLibs = lens . traverse . L._2 . traverse
-    where
-      lens f s = fmap (\x -> s{condForeignLibs = x}) (f (condForeignLibs s))
+  traverseForeignLibsWithKey f s = fmap (\x -> s{condForeignLibs = x}) (Map.traverseWithKey (traverse . f) (condForeignLibs s))
 
 instance L.HasTestSuites GenericPackageDescription where
-  traverseTestSuites = lens . traverse . L._2 . traverse
-    where
-      lens f s = fmap (\x -> s{condTestSuites = x}) (f (condTestSuites s))
+  traverseTestSuitesWithKey f s = fmap (\x -> s{condTestSuites = x}) (Map.traverseWithKey (traverse . f) (condTestSuites s))
 
 instance L.HasBenchmarks GenericPackageDescription where
-  traverseBenchmarks = lens . traverse . L._2 . traverse
-    where
-      lens f s = fmap (\x -> s{condBenchmarks = x}) (f (condBenchmarks s))
+  traverseBenchmarksWithKey f s = fmap (\x -> s{condBenchmarks = x}) (Map.traverseWithKey (traverse . f) (condBenchmarks s))
 
 instance L.HasPackageHeader GenericPackageDescription where
   packageHeader f s = fmap (\x -> s{gpdPackageHeader = x}) (f (gpdPackageHeader s))

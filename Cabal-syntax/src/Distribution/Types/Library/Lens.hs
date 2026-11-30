@@ -7,6 +7,8 @@ import Distribution.Compat.Lens
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import qualified Data.Set as Set
+
 import Distribution.ModuleName (ModuleName)
 import Distribution.Types.BuildInfo (BuildInfo)
 import Distribution.Types.Library (Library)
@@ -15,10 +17,6 @@ import Distribution.Types.LibraryVisibility (LibraryVisibility)
 import Distribution.Types.ModuleReexport (ModuleReexport)
 
 import qualified Distribution.Types.Library as T
-
-libName :: Lens' Library LibraryName
-libName f s = fmap (\x -> s{T.libName = x}) (f (T.libName s))
-{-# INLINE libName #-}
 
 exposedModules :: Lens' Library [ModuleName]
 exposedModules f s = fmap (\x -> s{T.exposedModules = x}) (f (T.exposedModules s))
@@ -45,4 +43,13 @@ libBuildInfo f s = fmap (\x -> s{T.libBuildInfo = x}) (f (T.libBuildInfo s))
 {-# INLINE libBuildInfo #-}
 
 class HasLibraries a where
-  traverseLibraries :: Traversal' a Library
+  -- | Traverse the libraries, with their names.
+  traverseLibrariesWithKey :: TraversalWithKey' LibraryName a Library
+
+-- | Traverse the libraries.
+traverseLibraries :: HasLibraries a => Traversal' a Library
+traverseLibraries f = traverseLibrariesWithKey (const f)
+
+-- | The names of the libraries.
+libraryNames :: HasLibraries a => a -> Set LibraryName
+libraryNames = getConst . traverseLibrariesWithKey (\n _ -> Const (Set.singleton n))

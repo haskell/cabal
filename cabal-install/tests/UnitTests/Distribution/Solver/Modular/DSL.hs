@@ -51,7 +51,6 @@ import Distribution.Utils.Generic
 import Prelude ()
 
 -- base
-import Control.Arrow (second)
 import qualified Data.Map as Map
 import qualified Distribution.Compat.NonEmptySet as NonEmptySet
 
@@ -467,23 +466,23 @@ exAvSrcPkg ex =
                 , C.condSubLibraries =
                     let mkTree = mkTopLevelCondTree defaultSubLib mkLib
                         mkLib v bi = mempty{C.libVisibility = v, C.libBuildInfo = bi}
-                     in map (second mkTree) subLibraries
+                     in mkTree <$> Map.fromList subLibraries
                 , C.condForeignLibs =
                     let mkTree = mkTopLevelCondTree (mkLib defaultTopLevelBuildInfo) (const mkLib)
                         mkLib bi = mempty{C.foreignLibBuildInfo = bi}
-                     in map (second mkTree) foreignLibraries
+                     in mkTree <$> Map.fromList foreignLibraries
                 , C.condExecutables =
                     let mkTree = mkTopLevelCondTree defaultExe (const mkExe)
                         mkExe bi = mempty{C.buildInfo = bi}
-                     in map (second mkTree) executables
+                     in mkTree <$> Map.fromList executables
                 , C.condTestSuites =
                     let mkTree = mkTopLevelCondTree defaultTest (const mkTest)
                         mkTest bi = mempty{C.testBuildInfo = bi}
-                     in map (second mkTree) testSuites
+                     in mkTree <$> Map.fromList testSuites
                 , C.condBenchmarks =
                     let mkTree = mkTopLevelCondTree defaultBenchmark (const mkBench)
                         mkBench bi = mempty{C.benchmarkBuildInfo = bi}
-                     in map (second mkTree) benchmarks
+                     in mkTree <$> Map.fromList benchmarks
                 }
           }
       pkgCheckErrors =

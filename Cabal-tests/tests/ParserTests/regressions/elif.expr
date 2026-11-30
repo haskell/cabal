@@ -43,7 +43,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName "ElseIf"],
         reexportedModules = [],
@@ -114,7 +113,6 @@ GenericPackageDescription {
           `Var (OS Linux)`,
           condBranchIfTrue = CondNode {
             condTreeData = Library {
-              libName = LMainLibName,
               exposedModules = [],
               reexportedModules = [],
               signatures = [],
@@ -183,8 +181,13 @@ GenericPackageDescription {
                 mixins = []}},
             condTreeComponents = []},
           condBranchIfFalse = Nothing}]},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [],
-  condBenchmarks = []}
+  condSubLibraries = Map.fromList
+    [],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [],
+  condTestSuites = Map.fromList
+    [],
+  condBenchmarks = Map.fromList
+    []}

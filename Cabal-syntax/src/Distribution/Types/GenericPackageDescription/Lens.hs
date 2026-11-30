@@ -12,6 +12,8 @@ import Distribution.Compat.Lens
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import qualified Distribution.Types.GenericPackageDescription as T
 
 -- We import types from their packages, so we can remove unused imports
@@ -20,7 +22,6 @@ import qualified Distribution.Types.GenericPackageDescription as T
 import Distribution.Compiler (CompilerFlavor)
 import Distribution.System (Arch, OS)
 import Distribution.Types.Benchmark (Benchmark)
-import Distribution.Types.ComponentNameOf
 import Distribution.Types.CondTree (CondTree)
 import Distribution.Types.ConfVar (ConfVar (..))
 import Distribution.Types.Executable (Executable)
@@ -47,23 +48,23 @@ condLibrary :: Lens' GenericPackageDescription (Maybe (CondTree ConfVar Library)
 condLibrary f s = fmap (\x -> s{T.condLibrary = x}) (f (T.condLibrary s))
 {-# INLINE condLibrary #-}
 
-condSubLibraries :: Lens' GenericPackageDescription [(SubLibraryName, CondTree ConfVar Library)]
+condSubLibraries :: Lens' GenericPackageDescription (Map SubLibraryName (CondTree ConfVar Library))
 condSubLibraries f s = fmap (\x -> s{T.condSubLibraries = x}) (f (T.condSubLibraries s))
 {-# INLINE condSubLibraries #-}
 
-condForeignLibs :: Lens' GenericPackageDescription [(ForeignLibName, CondTree ConfVar ForeignLib)]
+condForeignLibs :: Lens' GenericPackageDescription (Map ForeignLibName (CondTree ConfVar ForeignLib))
 condForeignLibs f s = fmap (\x -> s{T.condForeignLibs = x}) (f (T.condForeignLibs s))
 {-# INLINE condForeignLibs #-}
 
-condExecutables :: Lens' GenericPackageDescription [(ExecutableName, CondTree ConfVar Executable)]
+condExecutables :: Lens' GenericPackageDescription (Map ExecutableName (CondTree ConfVar Executable))
 condExecutables f s = fmap (\x -> s{T.condExecutables = x}) (f (T.condExecutables s))
 {-# INLINE condExecutables #-}
 
-condTestSuites :: Lens' GenericPackageDescription [(TestSuiteName, CondTree ConfVar TestSuite)]
+condTestSuites :: Lens' GenericPackageDescription (Map TestSuiteName (CondTree ConfVar TestSuite))
 condTestSuites f s = fmap (\x -> s{T.condTestSuites = x}) (f (T.condTestSuites s))
 {-# INLINE condTestSuites #-}
 
-condBenchmarks :: Lens' GenericPackageDescription [(BenchmarkName, CondTree ConfVar Benchmark)]
+condBenchmarks :: Lens' GenericPackageDescription (Map BenchmarkName (CondTree ConfVar Benchmark))
 condBenchmarks f s = fmap (\x -> s{T.condBenchmarks = x}) (f (T.condBenchmarks s))
 {-# INLINE condBenchmarks #-}
 
@@ -78,11 +79,11 @@ allCondTrees
 allCondTrees f (GenericPackageDescription p v a1 x1 x2 x3 x4 x5 x6) =
   GenericPackageDescription p v a1
     <$> traverse f x1
-    <*> (traverse . _2) f x2
-    <*> (traverse . _2) f x3
-    <*> (traverse . _2) f x4
-    <*> (traverse . _2) f x5
-    <*> (traverse . _2) f x6
+    <*> traverse f x2
+    <*> traverse f x3
+    <*> traverse f x4
+    <*> traverse f x5
+    <*> traverse f x6
 
 -------------------------------------------------------------------------------
 -- Flag

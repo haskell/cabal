@@ -90,9 +90,9 @@ normaliseGhcArgs (Just ghcVersion) PackageDescription{..} ghcArgs
         , checkComponentFlags benchmarkBuildInfo benchmarks
         ]
       where
-        pkgLibs = maybeToList library ++ subLibraries
+        pkgLibs = maybeToList library ++ toList subLibraries
 
-        checkComponentFlags :: (a -> BuildInfo) -> [a] -> m
+        checkComponentFlags :: Foldable t => (a -> BuildInfo) -> t a -> m
         checkComponentFlags getInfo = foldMap (checkComponent . getInfo)
           where
             checkComponent :: BuildInfo -> m
