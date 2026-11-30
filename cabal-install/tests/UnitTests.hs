@@ -17,6 +17,7 @@ import qualified UnitTests.Distribution.Client.Init
 import qualified UnitTests.Distribution.Client.InstallPlan
 import qualified UnitTests.Distribution.Client.JobControl
 import qualified UnitTests.Distribution.Client.NixStyleOptions
+import qualified UnitTests.Distribution.Client.ProjectBuilding.Types
 import qualified UnitTests.Distribution.Client.ProjectConfig
 import qualified UnitTests.Distribution.Client.ProjectPlanning
 import qualified UnitTests.Distribution.Client.Store
@@ -80,6 +81,9 @@ main = do
       , testGroup
           "UnitTests.Distribution.Client.NixStyleOptions"
           UnitTests.Distribution.Client.NixStyleOptions.tests
+      , testGroup
+          "UnitTests.Distribution.Client.ProjectBuilding.Types"
+          UnitTests.Distribution.Client.ProjectBuilding.Types.tests
       , testGroup
           "UnitTests.Distribution.Client.ProjectConfig"
           UnitTests.Distribution.Client.ProjectConfig.tests

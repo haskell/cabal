@@ -224,6 +224,9 @@ readProjectInstalledIndex (ProjectInstalledIndex var) =
   modifyMVar var $ \case
     Right ipi -> return (Right ipi, ipi)
     Left load -> do
+      -- TODO: Fix this with memoizeMVar. If the load throws, modifyMVar puts
+      -- the Left back, so the next read runs the load again to fail again, once
+      -- per package configured.  Keep the failure instead.
       ipi <- load
       return (Right ipi, ipi)
 
