@@ -48,6 +48,7 @@ module Distribution.Types.PackageDescription
   , getComponent
   ) where
 
+import Distribution.Compat.Lens (toListOf)
 import Distribution.Compat.Prelude
 import Prelude ()
 
@@ -214,22 +215,29 @@ withForeignLib pkg_descr f =
 -- ---------------------------------------------------------------------------
 -- The BuildInfo type
 
--- | All 'BuildInfo' in the 'PackageDescription':
--- libraries, executables, test-suites and benchmarks.
+-- | All 'BuildInfo' in a package description: of its libraries, foreign
+-- libraries, executables, test-suites and benchmarks, in that order. For a
+-- 'Distribution.Types.GenericPackageDescription.GenericPackageDescription',
+-- that is the 'BuildInfo' of every node of every condition tree, as
+-- 'Distribution.PackageDescription.Configuration.flattenPackageDescription'
+-- would combine them.
 --
 -- Useful for implementing package checks.
-allBuildInfo :: PackageDescription -> [BuildInfo]
-allBuildInfo pkg_descr =
-  [ bi | lib <- allLibraries pkg_descr, let bi = libBuildInfo lib
-  ]
-    ++ [ bi | flib <- foreignLibs pkg_descr, let bi = foreignLibBuildInfo flib
-       ]
-    ++ [ bi | exe <- executables pkg_descr, let bi = buildInfo exe
-       ]
-    ++ [ bi | tst <- testSuites pkg_descr, let bi = testBuildInfo tst
-       ]
-    ++ [ bi | tst <- benchmarks pkg_descr, let bi = benchmarkBuildInfo tst
-       ]
+allBuildInfo
+  :: ( L.HasLibraries pkg
+     , L.HasForeignLibs pkg
+     , L.HasExecutables pkg
+     , L.HasTestSuites pkg
+     , L.HasBenchmarks pkg
+     )
+  => pkg
+  -> [BuildInfo]
+allBuildInfo pkg =
+  map libBuildInfo (toListOf L.traverseLibraries pkg)
+    ++ map foreignLibBuildInfo (toListOf L.traverseForeignLibs pkg)
+    ++ map buildInfo (toListOf L.traverseExecutables pkg)
+    ++ map testBuildInfo (toListOf L.traverseTestSuites pkg)
+    ++ map benchmarkBuildInfo (toListOf L.traverseBenchmarks pkg)
 
 -- | Return all of the 'BuildInfo's of enabled components, i.e., all of
 -- the ones that would be built if you run @./Setup build@.
@@ -246,7 +254,15 @@ enabledBuildInfos pkg enabled =
 -- ------------------------------------------------------------
 
 -- | Get the combined build-depends entries of all components.
-allBuildDepends :: PackageDescription -> [Dependency]
+allBuildDepends
+  :: ( L.HasLibraries pkg
+     , L.HasForeignLibs pkg
+     , L.HasExecutables pkg
+     , L.HasTestSuites pkg
+     , L.HasBenchmarks pkg
+     )
+  => pkg
+  -> [Dependency]
 allBuildDepends = targetBuildDepends <=< allBuildInfo
 
 -- | Get the combined build-depends entries of all enabled components, per the
