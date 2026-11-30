@@ -20,9 +20,9 @@ import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Test.Tasty
 import Test.Tasty.HUnit
 
--- | The per-project installed package index: the bulk read of the package dbs
--- runs once, on first use, and the libraries registered during the run are
--- in the index whether they were registered before or after that read.
+-- | The per-project installed package index. The bulk read of the package
+-- dbs runs once, on first use, and the libraries registered during the run
+-- are in the index whether they were registered before or after that read.
 tests :: [TestTree]
 tests =
   [ testCase "reads the package dbs once, on first read" $ do
@@ -50,14 +50,14 @@ tests =
       insertProjectInstalledIndex registered index
       ipi <- readProjectInstalledIndex index
       assertEqual "entry" (Just registered) (PackageIndex.lookupUnitId ipi (installedUnitId registered))
-  , testCase "a read that fails is retried by the next read" $ do
-      -- TODO: Use memoizeMVar to fix this. A failed read is not kept, so every
-      -- later read, one per package configured, runs the package db dumps again
-      -- to fail again. The read should run once and its failure be kept.
+  , testCase "a read that fails is not retried" $ do
+      -- The failure is kept and rethrown by every later read, one per
+      -- package configured, rather than the package db dumps run again to
+      -- fail again.
       (count, index) <- counted (throwIO (ErrorCall "no ghc-pkg") :: IO InstalledPackageIndex)
       rs <- replicateM 3 (try (readProjectInstalledIndex index))
       assertEqual "failures" (replicate 3 (Left (ErrorCall "no ghc-pkg"))) (map (fmap PackageIndex.allPackages) rs)
-      assertEqual "reads" 3 =<< readIORef count
+      assertEqual "reads" 1 =<< readIORef count
   , testCase "concurrent first readers share one read" $ do
       (count, index) <- counted (threadDelay 10000 >> pure (PackageIndex.fromList [fromDbs]))
       dones <- replicateM 8 $ do
