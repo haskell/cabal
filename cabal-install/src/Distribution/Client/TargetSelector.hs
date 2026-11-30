@@ -39,6 +39,8 @@ module Distribution.Client.TargetSelector
 import Distribution.Client.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Client.Types
   ( PackageLocation (..)
   , PackageSpecifier (..)
@@ -53,7 +55,6 @@ import Distribution.Types.UnqualComponentName
   ( UnqualComponentName
   , mkUnqualComponentName
   , packageNameToUnqualComponentName
-  , unUnqualComponentName
   )
 
 import Distribution.ModuleName
@@ -1868,11 +1869,11 @@ collectKnownComponentInfo pkg =
 
 componentStringName :: PackageName -> ComponentName -> ComponentStringName
 componentStringName pkgname (CLibName LMainLibName) = prettyShow pkgname
-componentStringName _ (CLibName (LSubLibName name)) = unUnqualComponentName name
-componentStringName _ (CFLibName name) = unUnqualComponentName name
-componentStringName _ (CExeName name) = unUnqualComponentName name
-componentStringName _ (CTestName name) = unUnqualComponentName name
-componentStringName _ (CBenchName name) = unUnqualComponentName name
+componentStringName _ (CLibName (LSubLibName name)) = unComponentNameOf name
+componentStringName _ (CFLibName name) = unComponentNameOf name
+componentStringName _ (CExeName name) = unComponentNameOf name
+componentStringName _ (CTestName name) = unComponentNameOf name
+componentStringName _ (CBenchName name) = unComponentNameOf name
 
 componentModules :: Component -> [ModuleName]
 -- I think it's unlikely users will ask to build a requirement
@@ -2486,11 +2487,11 @@ mkComponentName pkgname ckind ucname =
     LibKind
       | packageNameToUnqualComponentName pkgname == ucname ->
           CLibName LMainLibName
-      | otherwise -> CLibName $ LSubLibName ucname
-    FLibKind -> CFLibName ucname
-    ExeKind -> CExeName ucname
-    TestKind -> CTestName ucname
-    BenchKind -> CBenchName ucname
+      | otherwise -> CLibName $ LSubLibName (ComponentNameOf ucname)
+    FLibKind -> CFLibName (ComponentNameOf ucname)
+    ExeKind -> CExeName (ComponentNameOf ucname)
+    TestKind -> CTestName (ComponentNameOf ucname)
+    BenchKind -> CBenchName (ComponentNameOf ucname)
 
 ------------------------------
 -- Example inputs
@@ -2499,7 +2500,7 @@ mkComponentName pkgname ckind ucname =
 {-
 ex1pinfo :: [KnownPackage]
 ex1pinfo =
-  [ addComponent (CExeName (mkUnqualComponentName "foo-exe")) [] ["Data.Foo"] $
+  [ addComponent (CExeName (mkComponentNameOf "foo-exe")) [] ["Data.Foo"] $
     KnownPackage {
       pinfoId          = PackageIdentifier (mkPackageName "foo") (mkVersion [1]),
       pinfoDirectory   = Just ("/the/foo", "foo"),

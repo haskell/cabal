@@ -825,11 +825,11 @@ fromExecutable verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarge
             { argOutputDir =
                 Dir $
                   haddockDirName haddockTarget pkg_descr
-                    </> unUnqualComponentName (exeName exe)
+                    </> unComponentNameOf (exeName exe)
             }
   return
     args'
-      { argTitle = Flag $ unUnqualComponentName $ exeName exe
+      { argTitle = Flag $ unComponentNameOf $ exeName exe
       , -- we need to accommodate `argOutputDir`
         argBaseUrl = case argBaseUrl args' of
           Flag url -> Flag $ ".." </> url
@@ -874,12 +874,12 @@ fromTest verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_
             { argOutputDir =
                 Dir $
                   haddockDirName haddockTarget pkg_descr
-                    </> unUnqualComponentName (testName test)
+                    </> unComponentNameOf (testName test)
             }
   return
     args'
       { argTitle = Flag $ prettyShow (packageName pkg_descr)
-      , argComponentName = Flag $ prettyShow (packageName pkg_descr) ++ ":" ++ unUnqualComponentName (testName test)
+      , argComponentName = Flag $ prettyShow (packageName pkg_descr) ++ ":" ++ unComponentNameOf (testName test)
       , -- we need to accommodate `argOutputDir`
         argBaseUrl = case argBaseUrl args' of
           Flag url -> Flag $ ".." </> url
@@ -924,12 +924,12 @@ fromBenchmark verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget
             { argOutputDir =
                 Dir $
                   haddockDirName haddockTarget pkg_descr
-                    </> unUnqualComponentName (benchmarkName bench)
+                    </> unComponentNameOf (benchmarkName bench)
             }
   return
     args'
       { argTitle = Flag $ prettyShow (packageName pkg_descr)
-      , argComponentName = Flag $ prettyShow (packageName pkg_descr) ++ ":" ++ unUnqualComponentName (benchmarkName bench)
+      , argComponentName = Flag $ prettyShow (packageName pkg_descr) ++ ":" ++ unComponentNameOf (benchmarkName bench)
       , -- we need to accommodate `argOutputDir`
         argBaseUrl = case argBaseUrl args' of
           Flag url -> Flag $ ".." </> url
@@ -974,11 +974,11 @@ fromForeignLib verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarge
             { argOutputDir =
                 Dir $
                   haddockDirName haddockTarget pkg_descr
-                    </> unUnqualComponentName (foreignLibName flib)
+                    </> unComponentNameOf (foreignLibName flib)
             }
   return
     args'
-      { argTitle = Flag $ unUnqualComponentName $ foreignLibName flib
+      { argTitle = Flag $ unComponentNameOf $ foreignLibName flib
       , -- we need to accommodate `argOutputDir`
         argBaseUrl = case argBaseUrl args' of
           Flag url -> Flag $ ".." </> url
@@ -997,7 +997,7 @@ compToExe comp =
     CTest test@TestSuite{testInterface = TestSuiteExeV10 _ f} ->
       Just
         Executable
-          { exeName = testName test
+          { exeName = castComponentNameOf (testName test)
           , modulePath = f
           , exeScope = ExecutablePublic
           , buildInfo = testBuildInfo test
@@ -1005,7 +1005,7 @@ compToExe comp =
     CBench bench@Benchmark{benchmarkInterface = BenchmarkExeV10 _ f} ->
       Just
         Executable
-          { exeName = benchmarkName bench
+          { exeName = castComponentNameOf (benchmarkName bench)
           , modulePath = f
           , exeScope = ExecutablePublic
           , buildInfo = benchmarkBuildInfo bench
@@ -1602,7 +1602,7 @@ hscolour'
               Just exe -> do
                 let outputDir =
                       hscolourPref haddockTarget distPref pkg_descr
-                        </> makeRelativePathEx (unUnqualComponentName (exeName exe) </> "src")
+                        </> makeRelativePathEx (unComponentNameOf (exeName exe) </> "src")
                 runHsColour hscolourProg outputDir =<< getExeSourceFiles verbosity lbi exe clbi
               Nothing -> do
                 warn verbosity "Unsupported component, skipping..."
@@ -1617,7 +1617,7 @@ hscolour'
               let outputDir =
                     hscolourPref haddockTarget distPref pkg_descr
                       </> makeRelativePathEx
-                        ( unUnqualComponentName (foreignLibName flib)
+                        ( unComponentNameOf (foreignLibName flib)
                             </> "src"
                         )
               runHsColour hscolourProg outputDir =<< getFLibSourceFiles verbosity lbi flib clbi

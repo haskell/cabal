@@ -12,6 +12,7 @@ import Prelude ()
 import Distribution.Types.BenchmarkInterface
 import Distribution.Types.BenchmarkType
 import Distribution.Types.BuildInfo
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.UnqualComponentName
 
 import Distribution.ModuleName
@@ -20,7 +21,7 @@ import qualified Distribution.Types.BuildInfo.Lens as L
 
 -- | A \"benchmark\" stanza in a cabal file.
 data Benchmark = Benchmark
-  { benchmarkName :: UnqualComponentName
+  { benchmarkName :: BenchmarkName
   , benchmarkInterface :: BenchmarkInterface
   , benchmarkBuildInfo :: BuildInfo
   }

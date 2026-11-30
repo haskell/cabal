@@ -113,6 +113,7 @@ instance NoThunks TestSuite
 instance NoThunks TestSuiteInterface
 instance NoThunks TestType
 instance NoThunks UnqualComponentName
+instance NoThunks (ComponentNameOf k)
 instance NoThunks Version
 instance NoThunks VersionRange
 

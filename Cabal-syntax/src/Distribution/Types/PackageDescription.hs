@@ -72,11 +72,11 @@ import qualified Distribution.Types.TestSuite.Lens as L
 import Distribution.Types.BuildInfo
 import Distribution.Types.Component
 import Distribution.Types.ComponentName
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.ComponentRequestedSpec
 import Distribution.Types.Dependency
 import Distribution.Types.HookedBuildInfo
 import Distribution.Types.PackageHeader
-import Distribution.Types.UnqualComponentName
 
 import Distribution.Package
 
@@ -283,7 +283,7 @@ updatePackageDescription (mb_lib_bi, exe_bi) p =
     updateLibrary (Just _) Nothing = Nothing
 
     updateExecutables
-      :: [(UnqualComponentName, BuildInfo)]
+      :: [(ExecutableName, BuildInfo)]
       -- \^[(exeName, new buildinfo)]
       -> [Executable]
       -- \^list of executables to update
@@ -292,7 +292,7 @@ updatePackageDescription (mb_lib_bi, exe_bi) p =
     updateExecutables exe_bi' executables' = foldr updateExecutable executables' exe_bi'
 
     updateExecutable
-      :: (UnqualComponentName, BuildInfo)
+      :: (ExecutableName, BuildInfo)
       -- \^(exeName, new buildinfo)
       -> [Executable]
       -- \^list of executables to update

@@ -10,11 +10,11 @@ import Prelude ()
 import Distribution.Types.Benchmark (Benchmark)
 import Distribution.Types.BenchmarkInterface (BenchmarkInterface)
 import Distribution.Types.BuildInfo (BuildInfo)
-import Distribution.Types.UnqualComponentName (UnqualComponentName)
+import Distribution.Types.ComponentNameOf (BenchmarkName)
 
 import qualified Distribution.Types.Benchmark as T
 
-benchmarkName :: Lens' Benchmark UnqualComponentName
+benchmarkName :: Lens' Benchmark BenchmarkName
 benchmarkName f s = fmap (\x -> s{T.benchmarkName = x}) (f (T.benchmarkName s))
 {-# INLINE benchmarkName #-}
 

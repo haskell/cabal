@@ -29,6 +29,7 @@ import Distribution.ModuleName (ModuleName, main)
 import Distribution.PackageDescription
   ( TestSuite (..)
   , testModules
+  , unComponentNameOf
   )
 import qualified Distribution.PackageDescription as PD
 import Distribution.Pretty
@@ -43,7 +44,6 @@ import Distribution.Simple.Program
   )
 import Distribution.Simple.Program.Hpc (markup, union)
 import Distribution.Simple.Utils (notice)
-import Distribution.Types.UnqualComponentName
 import Distribution.Utils.Path
 import Distribution.Verbosity (Verbosity ())
 import Distribution.Version (anyVersion)
@@ -160,7 +160,7 @@ markupPackage verbosity HPCMarkupInfo{pathsToLibsArtifacts, libsModulesToInclude
       -- We call 'markupPackage' once for each testsuite to run individually,
       -- to get the coverage report of just the one testsuite
       [oneTest] -> do
-        let testName' = unUnqualComponentName $ testName oneTest
+        let testName' = unComponentNameOf $ testName oneTest
         return $
           tixFilePath testDistPref way testName'
       -- And call 'markupPackage' once per `test` invocation with all the
@@ -180,5 +180,5 @@ markupPackage verbosity HPCMarkupInfo{pathsToLibsArtifacts, libsModulesToInclude
         </> "hpc_index.html"
   where
     way = guessWay lbi
-    testNames = fmap (unUnqualComponentName . testName) suites
+    testNames = fmap (unComponentNameOf . testName) suites
     mixDirs = map ((`mixDir` way) . coerceSymbolicPath) pathsToLibsArtifacts

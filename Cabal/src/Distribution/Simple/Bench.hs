@@ -18,6 +18,8 @@ module Distribution.Simple.Bench
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import qualified Distribution.PackageDescription as PD
 import Distribution.Pretty
 import Distribution.Simple.Build (addInternalBuildTools)
@@ -35,7 +37,6 @@ import Distribution.Simple.UserHooks
 import Distribution.Simple.Utils
 import Distribution.System (Platform (Platform))
 import Distribution.Types.Benchmark (Benchmark (benchmarkBuildInfo))
-import Distribution.Types.UnqualComponentName
 import Distribution.Utils.Path
 import Distribution.Verbosity
 
@@ -119,7 +120,7 @@ bench args verbHandles pkg_descr lbi flags = do
                 ++ prettyShow (PD.benchmarkType bm)
             exitFailure
         where
-          name = unUnqualComponentName $ PD.benchmarkName bm
+          name = unComponentNameOf $ PD.benchmarkName bm
 
   unless (PD.hasBenchmarks pkg_descr) $ do
     notice verbosity "Package has no benchmarks."
@@ -134,10 +135,10 @@ bench args verbHandles pkg_descr lbi flags = do
       let benchmarkMap = zip enabledNames enabledBenchmarks
           enabledNames = map (PD.benchmarkName . fst) enabledBenchmarks
           allNames = map PD.benchmarkName pkgBenchmarks
-       in case lookup (mkUnqualComponentName bmName) benchmarkMap of
+       in case lookup (mkComponentNameOf bmName) benchmarkMap of
             Just t -> return t
             _
-              | mkUnqualComponentName bmName `elem` allNames ->
+              | mkComponentNameOf bmName `elem` allNames ->
                   dieWithException verbosity $ BenchMarkNameDisabled bmName
               | otherwise -> dieWithException verbosity $ NoBenchMark bmName
 
@@ -175,4 +176,4 @@ benchOption pkg_descr lbi bm template =
         (LBI.localUnitId lbi)
         (compilerInfo $ LBI.compiler lbi)
         (LBI.hostPlatform lbi)
-        ++ [(BenchmarkNameVar, toPathTemplate $ unUnqualComponentName $ PD.benchmarkName bm)]
+        ++ [(BenchmarkNameVar, toPathTemplate $ unComponentNameOf $ PD.benchmarkName bm)]

@@ -20,6 +20,8 @@ module Distribution.Simple.Test
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import qualified Distribution.PackageDescription as PD
 import Distribution.Pretty
 import Distribution.Simple.Build (addInternalBuildTools)
@@ -35,7 +37,6 @@ import Distribution.Simple.UserHooks
 import Distribution.Simple.Utils
 import Distribution.TestSuite
 import qualified Distribution.Types.LocalBuildInfo as LBI
-import Distribution.Types.UnqualComponentName
 import Distribution.Utils.Path
 import Distribution.Verbosity
 
@@ -106,10 +107,10 @@ test args verbHandles pkg_descr lbi0 flags = do
           _ ->
             return
               TestSuiteLog
-                { testSuiteName = PD.testName suite
+                { testSuiteName = componentNameOfUnqual (PD.testName suite)
                 , testLogs =
                     TestLog
-                      { testName = unUnqualComponentName $ PD.testName suite
+                      { testName = unComponentNameOf $ PD.testName suite
                       , testOptionsReturned = []
                       , testResult =
                           Error $
@@ -132,7 +133,7 @@ test args verbHandles pkg_descr lbi0 flags = do
       let testMap = zip enabledNames enabledTests
           enabledNames = map (PD.testName . fst) enabledTests
           allNames = map PD.testName pkgTests
-          tCompName = mkUnqualComponentName tName
+          tCompName = mkComponentNameOf tName
        in case lookup tCompName testMap of
             Just t -> return (t, Nothing)
             _

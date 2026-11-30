@@ -267,7 +267,13 @@ checkGenericPackageDescription
             )
               . ccNames
           )
-      let names = concat [nsubs, nexes, ntests, nbenchs]
+      let names =
+            concat
+              [ map componentNameOfUnqual nsubs
+              , map componentNameOfUnqual nexes
+              , map componentNameOfUnqual ntests
+              , map componentNameOfUnqual nbenchs
+              ]
           dupes = dups names
       checkP
         (not . null $ dups names)
@@ -298,7 +304,7 @@ checkGenericPackageDescription
           )
       let ads =
             maybe [] ((: []) . extractAssocDeps pName) condLibrary_
-              ++ map (uncurry extractAssocDeps) condSubLibraries_
+              ++ map (\(n, ct) -> extractAssocDeps (componentNameOfUnqual n) ct) condSubLibraries_
 
       case condLibrary_ of
         Just cl ->
@@ -306,7 +312,7 @@ checkGenericPackageDescription
             genPackageFlags_
             (checkLibrary False ads)
             (const id)
-            (mempty, cl)
+            ((), cl)
         Nothing -> return ()
       mapM_
         ( checkCondTarget
@@ -1024,16 +1030,16 @@ pd2gpd pd = gpd
     -- the target. This is needed for 'initTargetAnnotation' to work
     -- properly and to contain all the quirks inside 'pd2gpd'.
     t2cName
-      :: (a -> UnqualComponentName)
+      :: (a -> n)
       -> (a -> a)
       -> a
-      -> (UnqualComponentName, CondTree ConfVar a)
+      -> (n, CondTree ConfVar a)
     t2cName nf mf a = (nf a, t2c . mf $ a)
 
-    ln :: Library -> UnqualComponentName
+    ln :: Library -> SubLibraryName
     ln wl = case libName wl of
       (LSubLibName u) -> u
-      LMainLibName -> mkUnqualComponentName "main-library"
+      LMainLibName -> mkComponentNameOf "main-library"
 
     remTest :: TestSuite -> TestSuite
     remTest t = t{testName = mempty}

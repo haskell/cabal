@@ -238,7 +238,7 @@ foreignLibFieldGrammar
      , c (List VCat Token Text)
      , c (MQuoted Language)
      )
-  => UnqualComponentName
+  => ForeignLibName
   -> g ForeignLib ForeignLib
 foreignLibFieldGrammar foreignLibName = do
   foreignLibType <- optionalFieldDef "type" L.foreignLibType ForeignLibTypeUnknown
@@ -248,8 +248,8 @@ foreignLibFieldGrammar foreignLibName = do
   foreignLibVersionLinux <- optionalField "lib-version-linux" L.foreignLibVersionLinux
   foreignLibModDefFile <- monoidalFieldAla "mod-def-file" (alaList' FSep RelativePathNT) L.foreignLibModDefFile
   pure ForeignLib{..}
-{-# SPECIALIZE foreignLibFieldGrammar :: UnqualComponentName -> ParsecFieldGrammar' ForeignLib #-}
-{-# SPECIALIZE foreignLibFieldGrammar :: UnqualComponentName -> PrettyFieldGrammar' ForeignLib #-}
+{-# SPECIALIZE foreignLibFieldGrammar :: ForeignLibName -> ParsecFieldGrammar' ForeignLib #-}
+{-# SPECIALIZE foreignLibFieldGrammar :: ForeignLibName -> PrettyFieldGrammar' ForeignLib #-}
 
 -------------------------------------------------------------------------------
 -- Executable
@@ -279,7 +279,7 @@ executableFieldGrammar
      , c (List VCat Token Text)
      , c (MQuoted Language)
      )
-  => UnqualComponentName
+  => ExecutableName
   -> g Executable Executable
 executableFieldGrammar exeName = do
   -- main-is is optional as conditional blocks don't have it
@@ -289,8 +289,8 @@ executableFieldGrammar exeName = do
       ^^^ availableSince CabalSpecV2_0 ExecutablePublic
   buildInfo <- blurFieldGrammar L.buildInfo buildInfoFieldGrammar
   pure Executable{..}
-{-# SPECIALIZE executableFieldGrammar :: UnqualComponentName -> ParsecFieldGrammar' Executable #-}
-{-# SPECIALIZE executableFieldGrammar :: UnqualComponentName -> PrettyFieldGrammar' Executable #-}
+{-# SPECIALIZE executableFieldGrammar :: ExecutableName -> ParsecFieldGrammar' Executable #-}
+{-# SPECIALIZE executableFieldGrammar :: ExecutableName -> PrettyFieldGrammar' Executable #-}
 
 -------------------------------------------------------------------------------
 -- TestSuite
