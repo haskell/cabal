@@ -35,6 +35,7 @@ module Distribution.Solver.Types.ComponentPlan
   , PlannedInstantiation (..)
   , PlannedPackage (..)
   , planComponentId
+  , packageComponentsInOrder
 
     -- * Packages built whole
   , NotPerComponentReason (..)
@@ -71,6 +72,7 @@ import Distribution.InstalledPackageInfo qualified as IPI
 import Distribution.ModuleName (ModuleName)
 import Distribution.Package
 import Distribution.PackageDescription
+import Distribution.PackageDescription.BuildToolDepends (getAllInternalToolDependencies)
 import Distribution.PackageDescription.Configuration (finalizePD)
 import Distribution.Pretty (prettyShow)
 import Distribution.Solver.Types.ComponentDeps qualified as CD
@@ -133,11 +135,15 @@ data PlannedComponent = PlannedComponent
   -- ^ The component, mix-in linked, under its 'planComponentId'. Its
   -- includes say which units, instantiated how, it uses, and its shape which
   -- modules it provides and which holes it has. 'Nothing' only when the
-  -- package's components depend on each other in a cycle, which elaboration
-  -- reports.
+  -- package's components depend on each other in a cycle, which is a
+  -- 'ComponentCycle' problem.
   , plannedComponentDeps :: ![PlanNodeKey]
   -- ^ The libraries and executables, of this package or others, and the
   -- instantiations of libraries, that it needs.
+  , plannedComponentPackageDeps :: ![ComponentName]
+  -- ^ The components of its own package that it needs, by its
+  -- -depends@, -tool-depends@ and -tools@, which order a
+  -- package's components (see 'packageComponentsInOrder').
   }
   deriving (Eq, Show, Generic)
 
@@ -169,6 +175,9 @@ data PlannedPackage = PlannedPackage
   -- ^ Its components, configured and mix-in linked as for
   -- 'plannedComponentConfigured' and 'plannedComponentLinked', all but those in a
   -- cycle.
+  , plannedPackageComponents :: ![(Component, [ComponentName])]
+  -- ^ Its components, each with those of the package it needs, in
+  -- dependency order.
   }
   deriving (Eq, Show, Generic)
 
@@ -204,6 +213,23 @@ planComponentId pid cn = mkComponentId (prettyShow pid ++ suffix)
       CExeName n -> "-exe-" ++ prettyShow n
       CTestName n -> "-test-" ++ prettyShow n
       CBenchName n -> "-bench-" ++ prettyShow n
+
+-- | The components of a source package of the plan, each with those of
+-- the package it needs, in dependency order; 'Nothing' if the plan has no
+-- such package.
+packageComponentsInOrder :: ComponentPlan -> PackageId -> Maybe [(Component, [ComponentName])]
+packageComponentsInOrder plan pid =
+  case Graph.lookup (PlanNodeKey (PlannedId pid) Nothing) plan of
+    Just (PlanWholePackage p) -> Just (plannedPackageComponents p)
+    _ -> case comps of
+      [] -> Nothing
+      _ -> Just (map (\(Graph.N c _ ds) -> (c, ds)) (Graph.revTopSort (Graph.fromDistinctList comps)))
+  where
+    comps =
+      [ Graph.N (plannedComponent c) (componentName (plannedComponent c)) (plannedComponentPackageDeps c)
+      | PlanComponent c <- Graph.toList plan
+      , plannedComponentPackage c == PlannedId pid
+      ]
 
 -- | Why did we fall-back to a per-package build, instead of using
 -- a per-component build?
@@ -296,6 +322,9 @@ data ComponentPlanProblem
   | -- | A component of a package can't be configured or mix-in linked, for
     -- the reason given.
     LinkingProblem PackageId ComponentName Doc
+  | -- | The components of a package depend on each other in a cycle: these
+    -- are the components in cycles.
+    ComponentCycle PackageId [ComponentName]
   deriving (Show, Generic)
 
 -- | Make a plan from the solver's plan.
@@ -313,7 +342,7 @@ componentPlan
 componentPlan perComponent detailed platform comp pkgs =
   case nonEmpty (finalizeProblems ++ depProblems) of
     Just problems -> Left problems
-    Nothing -> case nonEmpty linkProblems of
+    Nothing -> case nonEmpty (cycleProblems ++ linkProblems) of
       Just problems -> Left problems
       Nothing ->
         Right . Graph.fromDistinctList $
@@ -385,6 +414,7 @@ componentPlan perComponent detailed platform comp pkgs =
                   , plannedPackageStanzas = solverPkgStanzas spkg
                   , plannedPackageReasons = reasons
                   , plannedPackageDeps = ordNub (concatMap (deps cp) (cpComponents cp))
+                  , plannedPackageComponents = componentsInOrder cp
                   , plannedPackageLinked =
                       Map.fromList
                         [ (componentName c, l)
@@ -407,11 +437,41 @@ componentPlan perComponent detailed platform comp pkgs =
                   , plannedComponentConfigured = fst <$> l
                   , plannedComponentLinked = snd <$> l
                   , plannedComponentDeps = ordNub (libDeps ++ exeKeys cp c)
+                  , plannedComponentPackageDeps = packageDeps cp c
                   }
       where
         spkg = cpSolverPackage cp
         pd = cpDescription cp
         sid = PlannedId (packageId spkg)
+
+    -- The components of its own package that a component needs: the
+    -- libraries it names in its build-depends, and the executables in its
+    -- build-tool-depends and build-tools.
+    packageDeps :: ConfiguredPackage loc -> Component -> [ComponentName]
+    packageDeps cp c =
+      (CExeName <$> getAllInternalToolDependencies pd bi)
+        ++ [ CLibName ln
+           | Dependency pn _ lns <- targetBuildDepends bi
+           , pn == packageName pd
+           , ln <- NES.toList lns
+           ]
+      where
+        pd = cpDescription cp
+        bi = componentBuildInfo c
+
+    packageGraph :: ConfiguredPackage loc -> Graph (Graph.Node ComponentName Component)
+    packageGraph cp = Graph.fromDistinctList [Graph.N c (componentName c) (packageDeps cp c) | c <- cpComponents cp]
+
+    componentsInOrder :: ConfiguredPackage loc -> [(Component, [ComponentName])]
+    componentsInOrder = map (\(Graph.N c _ ds) -> (c, ds)) . Graph.revTopSort . packageGraph
+
+    cycleProblems :: [ComponentPlanProblem]
+    cycleProblems =
+      [ ComponentCycle (packageId (cpSolverPackage cp)) cns
+      | cp <- configured
+      , let cns = [cn | Graph.N _ cn _ <- concat (Graph.cycles (packageGraph cp))]
+      , not (null cns)
+      ]
 
     -- The keys of what a component needs: the libraries it names in its
     -- build-depends and the executables in its build-tool-depends, of its
@@ -490,7 +550,7 @@ componentPlan perComponent detailed platform comp pkgs =
     -- package is built per component or whole (whose libraries' shapes its
     -- dependents need). 'Left' 'Nothing' is a component that wasn't linked
     -- because it depends, perhaps indirectly, on a cycle of components,
-    -- which is elaboration's to report.
+    -- which is reported as a 'ComponentCycle' instead.
     linked :: Map (PackageId, ComponentName) (Either (Maybe Doc) (ConfiguredComponent, LinkedComponent))
     linked = foldl' link Map.empty (Graph.revTopSort linkGraph)
 

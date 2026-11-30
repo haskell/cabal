@@ -7,6 +7,7 @@ import Data.List (sort)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 
+import Distribution.Types.Component (componentName)
 import Distribution.Types.Module (Module (..))
 import Distribution.Types.UnitId (unsafeMkDefUnitId)
 import Distribution.Backpack.LinkedComponent (LinkedComponent (..))
@@ -50,6 +51,15 @@ tests =
       case componentPlan True False buildPlatform compiler [pkg "b" [bCabal "a"] []] of
         Left (NoSolverChoice _ _ pn :| []) -> pn @?= mkPackageName "a"
         other -> assertFailure ("expected a NoSolverChoice problem, got " ++ show (fmap Graph.toList other))
+  , testCase "components that depend on each other in a cycle are a problem" $
+      case componentPlan True False buildPlatform compiler [pkg "y" [cycleCabal] []] of
+        Left (ComponentCycle pid cns :| []) -> do
+          pid @?= pkgId "y"
+          sort cns @?= [CLibName LMainLibName, CExeName (mkComponentNameOf "y-exe")]
+        other -> assertFailure ("expected a ComponentCycle problem, got " ++ show (fmap Graph.toList other))
+  , testCase "a package's components are ordered by their dependencies" $
+      fmap (map (componentName . fst)) (packageComponentsInOrder (expectPlan [pkg "a" [aCabal] []]) (pkgId "a"))
+        @?= Just [CLibName LMainLibName, CExeName (mkComponentNameOf "a-exe")]
   , testGroup
       "Backpack"
       [ testCase "an indefinite library has holes and no instantiation of its own" $ do
@@ -226,5 +236,22 @@ badMixinCabal =
     , "version: 1"
     , "library"
     , "  mixins: p"
+    , "  default-language: Haskell2010"
+    ]
+
+-- | A package @y@ whose library needs its own executable as a build tool,
+-- and whose executable needs its library.
+cycleCabal :: String
+cycleCabal =
+  unlines
+    [ "cabal-version: 3.0"
+    , "name: y"
+    , "version: 1"
+    , "library"
+    , "  build-tool-depends: y:y-exe"
+    , "  default-language: Haskell2010"
+    , "executable y-exe"
+    , "  main-is: Main.hs"
+    , "  build-depends: y"
     , "  default-language: Haskell2010"
     ]

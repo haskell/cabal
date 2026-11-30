@@ -165,6 +165,7 @@ import Distribution.Solver.Types.ComponentPlan
   , PlannedComponent (..)
   , PlannedPackage (..)
   , componentPlan
+  , packageComponentsInOrder
   , planComponentId
   )
 import Distribution.Solver.Types.ConstraintSource
@@ -1717,15 +1718,18 @@ elaborateInstallPlan
     -- First the plan of components, which knows nothing about paths; then
     -- the elaborated plan, which mixes them in.
     case componentPlanResult of
-      -- Mix-in linking problems are reported as elaboration reported them
-      -- when it did the linking, in the context of the stanza and package.
+      -- Cycles of components and mix-in linking problems are reported as
+      -- elaboration reported them when it found them itself, in the
+      -- context of the package (and stanza).
+      Left (ComponentCycle pid cns :| _) ->
+        inPackageCtx pid $
+          dieProgress $
+            hang
+              (text "Dependency cycle between the following components:")
+              4
+              (vcat (map (text . componentNameStanza) cns))
       Left (LinkingProblem pid cname doc :| _) ->
-        addProgressCtx
-          ( text "In the"
-              <+> (if Set.member pid inplacePackages then text "inplace" else Disp.empty)
-              <+> text "package"
-              <+> quotes (pretty pid)
-          )
+        inPackageCtx pid
           $ addProgressCtx
             (text "In the stanza" <+> quotes (text (componentNameStanza cname)))
           $ dieProgress doc
@@ -1744,6 +1748,14 @@ elaborateInstallPlan
           platform
           (compilerInfo compiler)
           (SolverInstallPlan.toList solverPlan)
+
+      inPackageCtx pid =
+        addProgressCtx
+          ( text "In the"
+              <+> (if Set.member pid inplacePackages then text "inplace" else Disp.empty)
+              <+> text "package"
+              <+> quotes (pretty pid)
+          )
 
       inplacePackages =
         Set.fromList
@@ -1791,12 +1803,11 @@ elaborateInstallPlan
       -- NB: We don't INSTANTIATE packages at this point.  That's
       -- a post-pass.  This makes it simpler to compute dependencies.
       --
-      -- TECHNICAL DEBT: the components are configured and mix-in linked
-      -- by the component plan (cabal-install-solver), and their
-      -- dependencies are taken from it, but this still orders a
-      -- package's components and finds cycles between them itself
-      -- ('mkComponentsGraph'), and keeps a 'ConfiguredComponentMap' only to
-      -- swap the plan's ids for elaborated ones. The plan is to do all
+      -- TECHNICAL DEBT: the components are configured and mix-in linked,
+      -- ordered, and checked for cycles by the component plan
+      -- (cabal-install-solver), and their dependencies are taken from it,
+      -- but this still keeps a 'ConfiguredComponentMap' only to swap the
+      -- plan's ids for elaborated ones. The plan is to do all
       -- edge computation, and Backpack instantiation, in the component
       -- plan: they are high-level and free of paths, and elaboration
       -- should only add paths, the store, and unit-id hashing, mapping
@@ -1810,9 +1821,11 @@ elaborateInstallPlan
         when (bt == PD.Make) $
           dieProgress $
             text "'build-type: Make' is no longer supported."
-        case mkComponentsGraph (elabEnabledSpec elab0) pd of
-          Right g -> do
-            let src_comps = componentsGraphToList g
+        -- The component plan ordered the package's components, and
+        -- reported any cycle between them.
+        case packageComponentsInOrder thePlan pkgid of
+          Just src_comps -> do
+            let g = Graph.fromDistinctList [Graph.N c (Cabal.componentName c) cdeps | (c, cdeps) <- src_comps]
             infoProgress $
               hang
                 (text "Component graph for" <+> pretty pkgid <<>> colon)
@@ -1841,12 +1854,10 @@ elaborateInstallPlan
                     g
                     (comps ++ maybeToList setupComponent)
                 return [pkgComp]
-          Left cns ->
+          Nothing ->
             dieProgress $
-              hang
-                (text "Dependency cycle between the following components:")
-                4
-                (vcat (map (text . componentNameStanza) cns))
+              text "Internal error: the component plan has no components of"
+                <+> quotes (pretty pkgid)
         where
           bt = PD.buildType (PD.packageHeader (elabPkgDescription elab0))
           -- \| Sometimes a package may make use of features which are only
@@ -1864,7 +1875,6 @@ elaborateInstallPlan
 
           (elab0, elaborationWarnings) = elaborateSolverToCommon spkg
           pkgid = elabPkgSourceId elab0
-          pd = elabPkgDescription elab0
 
           -- TODO: This is just a skeleton to get elaborateSolverToPackage
           -- working correctly
