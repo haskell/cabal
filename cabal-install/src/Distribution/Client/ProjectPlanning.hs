@@ -2093,13 +2093,16 @@ elaborateInstallPlan
               -- calls by 'planComponentId's: those of this package elaborated
               -- so far, and those of the packages it depends on. Installed
               -- units keep their ids in the plan, so any other id is left
-              -- alone.
+              -- alone. Keyed by package id and component name, like
+              -- 'planComponentId', not by package name: the library and the
+              -- executable of one package may be of different versions (#5409).
               toElabCid :: ComponentId -> ComponentId
               toElabCid c = Map.findWithDefault c c elabCids
               elabCids =
                 Map.fromList
                   [ (planComponentId (ann_pid aid) (ann_cname aid), ann_id aid)
-                  | m <- Map.elems (Map.unionsWith Map.union [external_lib_cc_map, external_exe_cc_map, cc_map])
+                  | ccm <- [external_lib_cc_map, external_exe_cc_map, cc_map]
+                  , m <- Map.elems ccm
                   , aid <- Map.elems m
                   ]
 
