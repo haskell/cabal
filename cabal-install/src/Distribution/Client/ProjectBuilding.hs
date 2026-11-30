@@ -508,7 +508,8 @@ configuring individual packages.
     Before configuring a package, we read the running InstalledPackageIndex
     and pass it to Cabal's 'computePackageInfoFromIndex' instead of
     'computePackageInfo', skipping the expensive per-package @ghc-pkg dump@
-    invocation.
+    invocation. The first of these reads is what runs the bulk read of
+    (ProjIPI1).
 -}
 
 {- Note [Running benchmarks]
