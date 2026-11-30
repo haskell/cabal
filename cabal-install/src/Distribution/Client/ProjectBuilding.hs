@@ -502,7 +502,9 @@ configuring individual packages.
     Crucially, this insertion does not depend on whether the bulk read of
     (ProjIPI1) has run yet. The index always consists of the bulk read
     together with every library registered so far in this run, regardless
-    of the order in which these were done.
+    of the order in which these were done. Where both have an entry for a
+    unit, the one registered this run wins. The DB entry can be stale if the
+    bulk read ran before this run re-registered the library.
 
   (ProjIPI3)
     Before configuring a package, we read the running InstalledPackageIndex
