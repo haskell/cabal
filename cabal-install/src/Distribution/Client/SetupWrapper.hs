@@ -154,6 +154,7 @@ import Distribution.Simple.Utils
 import Distribution.Compat.Stack
 import Distribution.ReadE
 import Distribution.Simple.Setup
+import Distribution.Simple.Build.Autogen (writeAllBuiltinAutogenFiles)
 import Distribution.Simple.ShowBuildInfo (writeBuildInfo)
 import Distribution.Compat.Process (proc)
 import Distribution.System (Platform (..), buildPlatform)
@@ -715,6 +716,7 @@ setupWrapper verbosity options mpkg cmd getCommonFlags getFlags getExtraArgs wra
       -- skip re-configuring; we retrieve the LocalBuildInfo stored on disk from
       -- the previous invocation of 'configure' and pass it to 'build'.
       writePersistBuildConfig mbWorkDir distPref lbi
+      writeAllBuiltinAutogenFiles verbosity (LBI.localPkgDescr lbi) lbi
       writeBuildInfo verbosity distPref (LBI.localPkgDescr lbi) lbi
       return (Just lbi)
     LibraryMethod (InLibraryPostConfigureArgs sPhase lbi) ->
