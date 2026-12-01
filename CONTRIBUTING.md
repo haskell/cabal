@@ -299,7 +299,8 @@ defined twice. Locally that check is `make lint-notes`, which prints a count of
 the files, Notes and references when it passes. The same tool lists the Notes
 and their references with
 `cabal run --project-file=cabal.meta.project lint-notes -- defs`, or `refs`,
-`unreferenced` or `dump`.
+`unreferenced` or `dump`. The tool has golden tests in
+`cabal-dev-scripts/tests/lint-notes`, run with `make lint-notes-tests`.
 
 
 ## Whitespace Conventions

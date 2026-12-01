@@ -109,6 +109,7 @@ executable analyse-imports
 executable lint-notes
   default-language: GHC2021
   main-is:          LintNotes.hs
+  other-modules:    LintNotes.Notes
   hs-source-dirs:   src
   ghc-options:      -Wall
   build-depends:
@@ -118,4 +119,22 @@ executable lint-notes
     , containers
     , directory
     , process
+    , text
+
+test-suite lint-notes-tests
+  default-language: GHC2021
+  type:             exitcode-stdio-1.0
+  main-is:          LintNotesTests.hs
+  other-modules:    LintNotes.Notes
+  hs-source-dirs:   src tests
+  ghc-options:      -Wall
+  build-depends:
+    , array
+    , base          >=4.18 && <5
+    , bytestring
+    , containers
+    , directory
+    , filepath
+    , tasty         >=1.2.3  && <1.6
+    , tasty-golden  >=2.3.1.1 && <2.4
     , text
