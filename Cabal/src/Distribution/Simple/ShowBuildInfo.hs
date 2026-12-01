@@ -95,7 +95,6 @@ import Distribution.Simple.Errors (CabalException (UnknownCompilerFlavor))
 import Distribution.Simple.Flag (fromFlagOrDefault)
 import Distribution.Simple.LocalBuildInfo
 import Distribution.Simple.Program
-import Distribution.Simple.Setup.Build (BuildFlags)
 import Distribution.Simple.Setup.Config (ConfigFlags (configDumpBuildInfo))
 import Distribution.Simple.Utils (cabalVersion, dieWithException, info, removeFileForcibly, warn)
 import Distribution.Text (display)
