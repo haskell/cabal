@@ -2247,7 +2247,7 @@ elaborateInstallPlan
                 ]
 
             -- NB: This is not the final setting of 'pkgStanzasEnabled'.
-            -- See [Sticky enabled testsuites]; we may enable some extra
+            -- See Note [Sticky enabled testsuites]. We may enable some extra
             -- stanzas opportunistically when it is cheap to do so.
             --
             -- However, we start off by enabling everything that was
@@ -3605,7 +3605,7 @@ pruneInstallPlanPass1 pkgs
     -- behaviour to make this "sticky", but it should be benign.
 
     -- Decide whether or not to enable testsuites and benchmarks.
-    -- See [Sticky enabled testsuites]
+    -- See Note [Sticky enabled testsuites].
     addOptionalStanzas :: ElaboratedConfiguredPackage -> ElaboratedConfiguredPackage
     addOptionalStanzas elab@ElaboratedConfiguredPackage{elabPkgOrComp = ElabPackage pkg} =
       elab
