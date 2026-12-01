@@ -89,7 +89,8 @@ import Distribution.Backpack (OpenModule (..))
 import Distribution.Compiler
 import Distribution.PackageDescription
 import Distribution.Pretty
-import Distribution.Simple.BuildPaths (buildInfoPref)
+import Distribution.Simple.Build.Autogen (autogenFilePath, builtinAutogenFiles)
+import Distribution.Simple.BuildPaths (autogenComponentModulesDir, buildInfoPref)
 import Distribution.Simple.Compiler (Compiler, compilerFlavor, showCompilerId)
 import Distribution.Simple.Errors (CabalException (UnknownCompilerFlavor))
 import Distribution.Simple.Flag (fromFlagOrDefault)
@@ -107,6 +108,7 @@ import Distribution.Utils.Path
 import Distribution.Verbosity
 
 import qualified Data.ByteString.Lazy as LBS
+import qualified Data.Map as Map
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -234,6 +236,10 @@ mkComponentInfo wdir pkg_descr lbi clbi =
       , "src-dir" .= JsonString (addTrailingPathSeparator (getAbsolutePath wdir))
       , "other-modules" .= moduleNames (otherModules bi)
       , "autogen-modules" .= moduleNames (autogenModules bi)
+      , "autogen-dir" .= JsonString (normalise (interpretSymbolicPathAbsolute wdir (autogenComponentModulesDir lbi clbi)))
+      , "autogen-files"
+          .= JsonArray
+            [JsonString (autogenFilePath f) | f <- Map.keys (builtinAutogenFiles pkg_descr lbi clbi)]
       , "depends" .= JsonArray [JsonString (prettyShow uid) | (uid, _) <- componentPackageDeps clbi]
       , "exe-depends" .= JsonArray (map (JsonString . prettyShow) (componentExeDeps clbi))
       , "build-info" .= mkConfiguredBuildInfo bi

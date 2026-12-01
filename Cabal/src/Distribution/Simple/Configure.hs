@@ -90,6 +90,7 @@ import Distribution.PackageDescription
 import Distribution.PackageDescription.Check hiding (doesFileExist, listDirectory)
 import Distribution.PackageDescription.Configuration
 import Distribution.PackageDescription.PrettyPrint
+import Distribution.Simple.Build.Autogen (writeAllBuiltinAutogenFiles)
 import Distribution.Simple.BuildPaths (includeSearchDirs)
 import Distribution.Simple.BuildTarget
 import Distribution.Simple.BuildToolDepends
@@ -471,6 +472,7 @@ configure p cfg = do
       mbWorkDir = flagToMaybe $ configWorkingDir cfg
       verbosity = mkVerbosity defaultVerbosityHandles (fromFlag (configVerbosity cfg))
   writePersistBuildConfig mbWorkDir distPref lbi
+  writeAllBuiltinAutogenFiles verbosity (localPkgDescr lbi) lbi
   writeBuildInfo verbosity distPref (localPkgDescr lbi) lbi
   return lbi
 

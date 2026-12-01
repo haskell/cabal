@@ -109,6 +109,7 @@ import Distribution.Simple.Configure
 import Distribution.License
 import Distribution.Pretty
 import Distribution.Simple.Bench
+import Distribution.Simple.Build.Autogen (writeAllBuiltinAutogenFiles)
 import Distribution.Simple.BuildPaths
 import Distribution.Simple.ConfigureScript (runConfigureScript)
 import Distribution.Simple.Errors
@@ -437,6 +438,7 @@ configureAction verbHandles globalFlags hooks flags args = do
   writePersistBuildConfig mbWorkDir distPref localbuildinfo
 
   let pkg_descr = localPkgDescr localbuildinfo
+  writeAllBuiltinAutogenFiles verbosity pkg_descr localbuildinfo
   writeBuildInfo verbosity distPref pkg_descr localbuildinfo
   postConf hooks args flags' pkg_descr localbuildinfo
   return localbuildinfo

@@ -210,6 +210,10 @@ data ConfiguredComponent = ConfiguredComponent
   , configuredExposedModules :: Maybe [String]
   , configuredOtherModules :: [String]
   , configuredAutogenModules :: [String]
+  , configuredAutogenDir :: FilePath
+  , configuredAutogenFiles :: [FilePath]
+  -- ^ The files that Cabal generates in 'configuredAutogenDir', relative to
+  -- that directory.
   , configuredReexports :: Maybe [(String, String, String)]
   -- ^ Each re-exported module as its name, the unit id of the library that
   -- it comes from, and its name in that library.
@@ -230,6 +234,8 @@ instance FromJSON ConfiguredComponent where
       <*> v .:? "exposed-modules"
       <*> v .: "other-modules"
       <*> v .: "autogen-modules"
+      <*> v .: "autogen-dir"
+      <*> v .: "autogen-files"
       <*> traverse (traverse reexport) reexports
       <*> v .: "depends"
       <*> bi .: "ghc-options"

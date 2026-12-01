@@ -178,6 +178,14 @@ Arguments and flags common to some or all commands are:
     ``cabal.project``, aren't in ``build-info``; they are in
     ``compiler-args``.
 
+    The files that Cabal auto-generates for a component are listed in
+    ``autogen-files``, relative to its ``autogen-dir``. These are
+    ``Paths_<pkg>.hs``, ``PackageInfo_<pkg>.hs``, ``cabal_macros.h``,
+    and the empty signature files of a Backpack library that isn't
+    fully instantiated. Any files that setup hooks or preprocessors
+    generate are only written when the package is built, and aren't
+    included in ``autogen-files``.
+
     .. note::
         The format and fields of the generated build information is currently
         experimental. In the future we might add or remove fields, depending
@@ -219,6 +227,10 @@ Arguments and flags common to some or all commands are:
                 ],
                 "autogen-modules": [
                     "<the modules that are generated>"
+                ],
+                "autogen-dir": "<the directory of the generated files>",
+                "autogen-files": [
+                    "<the files that Cabal generates, relative to autogen-dir>"
                 ],
                 "signatures": [
                     "<of a library: its Backpack signatures>"
