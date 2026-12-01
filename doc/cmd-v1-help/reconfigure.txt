@@ -15,6 +15,7 @@ Flags for v1-reconfigure:
  --cabal-file=PATH            # use this Cabal file
  --keep-temp-files            # Keep temporary files.
  --ghc                        # Compile with GHC
+ --mhs                        # Compile with MHS
  -w PATH or -wPATH, --with-compiler=PATH
                               # Give the path to a particular compiler
  --with-hc-pkg=PATH           # Give the path to the package tool

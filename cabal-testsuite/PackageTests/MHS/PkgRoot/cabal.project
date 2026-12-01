@@ -1,0 +1,4 @@
+packages: .
+compiler: mhs
+with-compiler: mhs
+package-dbs: clear, global, db

@@ -1,0 +1,13 @@
+#!/bin/sh
+fail() { echo "configure: $1" >&2; exit 1; }
+hc=; hcvar=
+for arg in "$@"; do
+  case $arg in
+    --with-compiler=*) hc=${arg#--with-compiler=} ;;
+    --with-hc-pkg=*) fail "mhs has no package tool, but got $arg" ;;
+    HC=*) hcvar=${arg#HC=} ;;
+  esac
+done
+[ -x "$hc" ] || fail "--with-compiler is not an executable path: $hc"
+[ "$hcvar" = "$hc" ] || fail "HC= argument ($hcvar) differs from --with-compiler ($hc)"
+"$hc" --numeric-version > /dev/null || fail "cannot run $hc"

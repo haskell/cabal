@@ -519,7 +519,9 @@ parmakeSupported = ghcSupported "Support parallel --make"
 
 -- | Does this compiler support reexported-modules?
 reexportedModulesSupported :: Compiler -> Bool
-reexportedModulesSupported = ghcSupported "Support reexported-modules"
+reexportedModulesSupported comp = case compilerFlavor comp of
+  MHS -> True
+  _ -> ghcSupported "Support reexported-modules" comp
 
 -- | Does this compiler support thinning/renaming on package flags?
 renamingPackageFlagsSupported :: Compiler -> Bool

@@ -28,6 +28,9 @@ module Distribution.Simple.Program.HcPkg
   , describe
   , list
 
+    -- * Package paths
+  , mungePackagePaths
+
     -- * Program invocations
   , initInvocation
   , registerInvocation

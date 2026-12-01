@@ -56,6 +56,7 @@ import Distribution.Simple.BuildTarget
 import Distribution.Simple.LocalBuildInfo
 
 import qualified Distribution.Simple.GHC as GHC
+import qualified Distribution.Simple.MHS as MHS
 import qualified Distribution.Simple.PackageIndex as Index
 
 import Distribution.Backpack.DescribeUnitId
@@ -251,12 +252,15 @@ registerAll verbHandles pkg lbi regFlags ipis =
               (IPI.showInstalledPackageInfo installedPkgInfo)
 
     writeRegisterScript =
-      withHcPkg
-        verbosity
-        "Registration scripts are not implemented for this compiler"
-        (compiler lbi)
-        (withPrograms lbi)
-        (writeHcPkgRegisterScript verbosity mbWorkDir ipis packageDbs)
+      case compilerFlavor (compiler lbi) of
+        MHS -> notice verbosity "Registration scripts not needed for mhs"
+        _ ->
+          withHcPkg
+            verbosity
+            "Registration scripts are not implemented for this compiler"
+            (compiler lbi)
+            (withPrograms lbi)
+            (writeHcPkgRegisterScript verbosity mbWorkDir ipis packageDbs)
 
 generateRegistrationInfo
   :: Verbosity
@@ -372,6 +376,7 @@ createPackageDB
 createPackageDB verbosity comp progdb dbPath =
   case compilerFlavor comp of
     GHC -> HcPkg.init (GHC.hcPkgInfo progdb) verbosity dbPath
+    MHS -> MHS.createPackageDB verbosity dbPath
     _ -> dieWithException verbosity CreatePackageDB
 
 doesPackageDBExist :: FilePath -> IO Bool
@@ -429,6 +434,7 @@ registerPackage
 registerPackage verbosity comp progdb mbWorkDir packageDbs installedPkgInfo registerOptions =
   case compilerFlavor comp of
     GHC -> GHC.registerPackage verbosity progdb mbWorkDir packageDbs installedPkgInfo registerOptions
+    MHS -> MHS.registerPackage verbosity mbWorkDir comp progdb packageDbs installedPkgInfo
     _
       | HcPkg.registerMultiInstance registerOptions ->
           dieWithException verbosity RegisMultiplePkgNotSupported
