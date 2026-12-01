@@ -16,3 +16,12 @@ jobs:
       with:
         path: "."
         fail-on: suggestion
+
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: haskell-actions/setup@v2
+      with:
+        ghc-version: "9.12.2"
+    - run: make lint-notes

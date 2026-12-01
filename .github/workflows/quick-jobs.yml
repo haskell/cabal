@@ -28,7 +28,6 @@ jobs:
         gen-paths-module
         gen-spdx
         gen-spdx-exc
-        lint-notes
     steps:
       - name: Install primary compiler
         uses: haskell-actions/setup@v2
@@ -65,8 +64,6 @@ jobs:
         run: |
           git status > /dev/null
           git diff-files -p --exit-code
-      - name: Lint Notes
-        run: make lint-notes
       - name: Cache dependencies
         uses: actions/cache/save@v6
         if: always() && steps.cache.outputs.cache-hit != 'true'
