@@ -1,9 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Check the Notes in the source tree. A Note is a block comment headed by
--- @Note [Some name]@ with a rule of tildes under the heading. Anywhere else,
--- @Note [Some name]@ is a reference to it. This tool lists them, and reports
--- references to Notes that do not exist.
+-- the word Note and a name in square brackets, with a rule of tildes under
+-- the heading. The same heading anywhere else is a reference to it. This
+-- tool lists them, and reports references to Notes that do not exist.
 --
 -- Adapted from the @lint-notes@ linter in the GHC repository, (c) 2022 Ben
 -- Gamari, BSD-3-Clause.
@@ -106,8 +106,13 @@ showSrcLoc loc =
 newtype NoteName = NoteName T.Text
   deriving (Eq, Ord, Show)
 
+-- | The start of a Note heading or reference. Kept out of every other line of
+-- this file, which is linted too.
+noteOpen :: T.Text
+noteOpen = "Note ["
+
 showNoteName :: NoteName -> String
-showNoteName (NoteName x) = "Note [" <> T.unpack x <> "]"
+showNoteName (NoteName x) = T.unpack noteOpen <> T.unpack x <> "]"
 
 data NoteDef = NoteDef
   { noteDefSrcLoc :: !SrcLoc
@@ -134,25 +139,25 @@ findNotes fname t =
   go 1 (T.lines t)
   where
     go :: Int -> [T.Text] -> [Either NoteRef NoteDef]
-    -- Note definitions. A "Note [" token with a "~~~" rule beneath it.
+    -- Note definitions. A heading with a "~~~" rule beneath it.
     go !lineNo (l0 : l1 : ls)
       | hasRule = Right (NoteDef srcLoc name) : go (lineNo + 2) ls
       where
-        (prefix, rest) = T.breakOn "Note [" l0
+        (prefix, rest) = T.breakOn noteOpen l0
         startCol = T.length prefix
         hasRule = T.take 3 (T.drop startCol l1) == "~~~"
         srcLoc = SrcLoc fname lineNo startCol
-        name = NoteName $ T.takeWhile (/= ']') $ T.drop 6 rest
+        name = NoteName $ T.takeWhile (/= ']') $ T.drop (T.length noteOpen) rest
 
-    -- Note references. A "Note [...]" whose name may run on to the next
-    -- line, with that line's beginning-of-line comment symbols stripped.
+    -- Note references. A heading whose name may run on to the next line,
+    -- with that line's beginning-of-line comment symbols stripped.
     go lineNo (l0 : ls) =
       [ Left (NoteRef srcLoc (NoteName name))
-      | (prefix, rest) <- T.breakOnAll "Note [" l0
+      | (prefix, rest) <- T.breakOnAll noteOpen l0
       , let startCol = T.length prefix
             srcLoc = SrcLoc fname lineNo startCol
             continuation = T.concat (map stripBeginningOfLineComment $ take 1 ls)
-            (name, suffix) = T.breakOn "]" (T.drop 6 rest <> " " <> continuation)
+            (name, suffix) = T.breakOn "]" (T.drop (T.length noteOpen) rest <> " " <> continuation)
       , "]" `T.isPrefixOf` suffix
       ]
         ++ go (lineNo + 1) ls
