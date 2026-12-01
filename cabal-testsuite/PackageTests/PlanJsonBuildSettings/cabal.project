@@ -4,6 +4,8 @@ package p
   optimization: 2
   ghc-options: -Wall
   extra-lib-dirs: /p/lib
+  test-options: "--name=$test-suite" --seed=1
+  benchmark-options: --quick
 
 package leaf
   optimization: False
