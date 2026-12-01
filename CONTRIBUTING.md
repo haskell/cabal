@@ -293,8 +293,10 @@ The explanation.
 -}
 ```
 
-CI checks that every reference in the Haskell sources names a Note that
-exists. Locally that check is `make lint-notes`. The same tool lists the Notes
+CI checks the Notes in the Haskell sources. Every reference must name a Note
+that exists, a reference must not leave out the word Note, and no Note may be
+defined twice. Locally that check is `make lint-notes`, which prints a count of
+the files, Notes and references when it passes. The same tool lists the Notes
 and their references with
 `cabal run --project-file=cabal.meta.project lint-notes -- defs`, or `refs`,
 `unreferenced` or `dump`.
