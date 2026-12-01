@@ -321,6 +321,7 @@ sanityCheckElaboratedPackage
 
 -- $readingTheProjectConfiguration
 --
+-- #readingTheProjectConfiguration#
 -- The project configuration is assembled into a ProjectConfig as follows:
 --
 -- CLI arguments are converted using "commandLineFlagsToProjectConfig" in the
