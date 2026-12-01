@@ -21,7 +21,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
-    - uses: haskell-actions/setup@v2
-      with:
-        ghc-version: "9.12.2"
+    # The tool builds with the GHC the runner image ships and needs no
+    # package index, so there is no setup step.
     - run: make lint-notes
