@@ -43,7 +43,7 @@ import Data.Maybe
 
 
 {- Note [Testsuite package environments]
-
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 There are three different package environments which are used when running the
 testsuite.
 
