@@ -171,6 +171,11 @@ encodePlanAsJson distDirLayout cwd elaboratedInstallPlan elaboratedSharedConfig 
               [ name J..= map J.String args
               | (name, args) <- Map.toList (elabProgramArgs elab)
               ]
+        , -- The test and benchmark options are templates. Cabal expands
+          -- their variables, such as $test-suite, when it runs each test
+          -- suite or benchmark, so they are given here unexpanded.
+          "test-options" J..= map (J.String . InstallDirs.fromPathTemplate) (elabTestTestOptions elab)
+        , "benchmark-options" J..= map (J.String . InstallDirs.fromPathTemplate) (elabBenchmarkOptions elab)
         ]
       where
         opts = elabBuildOptions elab

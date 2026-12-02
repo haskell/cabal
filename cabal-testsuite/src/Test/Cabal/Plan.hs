@@ -65,12 +65,19 @@ data BuildSettings = BuildSettings
   { buildSettingsOptimization :: Int
   , buildSettingsExtraLibDirs :: [FilePath]
   , buildSettingsProgramOptions :: Map String [String]
+  , buildSettingsTestOptions :: [String]
+  , buildSettingsBenchmarkOptions :: [String]
   }
   deriving (Show)
 
 instance FromJSON BuildSettings where
   parseJSON (Object v) =
-    BuildSettings <$> v .: "optimization" <*> v .: "extra-lib-dirs" <*> v .: "program-options"
+    BuildSettings
+      <$> v .: "optimization"
+      <*> v .: "extra-lib-dirs"
+      <*> v .: "program-options"
+      <*> v .: "test-options"
+      <*> v .: "benchmark-options"
   parseJSON invalid = typeMismatch "BuildSettings" invalid
 
 newtype Revision = Revision Int
