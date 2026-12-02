@@ -63,9 +63,11 @@
 --   executables that the component depends on
 -- * @build-info@: the build info of the component after configure, with each
 --   field named after the field of the @.cabal@ file
+-- * @main-is@, @test-module@, @interface@, @visibility@ and @exposed@: the
+--   fields of the @.cabal@ file that only some kinds of component have
 --
 -- The @package@ property gives the fields of the package that don't belong
--- to any one component.
+-- to any one component, and the names of all of its buildable components.
 --
 -- Note: At the moment this is only supported when using the GHC compiler.
 module Distribution.Simple.ShowBuildInfo
@@ -163,6 +165,7 @@ mkPackageInfo pkg_descr =
     , "data-dir" .= JsonString (getSymbolicPath (dataDir pkg_descr))
     , "data-files" .= JsonArray (map (JsonString . getSymbolicPath) (dataFiles pkg_descr))
     , "extra-source-files" .= JsonArray (map (JsonString . getSymbolicPath) (extraSrcFiles pkg_descr))
+    , "components" .= JsonArray [JsonString (prettyShow (componentName c)) | c <- pkgBuildableComponents pkg_descr]
     ]
 
 -- | Write @build-info.json@ to the given dist directory if the package was
@@ -239,13 +242,16 @@ mkComponentInfo wdir pkg_descr lbi clbi =
       , "build-info" .= mkConfiguredBuildInfo bi
       ]
         <> libraryFields
+        <> interfaceFields
         <> cabalFile
   )
   where
     moduleNames = JsonArray . map (JsonString . prettyShow)
     libraryFields = case comp of
       CLib lib ->
-        [ "exposed-modules" .= moduleNames (exposedModules lib)
+        [ "visibility" .= JsonString (prettyShow (libVisibility lib))
+        , "exposed" .= JsonBool (libExposed lib)
+        , "exposed-modules" .= moduleNames (exposedModules lib)
         , "signatures" .= moduleNames (signatures lib)
         , "reexported-modules"
             .= JsonArray
@@ -259,6 +265,24 @@ mkComponentInfo wdir pkg_descr lbi clbi =
               ]
         ]
       _ -> []
+    -- The fields that say which file or module an executable, a test-suite
+    -- or a benchmark starts from. The @interface@ field of a test-suite or a
+    -- benchmark is the @type@ field of the @.cabal@ file, such as
+    -- @exitcode-stdio-1.0@.
+    interfaceFields = case comp of
+      CExe exe -> [mainIs (modulePath exe)]
+      CTest test -> case testInterface test of
+        TestSuiteExeV10 ver fp -> [interface (TestTypeExe ver), mainIs fp]
+        TestSuiteLibV09 ver modName -> [interface (TestTypeLib ver), "test-module" .= JsonString (prettyShow modName)]
+        TestSuiteUnsupported ty -> [interface ty]
+      CBench bench -> case benchmarkInterface bench of
+        BenchmarkExeV10 ver fp -> [interface (BenchmarkTypeExe ver), mainIs fp]
+        BenchmarkUnsupported ty -> [interface ty]
+      _ -> []
+      where
+        interface :: Pretty a => a -> (String, Json)
+        interface ty = "interface" .= JsonString (prettyShow ty)
+        mainIs fp = "main-is" .= JsonString (getSymbolicPath fp)
     (warnings, compilerArgs) = getCompilerArgs bi lbi clbi
     name = componentLocalName clbi
     bi = componentBuildInfo comp
@@ -323,11 +347,21 @@ mkConfiguredBuildInfo bi =
     , "extra-lib-dirs" .= paths (extraLibDirs bi)
     , "extra-framework-dirs" .= paths (extraFrameworkDirs bi)
     , "frameworks" .= paths (frameworks bi)
+    , "build-depends" .= JsonArray (map (JsonString . prettyShow) (targetBuildDepends bi))
+    , "build-tool-depends" .= JsonArray (map (JsonString . prettyShow) (buildToolDepends bi))
     , "pkgconfig-depends" .= JsonArray (map (JsonString . prettyShow) (pkgconfigDepends bi))
     , "default-extensions" .= JsonArray (map (JsonString . prettyShow) (defaultExtensions bi))
     , "other-extensions" .= JsonArray (map (JsonString . prettyShow) (otherExtensions bi))
     ]
       ++ ["default-language" .= JsonString (prettyShow lang) | Just lang <- [defaultLanguage bi]]
+      -- A custom field can appear more than once, so the custom fields are
+      -- a list rather than keys of this object.
+      ++ [ "custom-fields"
+            .= JsonArray
+              [ JsonObject ["name" .= JsonString (T.unpack name), "value" .= JsonString (T.unpack value)]
+              | (name, value) <- customFieldsBI bi
+              ]
+         ]
   where
     texts = JsonArray . map (JsonString . T.unpack)
     paths :: [SymbolicPathX allowAbs from to] -> Json

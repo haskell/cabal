@@ -494,6 +494,12 @@ commandLineFlagsToProjectConfig globalFlags NixStyleFlags{..} clientInstallFlags
           , packageConfigHaddockQuickJump = packageConfigHaddockQuickJump pc
           , packageConfigHaddockLinkedSource = packageConfigHaddockLinkedSource pc
           , packageConfigHaddockUseUnicode = packageConfigHaddockUseUnicode pc
+          , -- A package that the project doesn't contain is built in place
+            -- if it depends on one that the project does contain. A tool
+            -- that reads build-info.json needs the file for that package
+            -- too. Writing build-info.json doesn't change the hash of a
+            -- package, so this doesn't change which packages are rebuilt.
+            packageConfigDumpBuildInfo = packageConfigDumpBuildInfo pc
           }
       )
 

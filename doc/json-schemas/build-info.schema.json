@@ -126,12 +126,49 @@
             },
             "description": "The unit ids of the executables that the component needs to be built."
           },
+          "main-is": {
+            "type": "string",
+            "description": "Of an executable, or of a test-suite or benchmark of type exitcode-stdio-1.0: the main-is field."
+          },
+          "test-module": {
+            "type": "string",
+            "description": "Of a test-suite of type detailed-0.9: the test-module field."
+          },
+          "interface": {
+            "type": "string",
+            "description": "Of a test-suite or benchmark: the type field of the .cabal file, such as exitcode-stdio-1.0."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": ["public", "private"],
+            "description": "Of a library: whether other packages can depend on it."
+          },
+          "exposed": {
+            "type": "boolean",
+            "description": "Of a library: the exposed field, which says whether GHC exposes the library's modules by default."
+          },
           "build-info": {
             "type": "object",
             "description": "The build info of the component after configure. Each field is named after the field of the .cabal file.",
             "properties": {
               "default-language": {
                 "type": "string"
+              },
+              "custom-fields": {
+                "type": "array",
+                "description": "The fields of the component whose names start with x-, in the order of the .cabal file. A field can appear more than once.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["name", "value"]
+                }
               }
             },
             "additionalProperties": {
@@ -182,6 +219,13 @@
           "items": {
             "type": "string"
           }
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The names of all of the package's buildable components, including the ones that weren't configured, such as a test-suite when tests aren't enabled."
         }
       },
       "required": [
@@ -190,7 +234,8 @@
         "build-type",
         "data-dir",
         "data-files",
-        "extra-source-files"
+        "extra-source-files",
+        "components"
       ]
     }
   },

@@ -170,13 +170,24 @@ Arguments and flags common to some or all commands are:
     is built. So ``cabal build --only-configure --enable-build-info`` writes
     the build information without building anything.
 
+    On the command line, ``--enable-build-info`` applies to every package
+    that is configured, not only to the packages of the project. For
+    example, a package from a repository that depends on a package of the
+    project is built in place, and it gets a ``build-info.json`` too.
+
     Each component has its build information after configure, in the
     ``build-info`` field. It includes what configure adds to the ``.cabal``
     file, for example the flags of the ``pkgconfig-depends``. Each field of
-    ``build-info`` is named after the field of the ``.cabal`` file. The
-    options that the project adds, such as ``ghc-options`` in
+    ``build-info`` is named after the field of the ``.cabal`` file, except
+    for ``custom-fields``, which lists the fields whose names start with
+    ``x-``. The options that the project adds, such as ``ghc-options`` in
     ``cabal.project``, aren't in ``build-info``; they are in
     ``compiler-args``.
+
+    ``build-info.json`` only has the components that were configured, but
+    the ``components`` field of ``package`` names all of the package's
+    buildable components. So a tool can tell, for example, that a package
+    has a test-suite that wasn't configured because tests aren't enabled.
 
     .. note::
         The format and fields of the generated build information is currently
@@ -236,6 +247,11 @@ Arguments and flags common to some or all commands are:
                 "exe-depends": [
                     "<unit ids of the executables that the component needs to be built>"
                 ],
+                "main-is": "<of an executable, test-suite or benchmark: its main-is>",
+                "test-module": "<of a detailed-0.9 test-suite: its test-module>",
+                "interface": "<of a test-suite or benchmark: its type, such as exitcode-stdio-1.0>",
+                "visibility": "<of a library: public or private>",
+                "exposed": "<of a library: true or false>",
                 "build-info": {
                     "ghc-options": [ "<the ghc-options of the .cabal file>" ],
                     "cpp-options": [ "<...>" ],
@@ -243,6 +259,14 @@ Arguments and flags common to some or all commands are:
                     "include-dirs": [ "<...>" ],
                     "extra-libraries": [ "<...>" ],
                     "default-language": "<...>",
+                    "build-depends": [ "<the build-depends, such as base >=4 && <5>" ],
+                    "build-tool-depends": [ "<the build-tool-depends, such as happy:happy>" ],
+                    "custom-fields": [
+                        {
+                        "name": "<the name of a field that starts with x->",
+                        "value": "<its value>"
+                        }
+                    ],
                     "...": [ "<the other fields of the build info>" ]
                 }
                 }
@@ -253,7 +277,8 @@ Arguments and flags common to some or all commands are:
                 "build-type": "<build type>",
                 "data-dir": "<data-dir>",
                 "data-files": [ "<data-files, as patterns>" ],
-                "extra-source-files": [ "<extra-source-files, as patterns>" ]
+                "extra-source-files": [ "<extra-source-files, as patterns>" ],
+                "components": [ "<the names of all of the buildable components>" ]
             }
         }
 

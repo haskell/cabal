@@ -1,0 +1,9 @@
+cabal-version: 3.0
+name: c
+version: 1.0
+build-type: Simple
+
+library
+  exposed-modules: C
+  build-depends: base, b
+  default-language: Haskell2010
