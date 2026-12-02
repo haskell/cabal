@@ -413,6 +413,7 @@ runProjectPreBuildPhase
     -- which bits of the plan we will want to execute.
     --
     (elaboratedPlan', targets) <- selectPlanSubset elaboratedPlan
+    writePlanTargets distDirLayout elaboratedPlan' (Map.keys targets)
 
     -- Check which packages need rebuilding.
     -- This also gives us more accurate reasons for the --dry-run output.

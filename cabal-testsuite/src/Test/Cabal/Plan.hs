@@ -10,6 +10,8 @@ module Test.Cabal.Plan
   , Revision (..)
   , planDistDir
   , buildInfoFile
+  , PlanTargets (..)
+  , readPlanTargets
   ) where
 
 import Control.Monad
@@ -185,3 +187,20 @@ buildInfoFile plan pkg_name cname =
         Nothing -> True
         Just cname' -> cname == cname'
       return $ configuredInplaceBuildInfo conf
+
+-- | The contents of @plan-targets.json@, which says which units of
+-- @plan.json@ the most recent command needed.
+data PlanTargets = PlanTargets
+  { planTargetsTargets :: [String]
+  -- ^ The unit ids of the command's targets.
+  , planTargetsUnits :: [String]
+  -- ^ The unit ids of every unit that the command needed.
+  }
+  deriving (Show)
+
+instance FromJSON PlanTargets where
+  parseJSON = withObject "plan-targets.json" $ \o -> PlanTargets <$> o .: "targets" <*> o .: "units"
+
+-- | Read the given @plan-targets.json@.
+readPlanTargets :: FilePath -> IO (Either String PlanTargets)
+readPlanTargets = eitherDecodeFileStrict
