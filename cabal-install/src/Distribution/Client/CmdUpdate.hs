@@ -39,7 +39,10 @@ import Distribution.Client.NixStyleOptions
 import Distribution.Client.ProjectConfig
   ( ProjectConfig (..)
   , ProjectConfigShared (projectConfigConfigFile)
+  , projectBuildOnlyConfig
   , projectConfigWithSolverRepoContext
+  , projectSharedConfig
+  , singletonProjectConfigs
   , withGlobalConfig
   , withProjectOrGlobalConfig
   )
@@ -154,12 +157,12 @@ updateAction flags@NixStyleFlags{..} extraArgs globalFlags = do
     withProjectOrGlobalConfig
       ignoreProject
       (projectConfig <$> establishProjectBaseContext verbosity cliConfig OtherCommand)
-      (withGlobalConfig verbosity globalConfigFlag $ \globalConfig -> return $ globalConfig <> cliConfig)
+      (withGlobalConfig verbosity globalConfigFlag $ \globalConfig -> return $ singletonProjectConfigs globalConfig <> singletonProjectConfigs cliConfig)
 
   projectConfigWithSolverRepoContext
     verbosity
-    (projectConfigShared projectConfig)
-    (projectConfigBuildOnly projectConfig)
+    (projectSharedConfig projectConfig)
+    (projectBuildOnlyConfig projectConfig)
     $ \repoCtxt -> do
       let repos :: [Repo]
           repos = repoContextRepos repoCtxt

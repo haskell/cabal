@@ -487,6 +487,19 @@ planExePath pkg_name cname = do
         BinFile bin_file -> bin_file
   return exePath
 
+-- | Read the 'LocalBuildInfo' of the main library of a package.  Requires
+-- 'withPlan' to have been run so that we can find the dist dir.
+getPlanLocalBuildInfoM
+  :: String {- package name -}
+  -> TestM LocalBuildInfo
+getPlanLocalBuildInfoM pkg_name = do
+  Just plan <- testPlan `fmap` getTestEnv
+  case planDistDir plan (mkPackageName pkg_name) (CLibName LMainLibName) of
+    DistDir dist_dir ->
+      liftIO $ getPersistBuildConfig Nothing (makeSymbolicPath dist_dir)
+    BinFile _ ->
+      error $ "getPlanLocalBuildInfoM: " ++ pkg_name ++ " has no dist dir"
+
 ------------------------------------------------------------------------
 
 -- * Running ghc-pkg

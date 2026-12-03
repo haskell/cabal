@@ -72,15 +72,21 @@ import Distribution.Client.ProjectConfig
 import Distribution.Client.ProjectConfig.Types
   ( MapMappend (..)
   , PackageConfig (..)
+  , PackageOptionTarget (..)
   , ProjectConfig (..)
   , ProjectConfigBuildOnly (..)
   , ProjectConfigShared (..)
+  , ProjectConfigs (..)
+  , SearchDirs (..)
   , getMapLast
   , getMapMappend
-  , projectConfigBuildOnly
+  , projectBuildOnlyConfig
   , projectConfigConfigFile
   , projectConfigLogsDir
   , projectConfigStoreDir
+  , projectSharedConfig
+  , resolvePackageOption
+  , singletonProjectConfigs
   )
 import Distribution.Client.ProjectFlags (ProjectFlags (..))
 import Distribution.Client.ProjectPlanning
@@ -384,7 +390,7 @@ installAction flags@NixStyleFlags{extraFlags, configFlags, installFlags, project
 
       without =
         withGlobalConfig verbosity globalConfigFlag $ \globalConfig ->
-          withoutProject verbosity (globalConfig <> cliConfig) normalisedTargetStrings
+          withoutProject verbosity (singletonProjectConfigs globalConfig <> singletonProjectConfigs cliConfig) normalisedTargetStrings
      in
       -- If there's no targets it does not make sense to not be in a project.
       if null targetStrings
@@ -400,45 +406,40 @@ installAction flags@NixStyleFlags{extraFlags, configFlags, installFlags, project
   -- (see `ProjectPlanning.shouldBeLocal`) and that any project or cli configuration will
   -- not apply to them.
   --
-  -- We rectify this here. In the project configuration, we copy projectConfigLocalPackages to a
-  -- new projectConfigSpecificPackage entry for each package corresponding to a target selector.
+  -- We rectify this here. In the configuration of each configuration source, we copy the
+  -- configuration for local packages to the configuration for each package corresponding to a
+  -- target selector.
   --
   -- See #8637 and later #7297, #8909, #7236.
 
   let
-    ProjectConfig
-      { projectConfigBuildOnly =
-        ProjectConfigBuildOnly
-          { projectConfigLogsDir
-          }
-      , projectConfigShared =
-        ProjectConfigShared
-          { projectConfigHcFlavor
-          , projectConfigHcPath
-          , projectConfigHcPkg
-          , projectConfigStoreDir
-          , projectConfigProgPathExtra
-          , projectConfigPackageDBs
-          }
-      , projectConfigLocalPackages =
-        PackageConfig
-          { packageConfigProgramPaths
-          , packageConfigProgramArgs
-          , packageConfigProgramPathExtra
-          }
-      } = config
+    ProjectConfigBuildOnly
+      { projectConfigLogsDir
+      } = projectBuildOnlyConfig config
+    ProjectConfigShared
+      { projectConfigHcFlavor
+      , projectConfigHcPath
+      , projectConfigHcPkg
+      , projectConfigStoreDir
+      , projectConfigProgPathExtra
+      , projectConfigPackageDBs
+      } = projectSharedConfig config
 
     hcFlavor = flagToMaybe projectConfigHcFlavor
     hcPath = flagToMaybe projectConfigHcPath
     hcPkg = flagToMaybe projectConfigHcPkg
-    extraPath = fromNubList packageConfigProgramPathExtra ++ fromNubList projectConfigProgPathExtra
+    programPaths = resolvePackageOption config AnyLocalPackage packageConfigProgramPaths
+    programArgs = resolvePackageOption config AnyLocalPackage packageConfigProgramArgs
+    extraPath =
+      fromNubList (getSearchDirs (resolvePackageOption config AnyLocalPackage packageConfigProgramPathExtra))
+        ++ fromNubList projectConfigProgPathExtra
 
   configProgDb <- prependProgramSearchPath verbosity extraPath [] defaultProgramDb
   let
     -- ProgramDb with directly user specified paths
     preProgDb =
-      userSpecifyPaths (Map.toList (getMapLast packageConfigProgramPaths))
-        . userSpecifyArgss (Map.toList (getMapMappend packageConfigProgramArgs))
+      userSpecifyPaths (Map.toList (getMapLast programPaths))
+        . userSpecifyArgss (Map.toList (getMapMappend programArgs))
         $ configProgDb
 
   -- progDb is a program database with compiler tools configured properly
@@ -472,8 +473,8 @@ installAction flags@NixStyleFlags{extraFlags, configFlags, installFlags, project
           verbosity
           distDirLayout
           (Just compiler)
-          (projectConfigShared config)
-          (projectConfigBuildOnly config)
+          (projectSharedConfig config)
+          (projectBuildOnlyConfig config)
           [ProjectPackageRemoteTarball uri | uri <- uris]
 
     -- check for targets already in env
@@ -569,7 +570,7 @@ withProject
   -> ProjectConfig
   -> [String]
   -> Bool
-  -> IO ([PackageSpecifier UnresolvedSourcePackage], [TargetSelector], ProjectConfig)
+  -> IO ([PackageSpecifier UnresolvedSourcePackage], [TargetSelector], ProjectConfigs)
 withProject verbosity cliConfig targetStrings installLibs = do
   -- First, we need to learn about what's available to be installed.
   baseCtx <- establishProjectBaseContext reducedVerbosity cliConfig InstallCommand
@@ -651,19 +652,19 @@ resolveTargetSelectorsInProjectBaseContext verbosity baseCtx targetStrings targe
 
 withoutProject
   :: Verbosity
-  -> ProjectConfig
+  -> ProjectConfigs
   -> [String]
-  -> IO ([PackageSpecifier UnresolvedSourcePackage], [URI], [TargetSelector], ProjectConfig)
+  -> IO ([PackageSpecifier UnresolvedSourcePackage], [URI], [TargetSelector], ProjectConfigs)
 withoutProject verbosity globalConfig targetStrings = do
   tss <- traverse (parseWithoutProjectTargetSelector verbosity) targetStrings
   let
     ProjectConfigBuildOnly
       { projectConfigLogsDir
-      } = projectConfigBuildOnly globalConfig
+      } = projectBuildOnlyConfig globalConfig
 
     ProjectConfigShared
       { projectConfigStoreDir
-      } = projectConfigShared globalConfig
+      } = projectSharedConfig globalConfig
 
     mlogsDir = flagToMaybe projectConfigLogsDir
     mstoreDir = flagToMaybe projectConfigStoreDir
@@ -701,16 +702,16 @@ withoutProject verbosity globalConfig targetStrings = do
   let config = addLocalConfigToPkgs globalConfig (concatMap woPackageNames tss)
   return (packageSpecifiers, uris, packageTargets, config)
 
-addLocalConfigToPkgs :: ProjectConfig -> [PackageName] -> ProjectConfig
-addLocalConfigToPkgs config pkgs =
-  config
-    { projectConfigSpecificPackage =
-        projectConfigSpecificPackage config
-          <> MapMappend (Map.fromList targetPackageConfigs)
-    }
+addLocalConfigToPkgs :: ProjectConfigs -> [PackageName] -> ProjectConfigs
+addLocalConfigToPkgs (ProjectConfigs sources) pkgs =
+  ProjectConfigs (fmap addLocalConfig sources)
   where
-    localConfig = projectConfigLocalPackages config
-    targetPackageConfigs = map (,localConfig) pkgs
+    addLocalConfig source =
+      source
+        { projectConfigSpecificPackage =
+            projectConfigSpecificPackage source
+              <> MapMappend (Map.fromList (map (,projectConfigLocalPackages source) pkgs))
+        }
 
 targetPkgNames
   :: [PackageSpecifier UnresolvedSourcePackage]

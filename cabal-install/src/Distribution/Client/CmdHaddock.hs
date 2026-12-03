@@ -27,6 +27,7 @@ import Distribution.Client.NixStyleOptions
 import Distribution.Client.ProjectConfig.Types
   ( PackageConfig (..)
   , ProjectConfig (..)
+  , ProjectConfigs (..)
   )
 import Distribution.Client.ProjectOrchestration
 import Distribution.Client.ProjectPlanning
@@ -119,18 +120,19 @@ haddockOptions _ =
       trueArg
   ]
 
-mkConfigAbsolute :: ProjectConfig -> IO ProjectConfig
-mkConfigAbsolute relConfig = do
-  let relPackageConfig = projectConfigLocalPackages relConfig
-  absHaddockOutputDir <- traverse makeAbsolute (packageConfigHaddockOutputDir relPackageConfig)
-  return
-    ( relConfig
-        { projectConfigLocalPackages =
-            relPackageConfig
-              { packageConfigHaddockOutputDir = absHaddockOutputDir
-              }
-        }
-    )
+mkConfigAbsolute :: ProjectConfigs -> IO ProjectConfigs
+mkConfigAbsolute (ProjectConfigs relSources) =
+  ProjectConfigs <$> traverse absLocalHaddockOutputDir relSources
+  where
+    absLocalHaddockOutputDir relSource@ProjectConfig{projectConfigLocalPackages = relPackageConfig} = do
+      absHaddockOutputDir <- traverse makeAbsolute (packageConfigHaddockOutputDir relPackageConfig)
+      return
+        relSource
+          { projectConfigLocalPackages =
+              relPackageConfig
+                { packageConfigHaddockOutputDir = absHaddockOutputDir
+                }
+          }
 
 mkFlagsAbsolute :: NixStyleFlags ClientHaddockFlags -> IO (NixStyleFlags ClientHaddockFlags)
 mkFlagsAbsolute relFlags = do
