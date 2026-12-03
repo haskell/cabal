@@ -109,6 +109,7 @@ import Distribution.Simple.Program.Db
   ( ProgramDb (..)
   , lookupProgramByName
   , prependProgramSearchPath
+  , reuseConfiguredPrograms
   , updateConfiguredProgs
   , userSpecifiedPath
   )
@@ -1652,7 +1653,9 @@ mkProgramDb :: VerbosityHandles -> ConfigFlags -> ProgramDb -> IO ProgramDb
 mkProgramDb verbHandles cfg initialProgramDb = do
   -- See (B), (E) and (P) in Note [Program search paths]
   programDb <- prependProgramSearchPath verbosity searchpath [] initialProgramDb
-  pure
+  -- The programs that are already configured in the initial program database
+  -- are only kept if this configuration leads to the same programs.
+  reuseConfiguredPrograms verbosity
     . userSpecifyArgss (configProgramArgs cfg)
     . userSpecifyPaths (configProgramPaths cfg)
     $ programDb

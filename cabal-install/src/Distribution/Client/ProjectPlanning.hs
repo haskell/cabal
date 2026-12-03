@@ -1722,8 +1722,8 @@ elaborateInstallPlan
           }
 
       toolchainProgNames = Cabal.compilerToolchainProgramNames compiler
-      (toolchainProgs, otherCompilerProgs) =
-        partition
+      toolchainProgs =
+        filter
           ((`Set.member` toolchainProgNames) . programId)
           (configuredPrograms compilerProgDb)
 
@@ -2443,8 +2443,9 @@ elaborateInstallPlan
             -- the toolchain programs (e.g. ghc, ghc-pkg, gcc) are those found
             -- when configuring them at the project level, which already took
             -- the user-supplied locations into account.
-            -- For the other programs, the user-supplied locations for the
-            -- package take precedence over the project-level ones.
+            -- The other programs configured at the project level are reused
+            -- for the package unless its own configuration leads to other
+            -- programs (see 'reuseConfiguredPrograms').
             elabProgramPaths =
               Map.fromList
                 [ (programId prog, programPath prog)
@@ -2453,10 +2454,6 @@ elaborateInstallPlan
                 <> Map.withoutKeys
                   (getMapLast (perPkgOption pkgid packageConfigProgramPaths))
                   toolchainProgNames
-                <> Map.fromList
-                  [ (programId prog, programPath prog)
-                  | prog <- otherCompilerProgs
-                  ]
 
             elabProgramArgs =
               -- Workaround for <https://github.com/haskell/cabal/issues/4010>
@@ -4448,27 +4445,20 @@ setupHsRegisterFlags
 
 setupHsHaddockFlags
   :: ElaboratedConfiguredPackage
-  -> ElaboratedSharedConfig
   -> BuildTimeSettings
   -> Cabal.CommonSetupFlags
   -> Cabal.HaddockFlags
 setupHsHaddockFlags
   (ElaboratedConfiguredPackage{..})
-  (ElaboratedSharedConfig{..})
-  _buildTimeSettings
+  BuildTimeSettings
+    { buildSettingHaddockProgramPaths
+    , buildSettingHaddockProgramArgs
+    }
   common =
     Cabal.HaddockFlags
       { haddockCommonFlags = common
-      , haddockProgramPaths =
-          case lookupProgram haddockProgram pkgConfigCompilerProgs of
-            Nothing -> mempty
-            Just prg ->
-              [
-                ( programName haddockProgram
-                , locationPath (programLocation prg)
-                )
-              ]
-      , haddockProgramArgs = mempty -- unused, set at configure time
+      , haddockProgramPaths = buildSettingHaddockProgramPaths
+      , haddockProgramArgs = buildSettingHaddockProgramArgs
       , haddockHoogle = toFlag elabHaddockHoogle
       , haddockHtml = toFlag elabHaddockHtml
       , haddockHtmlLocation = maybeToFlag elabHaddockHtmlLocation

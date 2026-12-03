@@ -600,6 +600,10 @@ data BuildTimeSettings = BuildTimeSettings
   , buildSettingIgnoreExpiry :: Bool
   , buildSettingProgPathExtra :: [FilePath]
   , buildSettingHaddockOpen :: Bool
+  , buildSettingHaddockProgramPaths :: [(String, FilePath)]
+  -- ^ Program locations for running @haddock@ on every package.
+  , buildSettingHaddockProgramArgs :: [(String, [String])]
+  -- ^ Program arguments for running @haddock@ on every package.
   , buildSettingBuildTimings :: Bool
   }
   deriving (Generic)
@@ -629,6 +633,8 @@ instance NFData BuildTimeSettings where
       , buildSettingIgnoreExpiry
       , buildSettingProgPathExtra
       , buildSettingHaddockOpen
+      , buildSettingHaddockProgramPaths
+      , buildSettingHaddockProgramArgs
       , buildSettingBuildTimings
       } =
       rnf
@@ -652,5 +658,7 @@ instance NFData BuildTimeSettings where
         , rnf buildSettingIgnoreExpiry
         , rnf buildSettingProgPathExtra
         , rnf buildSettingHaddockOpen
+        , rnf buildSettingHaddockProgramPaths
+        , rnf buildSettingHaddockProgramArgs
         , rnf buildSettingBuildTimings
         ]

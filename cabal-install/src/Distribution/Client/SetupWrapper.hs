@@ -163,7 +163,6 @@ import Distribution.Utils.NubList
   ( toNubListR
   )
 import Distribution.Types.LocalBuildInfo ( LocalBuildInfo )
-import qualified Distribution.Types.LocalBuildInfo as LBI
 import Distribution.Verbosity
 import Distribution.Client.Errors
 import qualified Distribution.Client.InLibrary as InLibrary
@@ -787,7 +786,7 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
     LibraryMethod (InLibraryConfigureArgs elabSharedConfig elabReadyPkg ipiTVar) -> do
       -- Start from the project-level compiler ProgramDb with the default
       -- program search path; 'mkProgramDb' below prepends the search
-      -- directories of the package. See (2)(a) in Note [Constructing the ProgramDb].
+      -- directories of the package. See (2) in Note [Constructing the ProgramDb].
       baseProgDb <- setupProgramDb verbosity options []
       setupProgDb <-
         -- Restore the unconfigured programs (see (1) in
@@ -799,7 +798,7 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
       -- @ghc-pkg@ to obtain it.
       -- in Distribution.Client.ProjectBuilding.
       ipi <- readTVarIO ipiTVar
-      lbi0 <-
+      lbi <-
         InLibrary.configure
           (InLibrary.libraryConfigureInputsFromElabPackage
              verbHandles
@@ -811,15 +810,7 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
              extraArgs
           )
           flags
-      let progs0 = LBI.withPrograms lbi0
-      -- See (2)(b) in Note [Constructing the ProgramDb]
-      progs1 <- updatePathProgDb verbosity progs0
-      let
-          lbi =
-            lbi0
-              { LBI.withPrograms = progs1
-              }
-          mbWorkDir = useWorkingDir options
+      let mbWorkDir = useWorkingDir options
           distPref = useDistPref options
       -- Write the LocalBuildInfo to disk. This is needed, for instance, if we
       -- skip re-configuring; we retrieve the LocalBuildInfo stored on disk from
@@ -856,8 +847,14 @@ things:
 
         (a) The compiler programs (ghc, ghc-pkg, haddock, hsc2hs, ...) that were
             already configured at the project level appear in 'configuredProgs'.
-            The 'configureAllKnownPrograms' call inside the Cabal per-package
-            'configureFinal' skips them, saving redundant work.
+            'mkProgramDb' keeps them unless the configuration of the package
+            (e.g. a location for the program) leads to another program (see
+            'reuseConfiguredPrograms'), so that the
+            'configureAllKnownPrograms' call inside the Cabal per-package
+            'configureFinal' only configures them again when needed, with their
+            compiler-specific 'Program'. A build tool of the package of the
+            same name replaces them: see (B) in Note [Program search paths]
+            in Distribution.Simple.Configure.
 
         (b) Builtin preprocessors (e.g. alex, happy) are NOT configured at the
             project level; restoring them here means the call to
@@ -869,14 +866,10 @@ things:
             hsc2hs next to ghc, gcc from the GHC settings file), rather than
             as plain builtin programs.
 
-  (2)
-    (a) We replace the program search path of the compiler program database
-        with the program search path of the package.
-        See Note [Program search paths] in Distribution.Simple.Configure.
-
-    (b) The build tools of the package may be used at compile time (e.g. with a
-        Template Haskell splice), so we include them in the search paths of the
-        compiler program database: see 'updatePathProgDb'.
+  (2) We replace the program search path of the compiler program database
+      with the program search path of the package, which includes its build
+      tools, as these may be used at compile time (e.g. with a Template Haskell
+      splice). See Note [Program search paths] in Distribution.Simple.Configure.
 -}
 
 -- ------------------------------------------------------------
