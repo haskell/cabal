@@ -812,9 +812,6 @@ exceptionMessage e = case e of
       [ "The ecosystem doesn't support building packages with just bytecode libraries yet."
       , "If you have run into this error, please comment on issue #<TODO>"
       ]
-  ShellDirectoryUnexpectedOutput dir out ->
-    "Asked for the directory "
-      ++ dir
-      ++ ", sh printed "
-      ++ show out
-      ++ " where one line was expected."
+  ShellDirectoryUnexpectedOutput dir ->
+    "./configure failed: 'sh' could not resolve the directory "
+      ++ show dir ++ "."
