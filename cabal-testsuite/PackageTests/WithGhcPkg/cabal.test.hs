@@ -29,3 +29,12 @@ main = do
         -- Adding --with-hc-pkg must override that lookup and use the real
         -- tool even though the configured compiler still lives in fakeDir.
         cabal "v2-build" ["-w", fakeGhc, "--with-hc-pkg", realGhcPkg, "all"]
+
+        -- --with-ghc-pkg must override the lookup in the same way.
+        cabal "v2-build" ["-w", fakeGhc, "--with-ghc-pkg", realGhcPkg, "all"]
+
+        -- So must ghc-pkg-location in the project file.
+        liftIO $
+            writeFile (testCurrentDir env </> "cabal.project") $
+                "packages: .\nprogram-locations\n  ghc-pkg-location: " ++ realGhcPkg ++ "\n"
+        cabal "v2-build" ["-w", fakeGhc, "all"]

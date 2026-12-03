@@ -609,6 +609,14 @@ configureCompiler
     --     (e.g. hsc2hs, haddock, ar, ld...).
     --
     -- See Note [Caching the result of configuring the compiler]
+    --
+    -- 'configCompilerProgDb' configures ghc-pkg. It can't see the location
+    -- that the user gave for ghc-pkg with @--with-ghc-pkg@ or
+    -- @ghc-pkg-location@, because 'clearUnconfiguredPrograms' drops it, and
+    -- applying the user's locations again afterwards doesn't change a
+    -- program that is already configured. So that location is passed in the
+    -- same way as @--with-hc-pkg@, which takes precedence over it
+    -- (see #12694).
     finalProgDb <-
       liftIO $ do
         progDb <-
@@ -616,7 +624,7 @@ configureCompiler
             verbosity
             hc
             (clearUnconfiguredPrograms hcProgDb)
-            hcPkg
+            (hcPkg <|> lookup "ghc-pkg" userProgramPaths)
         -- Re-apply the user-supplied program locations: 'configCompilerProgDb'
         -- drops the unconfigured programs (along with any user-specified
         -- locations) and re-adds the toolchain programs (gcc, ar, ld, ...)
