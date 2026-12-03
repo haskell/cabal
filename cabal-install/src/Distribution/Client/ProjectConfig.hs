@@ -74,6 +74,7 @@ module Distribution.Client.ProjectConfig
     -- * Checking configuration
   , checkBadPerPackageCompilerPaths
   , BadPerPackageCompilerPaths (..)
+  , toolchainProgramPaths
 
     -- * Globals
   , maxNumFetchJobs
@@ -190,6 +191,7 @@ import Distribution.Simple.InstallDirs
   )
 import Distribution.Simple.Program
   ( ConfiguredProgram (..)
+  , ToolchainProgramNames
   )
 import Distribution.Simple.Setup
   ( Flag
@@ -1948,23 +1950,35 @@ renderBadPerPackageCompilerPaths _ = error "renderBadPerPackageCompilerPaths"
 -- programs used by the compiler as these have to be the same for each set of
 -- packages.
 --
--- We cannot check this until we know which programs the compiler uses, which
--- in principle is not until we've configured the compiler.
---
 -- Throws 'BadPerPackageCompilerPaths'
 checkBadPerPackageCompilerPaths
-  :: [ConfiguredProgram]
-  -> Map PackageName PackageConfig
+  :: ToolchainProgramNames
+  -> ProjectConfigs
   -> IO ()
-checkBadPerPackageCompilerPaths compilerPrograms packagesConfig =
+checkBadPerPackageCompilerPaths compProgNames (ProjectConfigs sources) =
   case [ (pkgname, progname)
-       | let compProgNames = Set.fromList (map programId compilerPrograms)
-       , (pkgname, pkgconf) <- Map.toList packagesConfig
+       | source <- toList sources
+       , (pkgname, pkgconf) <- Map.toList (getMapMappend (projectConfigSpecificPackage source))
        , progname <- Map.keys (getMapLast (packageConfigProgramPaths pkgconf))
        , progname `Set.member` compProgNames
        ] of
     [] -> return ()
     ps -> throwIO (BadPerPackageCompilerPaths ps)
+
+-- | The locations of the programs of the compiler toolchain specified by the
+-- project configuration.
+--
+-- The toolchain must be the same for all packages, so a location given at the
+-- top level of the project (recorded as configuration for local packages)
+-- applies to all packages.
+toolchainProgramPaths
+  :: ToolchainProgramNames
+  -> ProjectConfigs
+  -> Map String FilePath
+toolchainProgramPaths toolchainProgNames projectConfig =
+  Map.restrictKeys
+    (getMapLast (resolvePackageOption projectConfig AnyLocalPackage packageConfigProgramPaths))
+    toolchainProgNames
 
 -- | Filter out non-top-level project configs.
 onlyTopLevelProvenance :: Set ProjectConfigProvenance -> Set ProjectConfigProvenance

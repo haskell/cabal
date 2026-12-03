@@ -542,11 +542,11 @@ configureCompiler
     }
   projectConfig = do
     let fileMonitorCompiler = newFileMonitor $ distProjectCacheFile "compiler"
+        -- 'toolchainProgramPaths' cannot be used yet: the toolchain is only
+        -- known once the compiler is configured.
         userProgramPaths =
           getMapLast $
             resolvePackageOption projectConfig AnyLocalPackage packageConfigProgramPaths
-        userPaths :: ProgramDb -> ProgramDb
-        userPaths = userSpecifyPaths (Map.toList userProgramPaths)
         progPathExtra =
           getSearchDirs $
             resolvePackageOption projectConfig AnyLocalPackage packageConfigProgramPathExtra
@@ -572,7 +572,7 @@ configureCompiler
             let addPaths pathList = prependProgramSearchPath verbosity (fromNubList pathList) []
             addPaths projectConfigProgPathExtra defaultProgramDb
               >>= addPaths progPathExtra
-              <&> userPaths
+              <&> userSpecifyPaths (Map.toList userProgramPaths)
           result@(_, _, progdb') <-
             liftIO $
               Cabal.configCompiler
@@ -594,23 +594,29 @@ configureCompiler
     --  1. Call 'clearUnconfiguredPrograms' to ensure the consistency between
     --     the first run (in-memory) and when deserialising from cache.
     --  2. Add on auxiliary unconfigured programs to the ProgramDb
-    --     (e.g. hsc2hs, haddock, ar, ld...).
+    --     (e.g. ghc-pkg, hsc2hs, haddock, ar, ld...).
+    --  3. Record the user-specified locations of these programs: for the
+    --     toolchain programs, those of the project as a whole, and for the
+    --     other programs, those given for all packages. Then configure the
+    --     programs that must be configured up-front (e.g. ghc-pkg).
     --
     -- See Note [Caching the result of configuring the compiler]
+    let toolchainProgNames = Cabal.compilerToolchainProgramNames hc
+        compilerProgramPaths =
+          toolchainProgramPaths toolchainProgNames projectConfig
+            <> Map.withoutKeys
+              (getMapLast (resolvePackageOption projectConfig AnyPackage packageConfigProgramPaths))
+              toolchainProgNames
     finalProgDb <-
-      liftIO $ do
-        progDb <-
-          Cabal.configCompilerProgDb
-            verbosity
-            hc
-            (clearUnconfiguredPrograms hcProgDb)
-            hcPkg
-        -- Re-apply the user-supplied program locations: 'configCompilerProgDb'
-        -- drops the unconfigured programs (along with any user-specified
-        -- locations) and re-adds the toolchain programs (gcc, ar, ld, ...)
-        -- without them. Without this, @--with-gcc@ and the @program-locations@
-        -- section would have no effect (see #11881).
-        return $ userPaths progDb
+      liftIO $
+        Cabal.configCompilerPrograms
+          verbosity
+          hc
+          ( userSpecifyPaths (Map.toList compilerProgramPaths)
+              . Cabal.addCompilerPrograms hc
+              $ clearUnconfiguredPrograms hcProgDb
+          )
+          hcPkg
     return (hc, plat, finalProgDb)
     where
       ProjectConfigShared
@@ -644,7 +650,7 @@ contains a 'ProgramDb'):
 To solve this, we cache the ProgramDb containing the compiler (which will be
 a configured program, hence properly serialised/deserialised), and then
 re-compute any attendant unconfigured programs (such as hc-pkg, haddock or build
-tools such as ar, ld) using 'configCompilerProgDb'.
+tools such as ar, ld) using 'addCompilerPrograms' and 'configCompilerPrograms'.
 We also call 'clearUnconfiguredPrograms' on the ProgramDb returned by
 'rerunIfChanged', so that the first-run (in-memory) result behaves the same as
 the cache hit result: always drop unconfigured programs.
@@ -690,6 +696,11 @@ rebuildInstallPlan
   -> CabalDirLayout
   -> ProjectConfigs
   -> [PackageSpecifier UnresolvedSourcePackage]
+  -> Set PackageName
+  -- ^ packages that are not local to the project, but that get the
+  -- configuration for local packages: see
+  -- Note [CmdInstall and project local packages] in
+  -- "Distribution.Client.CmdInstall"
   -> Maybe InstalledPackageIndex
   -> IO
       ( ElaboratedInstallPlan -- with store packages
@@ -707,7 +718,7 @@ rebuildInstallPlan
     }
   CabalDirLayout
     { cabalStoreDirLayout
-    } = \projectConfig@(ProjectConfigs sources) localPackages mbInstalledPackages ->
+    } = \projectConfig@(ProjectConfigs sources) localPackages localConfigPackages mbInstalledPackages ->
     runRebuild distProjectRootDirectory $ do
       progsearchpath <- liftIO getSystemSearchPath
       let projectConfigMonitored =
@@ -720,7 +731,7 @@ rebuildInstallPlan
         fileMonitorImprovedPlan
         -- react to changes in the project config,
         -- the package .cabal files and the path
-        (projectConfigMonitored, localPackages, progsearchpath)
+        (projectConfigMonitored, localPackages, localConfigPackages, progsearchpath)
         $ do
           -- And so is the elaborated plan that the improved plan based on
           (elaboratedPlan, elaboratedShared, totalIndexState, activeRepos) <-
@@ -729,6 +740,7 @@ rebuildInstallPlan
               fileMonitorElaboratedPlan
               ( projectConfigMonitored
               , localPackages
+              , localConfigPackages
               , progsearchpath
               )
               $ do
@@ -749,6 +761,7 @@ rebuildInstallPlan
                     pkgConfigDB
                     solverPlan
                     localPackages
+                    localConfigPackages
 
                 phaseMaintainPlanOutputs elaboratedPlan elaboratedShared
                 return (elaboratedPlan, elaboratedShared, totalIndexState, activeRepos)
@@ -794,15 +807,15 @@ rebuildInstallPlan
         :: ProjectConfigs
         -> (Compiler, Platform, ProgramDb)
         -> Rebuild ()
-      phaseConfigurePrograms projectConfig (_, _, compilerProgDb) = do
+      phaseConfigurePrograms projectConfig (compiler, _, _) = do
         -- Users are allowed to specify program locations independently for
         -- each package (e.g. to use a particular version of a pre-processor
         -- for some packages). However they cannot do this for the compiler
         -- itself as that's just not going to work. So we check for this.
         liftIO $
           checkBadPerPackageCompilerPaths
-            (configuredPrograms compilerProgDb)
-            (getMapMappend (foldMap projectConfigSpecificPackage (projectConfigs projectConfig)))
+            (Cabal.compilerToolchainProgramNames compiler)
+            projectConfig
 
       -- TODO: [required eventually] find/configure other programs that the
       -- user specifies.
@@ -920,6 +933,7 @@ rebuildInstallPlan
         -> Maybe PkgConfigDb
         -> SolverInstallPlan
         -> [PackageSpecifier (SourcePackage (PackageLocation loc))]
+        -> Set PackageName
         -> Rebuild
             ( ElaboratedInstallPlan
             , ElaboratedSharedConfig
@@ -929,7 +943,8 @@ rebuildInstallPlan
         (compiler, platform, compilerProgDb)
         pkgConfigDB
         solverPlan
-        localPackages = do
+        localPackages
+        localConfigPackages = do
           liftIO $ debug verbosity "Elaborating the install plan..."
 
           sourcePackageHashes <-
@@ -943,7 +958,14 @@ rebuildInstallPlan
           let installDirs = fmap Cabal.fromFlag $ fmap Flag defaultInstallDirs <> projectConfigInstallDirs projectConfigShared
           -- Configure the compiler ProgramDb now (once for the entire project),
           -- to avoid repeatedly doing this once per package.
-          configuredCompilerProgDb <- liftIO $ configureAllKnownPrograms verbosity compilerProgDb
+          --
+          -- Only the configured programs are retained, so that the result is
+          -- the same as when it is deserialised from the cache.
+          -- See Note [Caching the result of configuring the compiler].
+          configuredCompilerProgDb <-
+            liftIO $
+              clearUnconfiguredPrograms
+                <$> configureAllKnownPrograms verbosity compilerProgDb
           (elaboratedPlan, elaboratedShared) <-
             liftIO . runLogProgress verbosity $
               elaborateInstallPlan
@@ -956,6 +978,7 @@ rebuildInstallPlan
                 cabalStoreDirLayout
                 solverPlan
                 localPackages
+                localConfigPackages
                 sourcePackageHashes
                 installDirs
                 projectConfig
@@ -1658,6 +1681,8 @@ elaborateInstallPlan
   -> StoreDirLayout
   -> SolverInstallPlan
   -> [PackageSpecifier (SourcePackage (PackageLocation loc))]
+  -> Set PackageName
+  -- ^ see 'rebuildInstallPlan'
   -> Map PackageId PackageSourceHash
   -> InstallDirs.InstallDirTemplates
   -> ProjectConfigs
@@ -1672,6 +1697,7 @@ elaborateInstallPlan
   storeDirLayout@StoreDirLayout{storePackageDBStack}
   solverPlan
   localPackages
+  localConfigPackages
   sourcePackageHashes
   defaultInstallDirs
   projectConfig = do
@@ -1694,6 +1720,12 @@ elaborateInstallPlan
                 | SolverInstallPlan.Configured pkg <- SolverInstallPlan.toList solverPlan
                 ]
           }
+
+      toolchainProgNames = Cabal.compilerToolchainProgramNames compiler
+      (toolchainProgs, otherCompilerProgs) =
+        partition
+          ((`Set.member` toolchainProgNames) . programId)
+          (configuredPrograms compilerProgDb)
 
       preexistingInstantiatedPkgs :: Map UnitId FullUnitId
       preexistingInstantiatedPkgs =
@@ -2407,16 +2439,23 @@ elaborateInstallPlan
 
             elabDumpBuildInfo = perPkgOptionFlag NoDumpBuildInfo pkgid packageConfigDumpBuildInfo
 
-            -- Combine the configured compiler prog settings with the user-supplied
-            -- config. The user-supplied program locations take precedence over
-            -- the locations we discovered while configuring the compiler: this
-            -- is what makes @--with-gcc@ and the @program-locations@ section in
-            -- the config file win over the C compiler that GHC was built with.
+            -- The toolchain is the same for all packages: the locations of
+            -- the toolchain programs (e.g. ghc, ghc-pkg, gcc) are those found
+            -- when configuring them at the project level, which already took
+            -- the user-supplied locations into account.
+            -- For the other programs, the user-supplied locations for the
+            -- package take precedence over the project-level ones.
             elabProgramPaths =
-              getMapLast (perPkgOption pkgid packageConfigProgramPaths)
+              Map.fromList
+                [ (programId prog, programPath prog)
+                | prog <- toolchainProgs
+                ]
+                <> Map.withoutKeys
+                  (getMapLast (perPkgOption pkgid packageConfigProgramPaths))
+                  toolchainProgNames
                 <> Map.fromList
                   [ (programId prog, programPath prog)
-                  | prog <- configuredPrograms compilerProgDb
+                  | prog <- otherCompilerProgs
                   ]
 
             elabProgramArgs =
@@ -2503,7 +2542,7 @@ elaborateInstallPlan
 
       perPkgTarget :: Package pkg => pkg -> PackageOptionTarget
       perPkgTarget pkg
-        | isLocalToProject pkg = LocalPackage (packageName pkg)
+        | hasLocalConfig pkg = LocalPackage (packageName pkg)
         | otherwise = NonLocalPackage (packageName pkg)
 
       inplacePackageDbs =
@@ -2529,6 +2568,12 @@ elaborateInstallPlan
             SolverInstallPlan.reverseDependencyClosure
               solverPlan
               (map PlannedId (Set.toList pkgsLocalToProject))
+
+      -- Whether the configuration for local packages applies to a package.
+      hasLocalConfig :: Package pkg => pkg -> Bool
+      hasLocalConfig pkg =
+        isLocalToProject pkg
+          || Set.member (packageName pkg) localConfigPackages
 
       isLocalToProject :: Package pkg => pkg -> Bool
       isLocalToProject pkg =

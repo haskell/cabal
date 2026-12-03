@@ -2234,6 +2234,7 @@ planProject testdir cliConfig = do
       cabalDirLayout
       projectConfig
       localPackages
+      mempty
       Nothing
 
   return

@@ -60,6 +60,10 @@ module Distribution.Simple.Configure
   , compilerPrograms
   , configCompilerAuxEx
   , configCompilerProgDb
+  , addCompilerPrograms
+  , configCompilerPrograms
+  , restoreCompilerProgDb
+  , compilerToolchainProgramNames
   , computeEffectiveProfiling
   , adjustBuildOptions
   , buildOptionsAdjustmentWarnings
@@ -2873,7 +2877,8 @@ configCompiler mbFlavor hcPath progdb verbosity = do
   return (comp, fromMaybe buildPlatform maybePlatform, programDb)
 
 -- | Configure programs associated to the compiler, such as @hc-pkg@, @haddock@
--- and toolchain program such as @ar@, @ld@.
+-- and toolchain program such as @ar@, @ld@:
+-- see 'addCompilerPrograms' and 'configCompilerPrograms'.
 configCompilerProgDb
   :: Verbosity
   -> Compiler
@@ -2882,10 +2887,55 @@ configCompilerProgDb
   -> Maybe FilePath
   -- ^ user-specified @hc-pkg@ path (optional)
   -> IO ProgramDb
-configCompilerProgDb verbosity comp hcProgDb hcPkgPath = do
+configCompilerProgDb verbosity comp hcProgDb hcPkgPath =
+  configCompilerPrograms verbosity comp (addCompilerPrograms comp hcProgDb) hcPkgPath
+
+-- | Given a program database containing the configured compiler, add the
+-- programs associated to the compiler, such as @hc-pkg@, @haddock@ and
+-- toolchain programs such as @ar@, @ld@, as unconfigured programs.
+--
+-- User-specified locations and arguments already recorded in the program
+-- database for these programs are preserved. More can be given afterwards
+-- (with 'userSpecifyPath' or 'userSpecifyArgs'), before calling
+-- 'configCompilerPrograms'.
+addCompilerPrograms :: Compiler -> ProgramDb -> ProgramDb
+addCompilerPrograms comp hcProgDb =
   case compilerFlavor comp of
-    GHC -> GHC.compilerProgramDb verbosity comp hcProgDb hcPkgPath
-    _ -> return hcProgDb
+    GHC -> GHC.addCompilerPrograms comp hcProgDb
+    _ -> hcProgDb
+
+-- | Configure the programs associated to the compiler that must be configured
+-- up-front, such as @hc-pkg@.
+configCompilerPrograms
+  :: Verbosity
+  -> Compiler
+  -> ProgramDb
+  -- ^ must come from 'addCompilerPrograms' for this compiler
+  -> Maybe FilePath
+  -- ^ user-specified @hc-pkg@ path (optional), overriding any location of
+  -- @hc-pkg@ recorded in the program database
+  -> IO ProgramDb
+configCompilerPrograms verbosity comp progdb hcPkgPath =
+  case compilerFlavor comp of
+    GHC -> GHC.configureCompilerPrograms verbosity comp progdb hcPkgPath
+    _ -> return progdb
+
+-- | The names of the programs in a compiler's toolchain.
+compilerToolchainProgramNames :: Compiler -> ToolchainProgramNames
+compilerToolchainProgramNames comp =
+  case compilerFlavor comp of
+    GHC -> GHC.toolchainProgramNames
+    flavour ->
+      error $
+        "compilerToolchainProgramNames: unsupported compiler " ++ prettyShow flavour
+
+-- | 'restoreProgramDb' for a program database that contains the configured
+-- compiler: the given programs (e.g. 'builtinPrograms') are restored, as well
+-- as the programs associated to the compiler (see 'addCompilerPrograms'),
+-- which take precedence.
+restoreCompilerProgDb :: Compiler -> [Program] -> ProgramDb -> ProgramDb
+restoreCompilerProgDb comp progs =
+  addCompilerPrograms comp . restoreProgramDb progs
 
 -- -----------------------------------------------------------------------------
 -- Testing C lib and header dependencies

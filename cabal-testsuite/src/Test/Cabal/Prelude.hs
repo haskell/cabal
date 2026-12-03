@@ -194,6 +194,27 @@ addToPath exe_dir action = do
   let new_env = ("PATH", Just newpath) : testEnvironment env
   withEnv new_env action
 
+-- | Write an executable shell script that runs the given program with the
+-- arguments it is passed.
+writeProgramWrapper
+  :: FilePath
+  -- ^ path of the script
+  -> FilePath
+  -- ^ program to run
+  -> IO ()
+writeProgramWrapper wrapper prog = do
+  writeFile wrapper $
+    unlines
+      [ "#!/bin/sh"
+      , "exec " ++ shellQuote prog ++ " \"$@\""
+      ]
+  perms <- getPermissions wrapper
+  setPermissions wrapper (setOwnerExecutable True perms)
+
+-- | Quote a string for a POSIX shell.
+shellQuote :: String -> String
+shellQuote s = "'" ++ concatMap (\c -> if c == '\'' then "'\\''" else [c]) s ++ "'"
+
 -- HACK please don't use me
 withEnvFilter :: (String -> Bool) -> TestM a -> TestM a
 withEnvFilter p = withReaderT (\env -> env{testEnvironment = filter (p . fst) (testEnvironment env)})

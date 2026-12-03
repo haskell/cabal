@@ -359,7 +359,7 @@ withContextAndSelectors verbosity noTargets kind flags@NixStyleFlags{..} targetS
       return (ProjectContext, ctx)
     withoutProject mkTmpDir globalConfig = do
       distDirLayout <- establishDummyDistDirLayout verbosity (singletonProjectConfigs globalConfig <> singletonProjectConfigs cliConfig) =<< mkTmpDir
-      ctx <- establishDummyProjectBaseContext verbosity (singletonProjectConfigs globalConfig <> singletonProjectConfigs cliConfig) distDirLayout [] cmd
+      ctx <- establishDummyProjectBaseContext verbosity (singletonProjectConfigs globalConfig <> singletonProjectConfigs cliConfig) distDirLayout [] mempty cmd
       return (GlobalContext, ctx)
 
     scriptConfig :: ProjectConfig -> ProjectConfigs -> ProjectConfigs
@@ -375,7 +375,7 @@ withContextAndSelectors verbosity noTargets kind flags@NixStyleFlags{..} targetS
       let cfg = scriptConfig globalConfig (singletonProjectConfigs mempty)
       rootDir <- ensureScriptCacheDirectory verbosity script
       distDirLayout <- establishDummyDistDirLayout verbosity cfg rootDir
-      establishDummyProjectBaseContext verbosity cfg distDirLayout [] cmd
+      establishDummyProjectBaseContext verbosity cfg distDirLayout [] mempty cmd
 
     scriptOrError script err = do
       exists <- doesFileExist script
