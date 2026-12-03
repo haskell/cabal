@@ -39,6 +39,9 @@ module Distribution.Simple.GHC
   , configure
   , configureCompiler
   , compilerProgramDb
+  , addCompilerPrograms
+  , configureCompilerPrograms
+  , toolchainProgramNames
   , getInstalledPackages
   , getInstalledPackagesMonitorFiles
   , getPackageDBContents
@@ -84,6 +87,7 @@ import Control.Arrow ((***))
 import Control.Monad (forM_)
 import qualified Data.Map as Map
 import Data.Maybe (fromJust)
+import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Distribution.CabalSpecVersion
 import Distribution.InstalledPackageInfo (InstalledPackageInfo)
@@ -267,11 +271,8 @@ configureCompiler verbosity hcPath conf0 = do
   return (comp, compPlatform, progdb1)
 
 -- | Given a configured @ghc@ program, configure auxiliary programs such
--- as @ghc-pkg@ or @haddock@, as well as toolchain programs such as @ar@, @ld@,
--- based on:
---
---  - the location of the @ghc@ executable,
---  - toolchain information in the GHC settings file.
+-- as @ghc-pkg@ or @haddock@, as well as toolchain programs such as @ar@, @ld@:
+-- see 'addCompilerPrograms' and 'configureCompilerPrograms'.
 compilerProgramDb
   :: Verbosity
   -> Compiler
@@ -279,68 +280,95 @@ compilerProgramDb
   -> Maybe FilePath
   -- ^ user-specified @ghc-pkg@ path (optional)
   -> IO ProgramDb
-compilerProgramDb verbosity comp progdb1 hcPkgPath = do
-  -- Likewise we try to find the matching hsc2hs and haddock programs.
-  let hsc2hsProgram' =
-        hsc2hsProgram
-          { programFindLocation = guessHsc2hsFromGhcPath ghcProg
-          }
-      haddockProgram' =
-        haddockProgram
-          { programFindLocation = guessHaddockFromGhcPath ghcProg
-          }
-      hpcProgram' =
-        hpcProgram
-          { programFindLocation = guessHpcFromGhcPath ghcProg
-          }
-      runghcProgram' =
-        runghcProgram
-          { programFindLocation = guessRunghcFromGhcPath ghcProg
-          }
-      ghcPkgProgram' =
-        ghcPkgProgram
-          { programFindLocation = guessGhcPkgFromGhcPath ghcProg
-          }
-      progdb2 =
-        -- The knownPrograms are populated before userMaybeSpecifyPath
-        -- in the case that ProgramDb has been restored from a cache and is empty
-        -- See #11373 for where this went wrong before
-        userMaybeSpecifyPath "ghc-pkg" hcPkgPath $
-          addKnownProgram haddockProgram' $
-            addKnownProgram hsc2hsProgram' $
-              addKnownProgram hpcProgram' $
-                addKnownProgram runghcProgram' $
-                  addKnownProgram
-                    ghcPkgProgram'
-                    progdb1
+compilerProgramDb verbosity comp progdb hcPkgPath =
+  configureCompilerPrograms verbosity comp (addCompilerPrograms comp progdb) hcPkgPath
 
-      ghcProg = fromJust $ lookupProgram ghcProgram progdb1
-      ghcVersion = compilerVersion comp
+-- | Given a 'ProgramDb' containing a configured @ghc@ program, add the
+-- programs used by GHC as unconfigured programs: auxiliary programs such as
+-- @ghc-pkg@ or @haddock@, and toolchain programs such as @ar@, @ld@.
+-- Their locations are found based on:
+--
+--  - the location of the @ghc@ executable,
+--  - toolchain information in the GHC settings file.
+--
+-- User-specified locations and arguments already recorded in the 'ProgramDb'
+-- for these programs are preserved. More can be given afterwards (with
+-- 'userSpecifyPath' or 'userSpecifyArgs'), before calling
+-- 'configureCompilerPrograms'.
+addCompilerPrograms :: Compiler -> ProgramDb -> ProgramDb
+addCompilerPrograms comp progdb =
+  -- configure gcc, ld, ar etc... based on the paths stored
+  -- in the GHC settings file
+  Internal.configureToolchain
+    (ghcVersionImplInfo (compilerVersion comp))
+    ghcProg
+    (compilerProperties comp)
+    . addKnownProgram
+      haddockProgram
+        { programFindLocation = guessHaddockFromGhcPath ghcProg
+        }
+    . addKnownProgram
+      hsc2hsProgram
+        { programFindLocation = guessHsc2hsFromGhcPath ghcProg
+        }
+    . addKnownProgram
+      hpcProgram
+        { programFindLocation = guessHpcFromGhcPath ghcProg
+        }
+    . addKnownProgram
+      runghcProgram
+        { programFindLocation = guessRunghcFromGhcPath ghcProg
+        }
+    . addKnownProgram (ghcPkgProgramFor ghcProg)
+    $ progdb
+  where
+    ghcProg = fromJust $ lookupProgram ghcProgram progdb
 
-      -- configure gcc, ld, ar etc... based on the paths stored
-      -- in the GHC settings file
-      progdb3 =
-        Internal.configureToolchain
-          (ghcVersionImplInfo ghcVersion)
-          ghcProg
-          (compilerProperties comp)
-          progdb2
-
+-- | Configure @ghc-pkg@, checking that its version matches that of @ghc@.
+configureCompilerPrograms
+  :: Verbosity
+  -> Compiler
+  -> ProgramDb
+  -- ^ must come from 'addCompilerPrograms' for this compiler
+  -> Maybe FilePath
+  -- ^ user-specified @ghc-pkg@ path (optional), overriding any location
+  -- of @ghc-pkg@ recorded in the 'ProgramDb'
+  -> IO ProgramDb
+configureCompilerPrograms verbosity comp progdb hcPkgPath = do
   -- This is slightly tricky, we have to configure ghc first, then we use the
   -- location of ghc to help find ghc-pkg in the case that the user did not
   -- specify the location of ghc-pkg directly:
-  (ghcPkgProg, ghcPkgVersion, progdb4) <-
+  (ghcPkgProg, ghcPkgVersion, progdb') <-
     requireProgramVersion
       verbosity
-      ghcPkgProgram'
+      (ghcPkgProgramFor ghcProg)
       anyVersion
-      progdb3
+      (userMaybeSpecifyPath "ghc-pkg" hcPkgPath progdb)
 
   when (ghcVersion /= ghcPkgVersion) $
     dieWithException verbosity $
       VersionMismatchGHC (programPath ghcProg) ghcVersion (programPath ghcPkgProg) ghcPkgVersion
 
-  return progdb4
+  return progdb'
+  where
+    ghcProg = fromJust $ lookupProgram ghcProgram progdb
+    ghcVersion = compilerVersion comp
+
+-- | The names of the programs in GHC's toolchain: @ghc@, @ghc-pkg@ and the
+-- programs that are located using the GHC settings (see
+-- 'Internal.toolchainInfoFields').
+toolchainProgramNames :: ToolchainProgramNames
+toolchainProgramNames =
+  Set.fromList $
+    map programName $
+      [ghcProgram, ghcPkgProgram] ++ map fst Internal.toolchainInfoFields
+
+-- | The @ghc-pkg@ program that is found next to the given @ghc@ program.
+ghcPkgProgramFor :: ConfiguredProgram -> Program
+ghcPkgProgramFor ghcProg =
+  ghcPkgProgram
+    { programFindLocation = guessGhcPkgFromGhcPath ghcProg
+    }
 
 -- | Given something like /usr/local/bin/ghc-6.6.1(.exe) we try and find
 -- the corresponding tool; e.g. if the tool is ghc-pkg, we try looking

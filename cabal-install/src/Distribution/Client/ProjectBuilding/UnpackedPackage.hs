@@ -720,7 +720,8 @@ buildInplaceUnpackedPackage
                 let lbi =
                       lbi_wo_programs
                         { Cabal.withPrograms =
-                            restoreProgramDb
+                            Cabal.restoreCompilerProgDb
+                              (Cabal.compiler lbi_wo_programs)
                               builtinPrograms
                               (Cabal.withPrograms lbi_wo_programs)
                         }

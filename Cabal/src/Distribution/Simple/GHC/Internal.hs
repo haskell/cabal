@@ -12,6 +12,7 @@
 -- and GHC-derived compilers.
 module Distribution.Simple.GHC.Internal
   ( configureToolchain
+  , toolchainInfoFields
   , getLanguages
   , getExtensions
   , targetPlatform
@@ -99,6 +100,23 @@ import System.IO (hClose, hPutStrLn)
 targetPlatform :: [(String, String)] -> Maybe Platform
 targetPlatform ghcInfo = platformFromTriple =<< lookup "Target platform" ghcInfo
 
+-- | The programs that Cabal locates using the GHC settings, each with the
+-- field of @ghc --info@ that gives its location.
+toolchainInfoFields :: [(Program, String)]
+toolchainInfoFields =
+  [ (gccProgram, "C compiler command")
+  , (gppProgram, "C++ compiler command")
+  , (ldProgram, "ld command")
+  , (arProgram, "ar command")
+  , (stripProgram, "strip command")
+  ]
+
+toolchainInfoLocation :: Map String String -> String -> Maybe FilePath
+toolchainInfoLocation ghcInfo field =
+  case Map.lookup field ghcInfo of
+    Just location | not (null location) -> Just location
+    _ -> Nothing
+
 -- | Adjust the way we find and configure gcc and ld
 configureToolchain
   :: GhcImplInfo
@@ -106,69 +124,34 @@ configureToolchain
   -> Map String String
   -> ProgramDb
   -> ProgramDb
-configureToolchain _implInfo ghcProg ghcInfo =
-  addKnownProgram
-    gccProgram
-      { programFindLocation = findProg gccProgramName extraGccPath
-      , programPostConf = configureGcc
+configureToolchain _implInfo ghcProg ghcInfo progdb =
+  foldl'
+    (flip addKnownProgram)
+    progdb
+    [ prog
+      { programFindLocation = findProg (maybeName prog mbLocation) (mkExtraPath mbLocation)
+      , programPostConf = postConf prog
       }
-    . addKnownProgram
-      gppProgram
-        { programFindLocation = findProg gppProgramName extraGppPath
-        , programPostConf = configureGpp
-        }
-    . addKnownProgram
-      ldProgram
-        { programFindLocation = findProg ldProgramName extraLdPath
-        , programPostConf = ldPostConf
-        }
-    . addKnownProgram
-      arProgram
-        { programFindLocation = findProg arProgramName extraArPath
-        }
-    . addKnownProgram
-      stripProgram
-        { programFindLocation = findProg stripProgramName extraStripPath
-        }
+    | (prog, field) <- toolchainInfoFields
+    , let mbLocation = toolchainInfoLocation ghcInfo field
+    ]
   where
     compilerDir, base_dir, mingwBinDir :: FilePath
     compilerDir = takeDirectory (programPath ghcProg)
     base_dir = takeDirectory compilerDir
     mingwBinDir = base_dir </> ("mingw" :: String) </> "bin"
     isWindows = case buildOS of Windows -> True; _ -> False
-    binPrefix = ""
 
     maybeName :: Program -> Maybe FilePath -> String
     maybeName prog = maybe (programName prog) (dropExeExtension . takeFileName)
 
-    gccProgramName = maybeName gccProgram mbGccLocation
-    gppProgramName = maybeName gppProgram mbGppLocation
-    ldProgramName = maybeName ldProgram mbLdLocation
-    arProgramName = maybeName arProgram mbArLocation
-    stripProgramName = maybeName stripProgram mbStripLocation
-
-    mkExtraPath :: Maybe FilePath -> FilePath -> [FilePath]
-    mkExtraPath mbPath mingwPath
-      | isWindows = mbDir ++ [mingwPath]
+    -- on Windows finding and configuring ghc's gcc & binutils is a bit special
+    mkExtraPath :: Maybe FilePath -> [FilePath]
+    mkExtraPath mbPath
+      | isWindows = mbDir ++ [mingwBinDir]
       | otherwise = mbDir
       where
         mbDir = maybeToList . fmap takeDirectory $ mbPath
-
-    extraGccPath = mkExtraPath mbGccLocation windowsExtraGccDir
-    extraGppPath = mkExtraPath mbGppLocation windowsExtraGppDir
-    extraLdPath = mkExtraPath mbLdLocation windowsExtraLdDir
-    extraArPath = mkExtraPath mbArLocation windowsExtraArDir
-    extraStripPath = mkExtraPath mbStripLocation windowsExtraStripDir
-
-    -- on Windows finding and configuring ghc's gcc & binutils is a bit special
-    ( windowsExtraGccDir
-      , windowsExtraGppDir
-      , windowsExtraLdDir
-      , windowsExtraArDir
-      , windowsExtraStripDir
-      ) =
-        let b = mingwBinDir </> binPrefix
-         in (b, b, b, b, b)
 
     findProg
       :: String
@@ -181,13 +164,12 @@ configureToolchain _implInfo ghcProg ghcInfo =
       where
         searchpath' = map ProgramSearchPathDir extraPath ++ searchpath
 
-    -- Read tool locations from the 'ghc --info' output. Useful when
-    -- cross-compiling.
-    mbGccLocation = Map.lookup "C compiler command" ghcInfo
-    mbGppLocation = Map.lookup "C++ compiler command" ghcInfo
-    mbLdLocation = Map.lookup "ld command" ghcInfo
-    mbArLocation = Map.lookup "ar command" ghcInfo
-    mbStripLocation = Map.lookup "strip command" ghcInfo
+    postConf :: Program -> Verbosity -> ConfiguredProgram -> IO ConfiguredProgram
+    postConf prog
+      | programName prog == programName gccProgram = configureGcc
+      | programName prog == programName gppProgram = configureGpp
+      | programName prog == programName ldProgram = ldPostConf
+      | otherwise = programPostConf prog
 
     ccFlags = getFlags "C compiler flags"
     cxxFlags = getFlags "C++ compiler flags"

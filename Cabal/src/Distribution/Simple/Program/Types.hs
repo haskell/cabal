@@ -17,6 +17,7 @@ module Distribution.Simple.Program.Types
     Program (..)
   , ProgramSearchPath
   , ProgramSearchPathEntry (..)
+  , ToolchainProgramNames
 
     -- * Configured program and related functions
   , ConfiguredProgram (..)
@@ -74,6 +75,14 @@ instance Show Program where
   show (Program name _ _ _ _) = "Program: " ++ name
 
 type ProgArg = String
+
+-- | The names of the programs in a compiler's toolchain. These are programs
+-- associated with the compiler that must be the same for packages built
+-- together.
+--
+-- Usually, this consists of @hc@, @hc-pkg@, and a C compiler. Other tools are
+-- common as well (e.g. @ar@, @ld@).
+type ToolchainProgramNames = Set String
 
 -- | A search path to use when locating executables. This is analogous
 -- to the unix @$PATH@ or win32 @%PATH%@ but with the ability to use

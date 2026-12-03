@@ -685,25 +685,16 @@ setupWrapper verbosity options mpkg cmd getCommonFlags getFlags getExtraArgs wra
                STestPhase     -> ()
                SBenchPhase    -> ()
     LibraryMethod (InLibraryConfigureArgs elabSharedConfig elabReadyPkg ipiTVar) -> do
-      -- Start from the pre-configured compiler ProgramDb, augmented
-      -- with all builtin programs (restored as unconfigured).
-      -- This ensures:
-      --   (a) configureAllKnownPrograms inside configureFinal skips
-      --       compiler programs (already configured at project level),
-      --   (b) builtin preprocessors like alex and happy are present as
-      --       unconfigured programs, so configureFinal's
-      --       configureAllKnownPrograms can find them using the
-      --       per-package search path (respecting extra-prog-path).
-      -- See (1) in Note [Constructing the ProgramDb].
-
-      -- Apply per-package user-supplied program args/paths.
-      -- See (2)(a) in Note [Constructing the ProgramDb]
+      -- Start from the project-level compiler ProgramDb with the default
+      -- program search path; 'mkProgramDb' below prepends the search
+      -- directories of the package. See (2)(a) in Note [Constructing the ProgramDb].
       baseProgDb <- setupProgramDb verbosity options []
       setupProgDb <-
-        -- Use 'mkProgramDb' to pass user-supplied per-package
-        -- program options (--PROG-options=...).
+        -- Restore the unconfigured programs (see (1) in
+        -- Note [Constructing the ProgramDb]), and apply the per-package
+        -- user-supplied program paths and arguments with 'mkProgramDb'.
         mkProgramDb verbHandles flags $
-          restoreProgramDb builtinPrograms baseProgDb
+          restoreCompilerProgDb (pkgConfigCompiler elabSharedConfig) builtinPrograms baseProgDb
       -- Read the project InstalledPackageIndex to avoid needing to query
       -- @ghc-pkg@ to obtain it.
       -- in Distribution.Client.ProjectBuilding.
@@ -755,12 +746,13 @@ includes the call to 'configCompilerEx'.
 To obtain a program database with all the required information, we do a few
 things:
 
-  (1) We retrieve the pre-configured compiler program database (typically
-      containing ghc, ghc-pkg, haddock, and toolchain programs such as ar, ld),
-      and restore all builtin programs (alex, happy, hsc2hs, ...) as unconfigured
-      entries on top of it.
+  (1) We retrieve the compiler program database configured at the project
+      level, which only contains configured programs (typically ghc, ghc-pkg,
+      haddock, and toolchain programs such as ar, ld). On top of it, we restore
+      as unconfigured entries the builtin programs (alex, happy, ...) and the
+      programs associated to the compiler (see 'restoreCompilerProgDb').
 
-      This serves two purposes:
+      This serves three purposes:
 
         (a) The compiler programs (ghc, ghc-pkg, haddock, hsc2hs, ...) that were
             already configured at the project level appear in 'configuredProgs'.
@@ -771,6 +763,11 @@ things:
             project level; restoring them here means the call to
             'configureAllKnownPrograms' in 'configureFinal' can find them using
             the per-package search path (including 'extra-prog-path').
+
+        (c) Compiler programs that were not found at the project level are
+            looked for using the same logic as at the project level (e.g.
+            hsc2hs next to ghc, gcc from the GHC settings file), rather than
+            as plain builtin programs.
 
   (2)
     (a) We replace the program search path of the compiler program database

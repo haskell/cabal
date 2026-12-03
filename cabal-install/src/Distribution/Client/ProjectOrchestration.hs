@@ -244,6 +244,11 @@ data ProjectBaseContext = ProjectBaseContext
   -- ^ Note: these are all the packages mentioned in the project configuration.
   -- Whether or not they will be considered local to the project will be decided
   -- by `shouldBeLocal` in ProjectPlanning.
+  , localConfigPackages :: Set PackageName
+  -- ^ Packages that are not local to the project, but that get the
+  -- configuration for local packages: see
+  -- Note [CmdInstall and project local packages] in
+  -- "Distribution.Client.CmdInstall".
   , buildSettings :: BuildTimeSettings
   , currentCommand :: CurrentCommand
   , installedPackages :: Maybe InstalledPackageIndex
@@ -317,6 +322,7 @@ establishProjectBaseContextWithRoot verbosity cliConfig projectRoot currentComma
       , cabalDirLayout
       , projectConfig
       , localPackages
+      , localConfigPackages = Set.empty
       , buildSettings
       , currentCommand
       , installedPackages
@@ -362,6 +368,7 @@ withInstallPlan
     , cabalDirLayout
     , projectConfig
     , localPackages
+    , localConfigPackages
     , installedPackages
     }
   action = do
@@ -376,6 +383,7 @@ withInstallPlan
         cabalDirLayout
         projectConfig
         localPackages
+        localConfigPackages
         installedPackages
     action elaboratedPlan elaboratedShared
 
@@ -391,6 +399,7 @@ runProjectPreBuildPhase
     , cabalDirLayout
     , projectConfig
     , localPackages
+    , localConfigPackages
     , installedPackages
     }
   selectPlanSubset = do
@@ -405,6 +414,7 @@ runProjectPreBuildPhase
         cabalDirLayout
         projectConfig
         localPackages
+        localConfigPackages
         installedPackages
 
     -- The plan for what to do is represented by an 'ElaboratedInstallPlan'
@@ -1579,9 +1589,11 @@ establishDummyProjectBaseContext
   -- ^ Where to put the dist directory
   -> [PackageSpecifier UnresolvedSourcePackage]
   -- ^ The packages to be included in the project
+  -> Set PackageName
+  -- ^ see 'localConfigPackages'
   -> CurrentCommand
   -> IO ProjectBaseContext
-establishDummyProjectBaseContext verbosity projectConfig distDirLayout localPackages currentCommand = do
+establishDummyProjectBaseContext verbosity projectConfig distDirLayout localPackages localConfigPackages currentCommand = do
   let ProjectConfigBuildOnly
         { projectConfigLogsDir
         } = projectBuildOnlyConfig projectConfig
@@ -1609,6 +1621,7 @@ establishDummyProjectBaseContext verbosity projectConfig distDirLayout localPack
       , cabalDirLayout
       , projectConfig
       , localPackages
+      , localConfigPackages
       , buildSettings
       , currentCommand
       , installedPackages
