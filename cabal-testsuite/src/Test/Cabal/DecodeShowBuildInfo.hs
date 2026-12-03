@@ -214,6 +214,13 @@ data ConfiguredComponent = ConfiguredComponent
   -- ^ Each re-exported module as its name, the unit id of the library that
   -- it comes from, and its name in that library.
   , configuredDepends :: [String]
+  , configuredMainIs :: Maybe FilePath
+  , configuredInterface :: Maybe String
+  , configuredVisibility :: Maybe String
+  , configuredExposed :: Maybe Bool
+  , configuredBuildDepends :: [String]
+  , configuredBuildToolDepends :: [String]
+  , configuredCustomFields :: [(String, String)]
   , configuredGhcOptions :: [String]
   , configuredCppOptions :: [String]
   , configuredCSources :: [FilePath]
@@ -232,6 +239,13 @@ instance FromJSON ConfiguredComponent where
       <*> v .: "autogen-modules"
       <*> traverse (traverse reexport) reexports
       <*> v .: "depends"
+      <*> v .:? "main-is"
+      <*> v .:? "interface"
+      <*> v .:? "visibility"
+      <*> v .:? "exposed"
+      <*> bi .: "build-depends"
+      <*> bi .: "build-tool-depends"
+      <*> (traverse customField =<< bi .: "custom-fields")
       <*> bi .: "ghc-options"
       <*> bi .: "cpp-options"
       <*> bi .: "c-sources"
@@ -239,6 +253,7 @@ instance FromJSON ConfiguredComponent where
     where
       reexport = withObject "reexported module" $ \r ->
         (,,) <$> r .: "name" <*> r .: "unit-id" <*> r .: "module"
+      customField = withObject "custom field" $ \f -> (,) <$> f .: "name" <*> f .: "value"
 
 -- | Decode the components of the given @build-info.json@ file, with the
 -- fields that configure adds.
@@ -250,4 +265,16 @@ decodeConfiguredComponents fp = do
     Left err -> fail $ "Could not parse show-build-info file: " ++ err
     Right v -> case parseEither (withObject "BuildInfo" (.: "components")) v of
       Left err -> fail $ "Could not parse the components of show-build-info file: " ++ err
+      Right components -> return components
+
+-- | Decode the names of the package's components from the given
+-- @build-info.json@ file.
+decodePackageComponents :: FilePath -> TestM [String]
+decodePackageComponents fp = do
+  shouldExist fp
+  res <- liftIO $ eitherDecodeFileStrict fp
+  case res of
+    Left err -> fail $ "Could not parse show-build-info file: " ++ err
+    Right v -> case parseEither (withObject "BuildInfo" (\o -> o .: "package" >>= (.: "components"))) v of
+      Left err -> fail $ "Could not parse the package of show-build-info file: " ++ err
       Right components -> return components
