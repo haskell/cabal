@@ -751,6 +751,7 @@ rebuildInstallPlan
                     projectConfig
                     compilerEtc
                     localPackages
+                    localConfigPackages
                     (fromMaybe mempty mbInstalledPackages)
                 ( elaboratedPlan
                   , elaboratedShared
@@ -830,12 +831,14 @@ rebuildInstallPlan
         :: ProjectConfigs
         -> (Compiler, Platform, ProgramDb)
         -> [PackageSpecifier UnresolvedSourcePackage]
+        -> Set PackageName
         -> InstalledPackageIndex
         -> Rebuild (SolverInstallPlan, Maybe PkgConfigDb, IndexUtils.TotalIndexState, IndexUtils.ActiveRepos)
       phaseRunSolver
         projectConfig
         (compiler, platform, progdb)
         localPackages
+        localConfigPackages
         installedPackages =
           rerunIfChanged
             verbosity
@@ -902,9 +905,13 @@ rebuildInstallPlan
                 projectConfigShared
                 projectConfigBuildOnly
 
+            -- The configuration for local packages applies to the same packages
+            -- as in 'elaborateInstallPlan'.
             solverSettings =
               resolveSolverSettings
-                (Set.fromList (map pkgSpecifierTarget localPackages))
+                ( Set.fromList (map packageName (mapMaybe shouldBeLocal localPackages))
+                    <> localConfigPackages
+                )
                 projectConfig
             logMsg message rest = debugNoWrap verbosity message >> rest
             perPkgOption :: (Package pkg, Monoid m) => pkg -> (PackageConfig -> m) -> m

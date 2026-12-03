@@ -29,3 +29,8 @@ are searched first.
 Flags given both at the top level and in a `package` stanza are now combined in
 the same way, instead of being passed to the solver as separate constraints, so
 that contradictory values no longer make the plan unsolvable.
+
+Top-level `flags` are now only applied to the local packages, like the other
+top-level settings. Previously, the solver also applied them to the other
+packages of the project (e.g. `extra-packages` and `source-repository-package`
+entries), although these packages were then configured without them.
