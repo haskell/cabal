@@ -13,7 +13,7 @@ import qualified Data.ByteString.Char8 as BS
 import qualified Data.Set as Set
 import Distribution.Client.CmdInstall.ClientInstallFlags (clientInstallFlagsGrammar)
 import qualified Distribution.Client.ProjectConfig.Lens as L
-import Distribution.Client.ProjectConfig.Types (PackageConfig (..), ProjectConfig (..), ProjectConfigBuildOnly (..), ProjectConfigProvenance (..), ProjectConfigShared (..))
+import Distribution.Client.ProjectConfig.Types (PackageConfig (..), ProjectConfig (..), ProjectConfigBuildOnly (..), ProjectConfigProvenance (..), ProjectConfigShared (..), SearchDirs (..))
 import Distribution.Client.Utils.Parsec
 import Distribution.Compat.Prelude
 import Distribution.FieldGrammar
@@ -115,7 +115,7 @@ packageConfigFieldGrammar knownPrograms = do
       ^^^ hiddenField
   let packageConfigProgramPaths = mempty
       packageConfigProgramArgs = mempty
-  packageConfigProgramPathExtra <- monoidalFieldAla "extra-prog-path" (alaNubList' FSep FilePathNT) L.packageConfigProgramPathExtra
+  packageConfigProgramPathExtra <- SearchDirs <$> monoidalFieldAla "extra-prog-path" (alaNubList' FSep FilePathNT) (L.packageConfigProgramPathExtra . L.searchDirs)
   packageConfigFlagAssignment <- monoidalField "flags" L.packageConfigFlagAssignment
   packageConfigVanillaLib <- optionalFieldDef "library-vanilla" L.packageConfigVanillaLib mempty
   packageConfigSharedLib <- optionalFieldDef "shared" L.packageConfigSharedLib mempty
@@ -133,10 +133,10 @@ packageConfigFieldGrammar knownPrograms = do
   packageConfigOptimization <- optionalFieldDef "optimization" L.packageConfigOptimization mempty
   packageConfigProgPrefix <- optionalFieldDef "program-prefix" L.packageConfigProgPrefix mempty
   packageConfigProgSuffix <- optionalFieldDef "program-suffix" L.packageConfigProgSuffix mempty
-  packageConfigExtraLibDirs <- monoidalFieldAla "extra-lib-dirs" (alaList' FSep FilePathNT) L.packageConfigExtraLibDirs
-  packageConfigExtraLibDirsStatic <- monoidalFieldAla "extra-lib-dirs-static" (alaList' FSep FilePathNT) L.packageConfigExtraLibDirsStatic
-  packageConfigExtraFrameworkDirs <- monoidalFieldAla "extra-framework-dirs" (alaList' FSep FilePathNT) L.packageConfigExtraFrameworkDirs
-  packageConfigExtraIncludeDirs <- monoidalFieldAla "extra-include-dirs" (alaList' FSep FilePathNT) L.packageConfigExtraIncludeDirs
+  packageConfigExtraLibDirs <- SearchDirs <$> monoidalFieldAla "extra-lib-dirs" (alaList' FSep FilePathNT) (L.packageConfigExtraLibDirs . L.searchDirs)
+  packageConfigExtraLibDirsStatic <- SearchDirs <$> monoidalFieldAla "extra-lib-dirs-static" (alaList' FSep FilePathNT) (L.packageConfigExtraLibDirsStatic . L.searchDirs)
+  packageConfigExtraFrameworkDirs <- SearchDirs <$> monoidalFieldAla "extra-framework-dirs" (alaList' FSep FilePathNT) (L.packageConfigExtraFrameworkDirs . L.searchDirs)
+  packageConfigExtraIncludeDirs <- SearchDirs <$> monoidalFieldAla "extra-include-dirs" (alaList' FSep FilePathNT) (L.packageConfigExtraIncludeDirs . L.searchDirs)
   packageConfigGHCiLib <- optionalFieldDef "library-for-ghci" L.packageConfigGHCiLib mempty
   packageConfigSplitSections <- optionalFieldDef "split-sections" L.packageConfigSplitSections mempty
   packageConfigSplitObjs <- optionalFieldDef "split-objs" L.packageConfigSplitObjs mempty

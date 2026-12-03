@@ -11,6 +11,12 @@ module Distribution.Client.ProjectConfig.Types
   , ProjectConfigShared (..)
   , ProjectConfigProvenance (..)
   , PackageConfig (..)
+  , ProjectConfigs (..)
+  , singletonProjectConfigs
+  , projectSharedConfig
+  , projectBuildOnlyConfig
+  , PackageOptionTarget (..)
+  , resolvePackageOption
   , ProjectFileParser (..)
   , defaultProjectFileParser
 
@@ -24,6 +30,7 @@ module Distribution.Client.ProjectConfig.Types
     -- * Extra useful Monoids
   , MapLast (..)
   , MapMappend (..)
+  , SearchDirs (..)
   ) where
 
 import Distribution.Client.Compat.Prelude
@@ -98,6 +105,7 @@ import Distribution.Version
   )
 
 import qualified Data.Map as Map
+import Data.Monoid (Dual (..))
 import Data.Text (Text)
 import Distribution.Solver.Types.ProjectConfigPath (ProjectConfigPath)
 import Distribution.Types.ParStrat
@@ -158,6 +166,83 @@ data ProjectConfig = ProjectConfig
   }
   deriving (Eq, Show, Generic)
   deriving (Semigroup, Monoid) via Generically ProjectConfig
+
+-- | A stack of 'ProjectConfig's, with later ones overriding earlier ones.
+--
+-- In order:
+--
+--  - the user-wide @cabal/config@ file,
+--  - @cabal.project@ (including its imports),
+--  - @cabal.project.freeze@,
+--  - @cabal.project.local@,
+--  - command-line arguments.
+newtype ProjectConfigs = ProjectConfigs
+  { projectConfigs :: NonEmpty ProjectConfig
+  }
+  deriving (Eq, Show, Generic)
+  deriving (Semigroup) via NonEmpty ProjectConfig
+
+-- | The configuration of a project that has a single configuration source.
+singletonProjectConfigs :: ProjectConfig -> ProjectConfigs
+singletonProjectConfigs config = ProjectConfigs (config :| [])
+
+-- | The settings of a project that are shared by all its packages. A later
+-- configuration source takes precedence over an earlier one.
+projectSharedConfig :: ProjectConfigs -> ProjectConfigShared
+projectSharedConfig (ProjectConfigs configs) = foldMap projectConfigShared configs
+
+-- | The settings of a project that only affect how it is built. A later
+-- configuration source takes precedence over an earlier one.
+projectBuildOnlyConfig :: ProjectConfigs -> ProjectConfigBuildOnly
+projectBuildOnlyConfig (ProjectConfigs configs) = foldMap projectConfigBuildOnly configs
+
+-- | Which packages an option applies to.
+data PackageOptionTarget
+  = -- | All packages: options given in a @package *@ stanza or in the
+    -- user-wide configuration file.
+    AnyPackage
+  | -- | All local packages: options given at the top level of a project file
+    -- or on the command line. Also includes 'AnyPackage'.
+    AnyLocalPackage
+  | -- | A local package: options given in its @package name@ stanza.
+    -- Also includes 'AnyLocalPackage'.
+    LocalPackage PackageName
+  | -- | A non-local package: options given in its @package name@ stanza.
+    -- Also includes 'AnyPackage'.
+    NonLocalPackage PackageName
+
+-- | The value of a per-package option for the given packages: the values
+-- that the project configuration gives for it, combined in order of
+-- increasing precedence. A later configuration source takes precedence over
+-- an earlier one, and within one source the most specific stanza takes
+-- precedence (@package name@ over the top level over @package *@).
+--
+-- For an option with a single value (e.g. a 'Flag'), the value with the
+-- highest precedence wins.
+resolvePackageOption
+  :: Monoid m
+  => ProjectConfigs
+  -> PackageOptionTarget
+  -> (PackageConfig -> m)
+  -> m
+resolvePackageOption (ProjectConfigs configs) target option =
+  foldMap optionInSource configs
+  where
+    optionInSource
+      ProjectConfig
+        { projectConfigAllPackages
+        , projectConfigLocalPackages
+        , projectConfigSpecificPackage
+        } =
+        option projectConfigAllPackages
+          <> case target of
+            AnyPackage -> mempty
+            AnyLocalPackage -> option projectConfigLocalPackages
+            LocalPackage pkgname -> option projectConfigLocalPackages <> specific pkgname
+            NonLocalPackage pkgname -> specific pkgname
+        where
+          specific pkgname =
+            foldMap option (Map.lookup pkgname (getMapMappend projectConfigSpecificPackage))
 
 -- | That part of the project configuration that only affects /how/ we build
 -- and not the /value/ of the things we build. This means this information
@@ -282,7 +367,7 @@ data ProjectConfigProvenance
 data PackageConfig = PackageConfig
   { packageConfigProgramPaths :: MapLast String FilePath
   , packageConfigProgramArgs :: MapMappend String [String]
-  , packageConfigProgramPathExtra :: NubList FilePath
+  , packageConfigProgramPathExtra :: SearchDirs (NubList FilePath)
   , packageConfigFlagAssignment :: FlagAssignment
   , packageConfigVanillaLib :: Flag Bool
   , packageConfigSharedLib :: Flag Bool
@@ -300,10 +385,10 @@ data PackageConfig = PackageConfig
   , packageConfigOptimization :: Flag OptimisationLevel
   , packageConfigProgPrefix :: Flag PathTemplate
   , packageConfigProgSuffix :: Flag PathTemplate
-  , packageConfigExtraLibDirs :: [FilePath]
-  , packageConfigExtraLibDirsStatic :: [FilePath]
-  , packageConfigExtraFrameworkDirs :: [FilePath]
-  , packageConfigExtraIncludeDirs :: [FilePath]
+  , packageConfigExtraLibDirs :: SearchDirs [FilePath]
+  , packageConfigExtraLibDirsStatic :: SearchDirs [FilePath]
+  , packageConfigExtraFrameworkDirs :: SearchDirs [FilePath]
+  , packageConfigExtraIncludeDirs :: SearchDirs [FilePath]
   , packageConfigGHCiLib :: Flag Bool
   , packageConfigSplitSections :: Flag Bool
   , packageConfigSplitObjs :: Flag Bool
@@ -352,6 +437,7 @@ data PackageConfig = PackageConfig
   deriving (Semigroup, Monoid) via Generically PackageConfig
 
 instance Binary ProjectConfig
+instance Binary ProjectConfigs
 instance Binary ProjectConfigBuildOnly
 instance Binary ProjectConfigShared
 instance Binary ProjectConfigProvenance
@@ -359,6 +445,7 @@ instance Binary PackageConfig
 instance Binary ProjectFileParser
 
 instance Structured ProjectConfig
+instance Structured ProjectConfigs
 instance Structured ProjectConfigBuildOnly
 instance Structured ProjectConfigShared
 instance Structured ProjectConfigProvenance
@@ -369,6 +456,7 @@ instance NFData ProjectConfigToParse where
   rnf (ProjectConfigToParse bs) = rnf bs
 
 instance NFData ProjectConfig
+instance NFData ProjectConfigs
 instance NFData ProjectConfigBuildOnly
 instance NFData ProjectConfigShared
 
@@ -410,6 +498,20 @@ instance (Semigroup v, Ord k) => Monoid (MapMappend k v) where
 instance (Semigroup v, Ord k) => Semigroup (MapMappend k v) where
   MapMappend a <> MapMappend b = MapMappend (Map.unionWith (<>) a b)
 
+-- | Directories to search, in the order in which they are searched.
+--
+-- '<>' puts the directories of its second argument first. The values given
+-- for a per-package option are combined in order of increasing precedence
+-- (see 'resolvePackageOption'), so the directories of the setting with the
+-- highest precedence are searched first.
+newtype SearchDirs dirs = SearchDirs {getSearchDirs :: dirs}
+  deriving (Eq, Show, Functor, Generic, Binary)
+  deriving (Semigroup, Monoid) via Dual dirs
+
+instance Structured dirs => Structured (SearchDirs dirs)
+
+instance NFData dirs => NFData (SearchDirs dirs)
+
 -- rather than Map.union which is the normal Map monoid instance
 
 ----------------------------------------
@@ -429,9 +531,9 @@ data SolverSettings = SolverSettings
   , solverSettingLocalNoIndexRepos :: [LocalRepo]
   , solverSettingConstraints :: [(UserConstraint, ConstraintSource)]
   , solverSettingPreferences :: [PackageVersionConstraint]
-  , solverSettingFlagAssignment :: FlagAssignment
-  -- ^ For all local packages
   , solverSettingFlagAssignments :: Map PackageName FlagAssignment
+  -- ^ The flag assignment of each local package and of each package with a
+  -- @package@ stanza (see 'resolvePackageOption').
   , solverSettingCabalVersion :: Maybe Version -- TODO: [required eventually] unused
   , solverSettingSolver :: PreSolver
   , solverSettingAllowOlder :: AllowOlder

@@ -13,8 +13,15 @@ module Distribution.Client.ProjectConfig
   , ProjectConfigSkeleton
   , ProjectConfigProvenance (..)
   , PackageConfig (..)
+  , ProjectConfigs (..)
+  , singletonProjectConfigs
+  , projectSharedConfig
+  , projectBuildOnlyConfig
+  , PackageOptionTarget (..)
+  , resolvePackageOption
   , MapLast (..)
   , MapMappend (..)
+  , SearchDirs (..)
 
     -- * Project root
   , findProjectRoot
@@ -306,13 +313,14 @@ projectConfigWithSolverRepoContext
 
 -- | Resolve the project configuration, with all its optional fields, into
 -- 'SolverSettings' with no optional fields (by applying defaults).
-resolveSolverSettings :: ProjectConfig -> SolverSettings
 resolveSolverSettings
-  ProjectConfig
-    { projectConfigShared
-    , projectConfigLocalPackages
-    , projectConfigSpecificPackage
-    } =
+  :: Set PackageName
+  -- ^ the packages to which the configuration for local packages applies
+  -> ProjectConfigs
+  -> SolverSettings
+resolveSolverSettings
+  localPackageNames
+  projectConfig@(ProjectConfigs sources) =
     SolverSettings{..}
     where
       -- TODO: [required eventually] some of these settings need validation, e.g.
@@ -326,31 +334,51 @@ resolveSolverSettings
         , ConstraintSourceProfiledDynamic
         )
 
-      profDynEnabledGlobally = fromFlagOrDefault False (packageConfigProfShared projectConfigLocalPackages)
+      -- The local packages, and the packages with a @package@ stanza.
+      configuredPackageNames =
+        localPackageNames
+          <> foldMap
+            (Map.keysSet . getMapMappend . projectConfigSpecificPackage)
+            sources
 
-      profDynEnabledAnyLocally =
-        or
-          [ fromFlagOrDefault False (packageConfigProfShared ppc)
-          | (_, ppc) <- Map.toList (getMapMappend projectConfigSpecificPackage)
-          ]
+      packageOptionTarget pkgname
+        | pkgname `Set.member` localPackageNames = LocalPackage pkgname
+        | otherwise = NonLocalPackage pkgname
 
-      -- Add a setup.Cabal >= 3.13 constraint if prof+dyn is enabled globally
-      -- or any package in the project enables it.
+      -- Whether prof+dyn is enabled for at least one package. The packages of
+      -- the plan are not known yet, so this checks the setting for all packages
+      -- (@package *@) and the setting of each of the packages above.
+      profDynEnabled =
+        any
+          (fromFlagOrDefault False)
+          ( resolvePackageOption projectConfig AnyPackage packageConfigProfShared
+              : [ resolvePackageOption projectConfig (packageOptionTarget pkgname) packageConfigProfShared
+                | pkgname <- Set.toList configuredPackageNames
+                ]
+          )
+
+      -- Add a setup.Cabal >= 3.13 constraint if prof+dyn is enabled for some
+      -- package.
       -- Ideally we'd apply this constraint only on the closure of packages requiring prof+dyn,
       -- but that would require another solver run for marginal advantages that
       -- will further shrink as 3.13 is adopted.
       solverCabalLibConstraints =
-        [profilingDynamicConstraint | profDynEnabledGlobally || profDynEnabledAnyLocally]
+        [profilingDynamicConstraint | profDynEnabled]
 
       solverSettingRemoteRepos = fromNubList projectConfigRemoteRepos
       solverSettingLocalNoIndexRepos = fromNubList projectConfigLocalNoIndexRepos
       solverSettingConstraints = solverCabalLibConstraints ++ projectConfigConstraints
       solverSettingPreferences = projectConfigPreferences
-      solverSettingFlagAssignment = packageConfigFlagAssignment projectConfigLocalPackages
+      -- TODO: flags in @package *@ stanzas are ignored, as the solver has no
+      -- way to express a flag assignment for every package.
+      flagSources =
+        ProjectConfigs (fmap (\source -> source{projectConfigAllPackages = mempty}) sources)
       solverSettingFlagAssignments =
-        fmap
-          packageConfigFlagAssignment
-          (getMapMappend projectConfigSpecificPackage)
+        Map.fromSet
+          ( \pkgname ->
+              resolvePackageOption flagSources (packageOptionTarget pkgname) packageConfigFlagAssignment
+          )
+          configuredPackageNames
       solverSettingCabalVersion = flagToMaybe projectConfigCabalVersion
       solverSettingSolver = fromFlag projectConfigSolver
       solverSettingAllowOlder = fromMaybe mempty projectConfigAllowOlder
@@ -376,7 +404,7 @@ resolveSolverSettings
       -- solverSettingOverrideReinstall = fromFlag projectConfigOverrideReinstall
       -- solverSettingUpgradeDeps       = fromFlag projectConfigUpgradeDeps
 
-      ProjectConfigShared{..} = defaults <> projectConfigShared
+      ProjectConfigShared{..} = defaults <> projectSharedConfig projectConfig
 
       defaults =
         mempty
@@ -405,24 +433,22 @@ resolveSolverSettings
 resolveBuildTimeSettings
   :: Verbosity
   -> CabalDirLayout
-  -> ProjectConfig
+  -> ProjectConfigs
   -> BuildTimeSettings
 resolveBuildTimeSettings
   verbosity
   CabalDirLayout
     { cabalLogsDirectory
     }
-  ProjectConfig
-    { projectConfigShared =
+  projectConfig =
+    BuildTimeSettings{..}
+    where
       ProjectConfigShared
         { projectConfigRemoteRepos
         , projectConfigLocalNoIndexRepos
         , projectConfigProgPathExtra
-        }
-    , projectConfigBuildOnly
-    } =
-    BuildTimeSettings{..}
-    where
+        } = projectSharedConfig projectConfig
+
       buildSettingDryRun = fromFlag projectConfigDryRun
       buildSettingOnlyDeps = fromFlag projectConfigOnlyDeps
       buildSettingOnlyDownload = fromFlag projectConfigOnlyDownload
@@ -448,7 +474,7 @@ resolveBuildTimeSettings
 
       ProjectConfigBuildOnly{..} =
         defaults
-          <> projectConfigBuildOnly
+          <> projectBuildOnlyConfig projectConfig
 
       defaults =
         mempty
@@ -734,6 +760,9 @@ withProjectOrGlobalConfig' with without = do
 
 -- | Read all the config relevant for a project. This includes the project
 -- file if any, plus other global config.
+--
+-- Returns the configuration of each configuration source, in order of
+-- increasing precedence (see 'ProjectConfigs').
 readProjectConfig
   :: Verbosity
   -> ProjectFileParser
@@ -742,16 +771,16 @@ readProjectConfig
   -- ^ @--ignore-project@
   -> Flag FilePath
   -> DistDirLayout
-  -> Rebuild ProjectConfigSkeleton
+  -> Rebuild (NonEmpty ProjectConfigSkeleton)
 readProjectConfig verbosity parserOption _ (Flag True) configFileFlag _ = do
   global <- singletonProjectConfigSkeleton <$> readGlobalConfig verbosity configFileFlag
-  return (global <> singletonProjectConfigSkeleton defaultImplicitProjectConfig)
+  return (global :| [singletonProjectConfigSkeleton defaultImplicitProjectConfig])
 readProjectConfig verbosity parserOption httpTransport _ configFileFlag distDirLayout = do
   global <- singletonProjectConfigSkeleton <$> readGlobalConfig verbosity configFileFlag
   local <- readProjectLocalConfigOrDefault verbosity parserOption httpTransport distDirLayout
   freeze <- readProjectLocalFreezeConfig verbosity parserOption httpTransport distDirLayout
   extra <- readProjectLocalExtraConfig verbosity parserOption httpTransport distDirLayout
-  return (global <> local <> freeze <> extra)
+  return (global :| [local, freeze, extra])
 
 -- | Reads an explicit @cabal.project@ file in the given project root dir,
 -- or returns the default project config for an implicitly defined project.
@@ -1208,15 +1237,15 @@ renderBadPackageLocationMatch bplm = case bplm of
 -- Throws 'BadPackageLocations'.
 findProjectPackages
   :: DistDirLayout
-  -> ProjectConfig
+  -> ProjectConfigs
   -> Rebuild [ProjectPackageLocation]
 findProjectPackages
   DistDirLayout{distProjectRootDirectory}
-  ProjectConfig{..} = do
-    requiredPkgs <- findPackageLocations True (map Text.unpack projectPackages)
-    optionalPkgs <- findPackageLocations False (map Text.unpack projectPackagesOptional)
-    let repoPkgs = map ProjectPackageRemoteRepo projectPackagesRepo
-        namedPkgs = map ProjectPackageNamed projectPackagesNamed
+  (ProjectConfigs sources) = do
+    requiredPkgs <- findPackageLocations True (map Text.unpack (foldMap projectPackages sources))
+    optionalPkgs <- findPackageLocations False (map Text.unpack (foldMap projectPackagesOptional sources))
+    let repoPkgs = map ProjectPackageRemoteRepo (foldMap projectPackagesRepo sources)
+        namedPkgs = map ProjectPackageNamed (foldMap projectPackagesNamed sources)
 
     return (concat [requiredPkgs, optionalPkgs, repoPkgs, namedPkgs])
     where
@@ -1227,7 +1256,7 @@ findProjectPackages
         unless (null problems) $
           liftIO $
             throwIO $
-              BadPackageLocations projectConfigProvenance problems
+              BadPackageLocations (foldMap projectConfigProvenance sources) problems
         return (concat pkglocs)
 
       findPackageLocation

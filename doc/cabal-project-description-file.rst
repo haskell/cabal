@@ -34,6 +34,8 @@ options):
 
 4. ``cabal.project.local`` (the output of ``cabal configure``)
 
+5. Command line flags
+
 Any call to ``cabal build`` will consider ``cabal.project*`` files from parent
 directories when there is none in the current directory.
 
@@ -1007,8 +1009,17 @@ an external dependency) should have the flag ``some-flag`` disabled ::
     package awesome-package
         flags: -some-flag
 
-Note that options at the top level take precedence over those at the ``package``
-stanza for local packages.
+When several of these apply to a package, the most specific one takes
+precedence: a ``package`` stanza for that package over the top level, and the
+top level over a ``package *`` stanza. This holds within one configuration
+source (a project file with the files it imports, or the command line). A later
+source takes precedence over an earlier one whatever the stanza: for example,
+an option given on the command line or in ``cabal.project.local`` takes
+precedence over a ``package`` stanza in ``cabal.project``.
+
+Options that are lists of directories to search (such as
+:cfg-field:`extra-prog-path` or :cfg-field:`extra-lib-dirs`) are combined, and
+the directories of the setting with the highest precedence are searched first.
 
 On the command line, these options are applied to all local packages.
 There is no per-package command line interface.

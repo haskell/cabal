@@ -329,8 +329,9 @@ sanityCheckElaboratedPackage
 --
 -- "rebuildProjectConfig" then calls "readProjectConfig" to read the project
 -- files. Due to the presence of conditionals, this output is in the form of a
--- "ProjectConfigSkeleton" and will be resolved by "rebuildProjectConfig" using
--- "instantiateProjectConfigSkeletonFetchingCompiler".
+-- "ProjectConfigSkeleton" for each configuration source, which
+-- "rebuildProjectConfig" resolves using
+-- "instantiateProjectConfigSkeletonsFetchingCompiler".
 --
 -- "readProjectConfig" also loads the global configuration, which is read with
 -- "loadConfig" and convertd to a "ProjectConfig" with "convertLegacyGlobalConfig".
@@ -358,7 +359,7 @@ rebuildProjectConfig
   -> DistDirLayout
   -> ProjectConfig
   -> IO
-      ( ProjectConfig
+      ( ProjectConfigs
       , [PackageSpecifier UnresolvedSourcePackage]
       )
 rebuildProjectConfig
@@ -384,8 +385,8 @@ rebuildProjectConfig
         , (projectConfigHcFlavor, projectConfigHcPath, projectConfigHcPkg)
         , projectConfigProjectFileParser
         , progsearchpath
-        , packageConfigProgramPaths
-        , packageConfigProgramPathExtra
+        , cliProgramPaths
+        , cliProgramPathExtra
         )
 
     (projectConfig, localPackages) <-
@@ -396,37 +397,42 @@ rebuildProjectConfig
           fileMonitorProjectConfigKey -- todo check deps too?
         $ do
           liftIO $ info verbosity "Project settings changed, reconfiguring..."
-          projectConfigSkeleton <- phaseReadProjectConfig
+          projectConfigSkeletons <- phaseReadProjectConfig
 
           let fetchCompiler = do
                 -- have to create the cache directory before configuring the compiler
                 liftIO $ createDirectoryIfMissingVerbose verbosity True distProjectCacheDirectory
-                (compiler, Platform arch os, _) <- configureCompiler verbosity distDirLayout (snd (PD.ignoreConditions projectConfigSkeleton) <> cliConfig)
+                (compiler, Platform arch os, _) <-
+                  configureCompiler verbosity distDirLayout $
+                    projectConfigSkeletonsIgnoringConditions projectConfigSkeletons
+                      <> singletonProjectConfigs cliConfig
                 pure (os, arch, compiler)
 
-          (projectConfig, compiler) <- instantiateProjectConfigSkeletonFetchingCompiler fetchCompiler mempty projectConfigSkeleton
-          when (projectConfigDistDir (projectConfigShared projectConfig) /= NoFlag) $
+          (projectConfig, compiler) <- instantiateProjectConfigSkeletonsFetchingCompiler fetchCompiler mempty projectConfigSkeletons
+          when (projectConfigDistDir (projectSharedConfig projectConfig) /= NoFlag) $
             liftIO $
               warn verbosity "The builddir option is not supported in project and config files. It will be ignored."
-          localPackages <- phaseReadLocalPackages compiler (projectConfig <> cliConfig)
+          localPackages <- phaseReadLocalPackages compiler (projectConfig <> singletonProjectConfigs cliConfig)
           return (projectConfig, localPackages)
 
     informAboutConfigFiles projectConfig
 
-    return (projectConfig <> cliConfig, localPackages)
+    return (projectConfig <> singletonProjectConfigs cliConfig, localPackages)
     where
       ProjectConfigShared{projectConfigHcFlavor, projectConfigHcPath, projectConfigHcPkg, projectConfigProjectFileParser, projectConfigIgnoreProject, projectConfigConfigFile} =
         projectConfigShared cliConfig
 
-      PackageConfig{packageConfigProgramPaths, packageConfigProgramPathExtra} =
-        projectConfigLocalPackages cliConfig
+      cliProgramPaths =
+        resolvePackageOption (singletonProjectConfigs cliConfig) AnyLocalPackage packageConfigProgramPaths
+      cliProgramPathExtra =
+        resolvePackageOption (singletonProjectConfigs cliConfig) AnyLocalPackage packageConfigProgramPathExtra
 
       -- Read the cabal.project (or implicit config) and combine it with
       -- arguments from the command line
 
       configFileParser = fromFlagOrDefault defaultProjectFileParser projectConfigProjectFileParser
       --
-      phaseReadProjectConfig :: Rebuild ProjectConfigSkeleton
+      phaseReadProjectConfig :: Rebuild (NonEmpty ProjectConfigSkeleton)
       phaseReadProjectConfig = do
         readProjectConfig verbosity configFileParser httpTransport projectConfigIgnoreProject projectConfigConfigFile distDirLayout
 
@@ -437,14 +443,11 @@ rebuildProjectConfig
       -- Whether or not they will be considered local to the project will be decided by `shouldBeLocal`.
       phaseReadLocalPackages
         :: Maybe Compiler
-        -> ProjectConfig
+        -> ProjectConfigs
         -> Rebuild [PackageSpecifier UnresolvedSourcePackage]
       phaseReadLocalPackages
         compiler
-        projectConfig@ProjectConfig
-          { projectConfigShared
-          , projectConfigBuildOnly
-          } = do
+        projectConfig = do
           pkgLocations <- findProjectPackages distDirLayout projectConfig
           -- Create folder only if findProjectPackages did not throw a
           -- BadPackageLocations exception.
@@ -457,8 +460,8 @@ rebuildProjectConfig
               verbosity
               distDirLayout
               compiler
-              projectConfigShared
-              projectConfigBuildOnly
+              (projectSharedConfig projectConfig)
+              (projectBuildOnlyConfig projectConfig)
               pkgLocations
 
           case duplicatesBy (comparing srcpkgPackageId) [pkg | SpecificSourcePackage pkg <- sourcePackages] of
@@ -476,7 +479,7 @@ rebuildProjectConfig
 
           return sourcePackages
 
-      informAboutConfigFiles projectConfig = do
+      informAboutConfigFiles (ProjectConfigs sources) = do
         cwd <- getCurrentDirectory
         let out -- output mode is verbose ('notice') if we build outside the project root
               | cwd == distProjectRootDirectory = info
@@ -514,7 +517,7 @@ rebuildProjectConfig
             | Explicit path <-
                 Set.toList
                   . (if verbosityLevel verbosity >= Verbose then id else onlyTopLevelProvenance)
-                  $ projectConfigProvenance projectConfig
+                  $ foldMap projectConfigProvenance sources
             ]
 
 -- | Configure the compiler. This results in a program database that contains
@@ -530,38 +533,23 @@ rebuildProjectConfig
 configureCompiler
   :: Verbosity
   -> DistDirLayout
-  -> ProjectConfig
+  -> ProjectConfigs
   -> Rebuild (Compiler, Platform, ProgramDb)
 configureCompiler
   verbosity
   DistDirLayout
     { distProjectCacheFile
     }
-  ProjectConfig
-    { projectConfigShared =
-      ProjectConfigShared
-        { projectConfigHcFlavor
-        , projectConfigHcPath
-        , projectConfigHcPkg
-        , projectConfigProgPathExtra
-        }
-    , projectConfigAllPackages =
-      PackageConfig
-        { packageConfigProgramPaths = packageConfigProgramPathsGlobal
-        }
-    , projectConfigLocalPackages =
-      PackageConfig
-        { packageConfigProgramPaths = packageConfigProgramPathsLocal
-        , packageConfigProgramPathExtra
-        }
-    } = do
+  projectConfig = do
     let fileMonitorCompiler = newFileMonitor $ distProjectCacheFile "compiler"
         userProgramPaths =
-          Map.toList
-            . getMapLast
-            $ packageConfigProgramPathsGlobal <> packageConfigProgramPathsLocal
+          getMapLast $
+            resolvePackageOption projectConfig AnyLocalPackage packageConfigProgramPaths
         userPaths :: ProgramDb -> ProgramDb
-        userPaths = userSpecifyPaths userProgramPaths
+        userPaths = userSpecifyPaths (Map.toList userProgramPaths)
+        progPathExtra =
+          getSearchDirs $
+            resolvePackageOption projectConfig AnyLocalPackage packageConfigProgramPathExtra
 
     progsearchpath <- liftIO getSystemSearchPath
 
@@ -573,18 +561,18 @@ configureCompiler
         , hcPath
         , hcPkg
         , progsearchpath
-        , packageConfigProgramPathsGlobal
-        , packageConfigProgramPathsLocal
-        , packageConfigProgramPathExtra
+        , userProgramPaths
+        , (projectConfigProgPathExtra, progPathExtra)
         )
         $ do
           liftIO $ info verbosity "Compiler settings changed, reconfiguring..."
           progdb <- liftIO $ do
-            -- Add paths in the global config then paths in the local config
+            -- First add global config paths, then add the local config paths
+            -- (so that the latter override the former).
             let addPaths pathList = prependProgramSearchPath verbosity (fromNubList pathList) []
-            let globalPaths :: IO ProgramDb = addPaths projectConfigProgPathExtra defaultProgramDb
-            let localPaths :: ProgramDb -> IO ProgramDb = addPaths packageConfigProgramPathExtra
-            (globalPaths >>= localPaths) <&> userPaths
+            addPaths projectConfigProgPathExtra defaultProgramDb
+              >>= addPaths progPathExtra
+              <&> userPaths
           result@(_, _, progdb') <-
             liftIO $
               Cabal.configCompiler
@@ -625,6 +613,12 @@ configureCompiler
         return $ userPaths progDb
     return (hc, plat, finalProgDb)
     where
+      ProjectConfigShared
+        { projectConfigHcFlavor
+        , projectConfigHcPath
+        , projectConfigHcPkg
+        , projectConfigProgPathExtra
+        } = projectSharedConfig projectConfig
       hcFlavor = flagToMaybe projectConfigHcFlavor
       hcPath = flagToMaybe projectConfigHcPath
       hcPkg = flagToMaybe projectConfigHcPkg
@@ -694,7 +688,7 @@ rebuildInstallPlan
   => Verbosity
   -> DistDirLayout
   -> CabalDirLayout
-  -> ProjectConfig
+  -> ProjectConfigs
   -> [PackageSpecifier UnresolvedSourcePackage]
   -> Maybe InstalledPackageIndex
   -> IO
@@ -713,10 +707,12 @@ rebuildInstallPlan
     }
   CabalDirLayout
     { cabalStoreDirLayout
-    } = \projectConfig localPackages mbInstalledPackages ->
+    } = \projectConfig@(ProjectConfigs sources) localPackages mbInstalledPackages ->
     runRebuild distProjectRootDirectory $ do
       progsearchpath <- liftIO getSystemSearchPath
-      let projectConfigMonitored = projectConfig{projectConfigBuildOnly = mempty}
+      let projectConfigMonitored =
+            ProjectConfigs $
+              fmap (\source -> source{projectConfigBuildOnly = mempty}) sources
 
       -- The overall improved plan is cached
       rerunIfChanged
@@ -778,7 +774,7 @@ rebuildInstallPlan
       -- it independently.
       --
       phaseConfigureCompiler
-        :: ProjectConfig
+        :: ProjectConfigs
         -> Rebuild (Compiler, Platform, ProgramDb)
       phaseConfigureCompiler = configureCompiler verbosity distDirLayout
 
@@ -795,7 +791,7 @@ rebuildInstallPlan
       -- compiler program or related util programs.
       --
       phaseConfigurePrograms
-        :: ProjectConfig
+        :: ProjectConfigs
         -> (Compiler, Platform, ProgramDb)
         -> Rebuild ()
       phaseConfigurePrograms projectConfig (_, _, compilerProgDb) = do
@@ -806,7 +802,7 @@ rebuildInstallPlan
         liftIO $
           checkBadPerPackageCompilerPaths
             (configuredPrograms compilerProgDb)
-            (getMapMappend (projectConfigSpecificPackage projectConfig))
+            (getMapMappend (foldMap projectConfigSpecificPackage (projectConfigs projectConfig)))
 
       -- TODO: [required eventually] find/configure other programs that the
       -- user specifies.
@@ -818,19 +814,13 @@ rebuildInstallPlan
       -- This is expensive so we cache it independently.
       --
       phaseRunSolver
-        :: ProjectConfig
+        :: ProjectConfigs
         -> (Compiler, Platform, ProgramDb)
         -> [PackageSpecifier UnresolvedSourcePackage]
         -> InstalledPackageIndex
         -> Rebuild (SolverInstallPlan, Maybe PkgConfigDb, IndexUtils.TotalIndexState, IndexUtils.ActiveRepos)
       phaseRunSolver
-        projectConfig@ProjectConfig
-          { projectConfigShared
-          , projectConfigBuildOnly
-          , projectConfigAllPackages
-          , projectConfigLocalPackages
-          , projectConfigSpecificPackage
-          }
+        projectConfig
         (compiler, platform, progdb)
         localPackages
         installedPackages =
@@ -885,6 +875,9 @@ rebuildInstallPlan
                     dieWithException verbosity $ PhaseRunSolverErr msg
                   Right plan -> return (plan, pkgConfigDB, tis, ar)
           where
+            projectConfigShared = projectSharedConfig projectConfig
+            projectConfigBuildOnly = projectBuildOnlyConfig projectConfig
+
             corePackageDbs :: PackageDBStackCWD
             corePackageDbs =
               Cabal.interpretPackageDbFlags False (projectConfigPackageDBs projectConfigShared)
@@ -896,9 +889,13 @@ rebuildInstallPlan
                 projectConfigShared
                 projectConfigBuildOnly
 
-            solverSettings = resolveSolverSettings projectConfig
+            solverSettings =
+              resolveSolverSettings
+                (Set.fromList (map pkgSpecifierTarget localPackages))
+                projectConfig
             logMsg message rest = debugNoWrap verbosity message >> rest
-            perPkgOption = lookupPerPkgOption (const True) projectConfigAllPackages projectConfigLocalPackages (getMapMappend projectConfigSpecificPackage)
+            perPkgOption :: (Package pkg, Monoid m) => pkg -> (PackageConfig -> m) -> m
+            perPkgOption pkg = resolvePackageOption projectConfig (LocalPackage (packageName pkg))
 
             -- TODO: "local" misnomer: we should separate
             -- builtin/global/inplace/local packages and packages explicitly
@@ -918,7 +915,7 @@ rebuildInstallPlan
       --
       phaseElaboratePlan
         :: HasCallStack
-        => ProjectConfig
+        => ProjectConfigs
         -> (Compiler, Platform, ProgramDb)
         -> Maybe PkgConfigDb
         -> SolverInstallPlan
@@ -928,13 +925,7 @@ rebuildInstallPlan
             , ElaboratedSharedConfig
             )
       phaseElaboratePlan
-        ProjectConfig
-          { projectConfigShared
-          , projectConfigAllPackages
-          , projectConfigLocalPackages
-          , projectConfigSpecificPackage
-          , projectConfigBuildOnly
-          }
+        projectConfig
         (compiler, platform, compilerProgDb)
         pkgConfigDB
         solverPlan
@@ -967,10 +958,7 @@ rebuildInstallPlan
                 localPackages
                 sourcePackageHashes
                 installDirs
-                projectConfigShared
-                projectConfigAllPackages
-                projectConfigLocalPackages
-                (getMapMappend projectConfigSpecificPackage)
+                projectConfig
           let instantiatedPlan =
                 instantiateInstallPlan
                   cabalStoreDirLayout
@@ -980,6 +968,9 @@ rebuildInstallPlan
           liftIO $ debugNoWrap verbosity (showElaboratedInstallPlan instantiatedPlan)
           return (instantiatedPlan, elaboratedShared)
           where
+            projectConfigShared = projectSharedConfig projectConfig
+            projectConfigBuildOnly = projectBuildOnlyConfig projectConfig
+
             withRepoCtx :: (RepoContext -> IO a) -> IO a
             withRepoCtx =
               projectConfigWithSolverRepoContext
@@ -1034,18 +1025,18 @@ rebuildInstallPlan
 
 -- | If a 'PackageSpecifier' refers to a single package, return Just that
 -- package.
-reportPlanningFailure :: ProjectConfig -> Compiler -> Platform -> [PackageSpecifier UnresolvedSourcePackage] -> IO ()
+reportPlanningFailure :: ProjectConfigs -> Compiler -> Platform -> [PackageSpecifier UnresolvedSourcePackage] -> IO ()
 reportPlanningFailure projectConfig comp platform pkgSpecifiers =
   when reportFailure $
     BuildReports.storeLocal
       (compilerInfo comp)
-      (fromNubList $ projectConfigSummaryFile . projectConfigBuildOnly $ projectConfig)
+      (fromNubList $ projectConfigSummaryFile $ projectBuildOnlyConfig projectConfig)
       buildReports
       platform
   where
     -- TODO may want to handle the projectConfigLogFile parameter here, or just remove it entirely?
 
-    reportFailure = Cabal.fromFlag . projectConfigReportPlanningFailure . projectConfigBuildOnly $ projectConfig
+    reportFailure = Cabal.fromFlag $ projectConfigReportPlanningFailure $ projectBuildOnlyConfig projectConfig
     pkgids = mapMaybe theSpecifiedPackage pkgSpecifiers
     buildReports =
       BuildReports.fromPlanningFailure
@@ -1053,7 +1044,7 @@ reportPlanningFailure projectConfig comp platform pkgSpecifiers =
         (compilerId comp)
         pkgids
         -- TODO we may want to get more flag assignments and merge them here?
-        (packageConfigFlagAssignment . projectConfigAllPackages $ projectConfig)
+        (resolvePackageOption projectConfig AnyPackage packageConfigFlagAssignment)
 
     theSpecifiedPackage :: Package pkg => PackageSpecifier pkg -> Maybe PackageId
     theSpecifiedPackage pkgSpec =
@@ -1458,7 +1449,9 @@ planPackages
             ]
           . addConstraints
             -- TODO: [nice to have] should have checked at some point that the
-            -- package in question actually has these flags.
+            -- package in question actually has these flags. In particular,
+            -- the flags given at the top level apply to all local packages,
+            -- which is silly. We should check if the flags are appropriate.
             [ LabeledPackageConstraint
               ( PackageConstraint
                   (scopeToplevel pkgname)
@@ -1466,22 +1459,7 @@ planPackages
               )
               ConstraintSourceConfigFlagOrTarget
             | (pkgname, flags) <- Map.toList solverSettingFlagAssignments
-            ]
-          . addConstraints
-            -- TODO: [nice to have] we have user-supplied flags for unspecified
-            -- local packages (as well as specific per-package flags). For the
-            -- former we just apply all these flags to all local targets which
-            -- is silly. We should check if the flags are appropriate.
-            [ LabeledPackageConstraint
-              ( PackageConstraint
-                  (scopeToplevel pkgname)
-                  (PackagePropertyFlags flags)
-              )
-              ConstraintSourceConfigFlagOrTarget
-            | let flags = solverSettingFlagAssignment
             , not (PD.nullFlagAssignment flags)
-            , pkg <- localPackages
-            , let pkgname = pkgSpecifierTarget pkg
             ]
           $ stdResolverParams
 
@@ -1682,10 +1660,7 @@ elaborateInstallPlan
   -> [PackageSpecifier (SourcePackage (PackageLocation loc))]
   -> Map PackageId PackageSourceHash
   -> InstallDirs.InstallDirTemplates
-  -> ProjectConfigShared
-  -> PackageConfig
-  -> PackageConfig
-  -> Map PackageName PackageConfig
+  -> ProjectConfigs
   -> LogProgress (ElaboratedInstallPlan, ElaboratedSharedConfig)
 elaborateInstallPlan
   verbosity
@@ -1699,13 +1674,12 @@ elaborateInstallPlan
   localPackages
   sourcePackageHashes
   defaultInstallDirs
-  sharedPackageConfig
-  allPackagesConfig
-  localPackagesConfig
-  perPackageConfig = do
+  projectConfig = do
     x <- elaboratedInstallPlan
     return (x, elaboratedSharedConfig)
     where
+      sharedPackageConfig = projectSharedConfig projectConfig
+
       configuredProgramsHash = hashValue (Binary.encode (configuredPrograms compilerProgDb))
 
       elaboratedSharedConfig =
@@ -2471,13 +2445,13 @@ elaborateInstallPlan
                   )
                   (getMapMappend $ perPkgOption pkgid packageConfigProgramArgs)
 
-            elabProgramPathExtra = fromNubList $ perPkgOption pkgid packageConfigProgramPathExtra
+            elabProgramPathExtra = fromNubList $ getSearchDirs $ perPkgOption pkgid packageConfigProgramPathExtra
             elabConfiguredProgramsHash = configuredProgramsHash
             elabConfigureScriptArgs = Text.unpack <$> perPkgOptionList pkgid packageConfigConfigureArgs
-            elabExtraLibDirs = perPkgOptionList pkgid packageConfigExtraLibDirs
-            elabExtraLibDirsStatic = perPkgOptionList pkgid packageConfigExtraLibDirsStatic
-            elabExtraFrameworkDirs = perPkgOptionList pkgid packageConfigExtraFrameworkDirs
-            elabExtraIncludeDirs = perPkgOptionList pkgid packageConfigExtraIncludeDirs
+            elabExtraLibDirs = getSearchDirs $ perPkgOption pkgid packageConfigExtraLibDirs
+            elabExtraLibDirsStatic = getSearchDirs $ perPkgOption pkgid packageConfigExtraLibDirsStatic
+            elabExtraFrameworkDirs = getSearchDirs $ perPkgOption pkgid packageConfigExtraFrameworkDirs
+            elabExtraIncludeDirs = getSearchDirs $ perPkgOption pkgid packageConfigExtraIncludeDirs
             elabProgPrefix = perPkgOptionMaybe pkgid packageConfigProgPrefix
             elabProgSuffix = perPkgOptionMaybe pkgid packageConfigProgSuffix
 
@@ -2525,7 +2499,12 @@ elaborateInstallPlan
         (f both, f (both <> lib))
 
       perPkgOption :: (Package pkg, Monoid m) => pkg -> (PackageConfig -> m) -> m
-      perPkgOption = lookupPerPkgOption isLocalToProject allPackagesConfig localPackagesConfig perPackageConfig
+      perPkgOption pkg = resolvePackageOption projectConfig (perPkgTarget pkg)
+
+      perPkgTarget :: Package pkg => pkg -> PackageOptionTarget
+      perPkgTarget pkg
+        | isLocalToProject pkg = LocalPackage (packageName pkg)
+        | otherwise = NonLocalPackage (packageName pkg)
 
       inplacePackageDbs =
         corePackageDbs
@@ -4725,23 +4704,3 @@ determineCoverageFor configuredPkg plan =
 
     isIndefiniteOrInstantiation :: ModuleShape -> Bool
     isIndefiniteOrInstantiation = not . Set.null . modShapeRequires
-
--- | Look up and merge the options from the project config that apply to all
--- packages, all project local packages, and to specific named packages.
-lookupPerPkgOption
-  :: (Package pkg, Monoid m)
-  => (pkg -> Bool)
-  -> PackageConfig
-  -> PackageConfig
-  -> Map PackageName PackageConfig
-  -> pkg
-  -> (PackageConfig -> m)
-  -> m
-lookupPerPkgOption isLocalPkg allPackagesConfig localPackagesConfig perPackageConfig pkg f =
-  global `mappend` local `mappend` perpkg
-  where
-    global = f allPackagesConfig
-    local
-      | isLocalPkg pkg = f localPackagesConfig
-      | otherwise = mempty
-    perpkg = maybe mempty f (Map.lookup (packageName pkg) perPackageConfig)
