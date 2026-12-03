@@ -1,7 +1,8 @@
 ---
-synopsis: "Project-wide compiler toolchain program locations"
+synopsis: "Program settings: project-wide compiler toolchain, per-package for other programs"
 packages: [Cabal, cabal-install]
 prs: 12556
+issues: [12535, 12694]
 ---
 
 The locations of the programs in a compiler toolchain (for GHC: `ghc`,
@@ -14,17 +15,32 @@ The locations of the programs in a compiler toolchain (for GHC: `ghc`,
     including the targets of `cabal install`.
   - Specifying the location of any of these programs for a specific package
     (in a `package` stanza) is an error (this was previously only checked for
-    `ghc` and `ghc-pkg`). The other programs that come with GHC, such as
-    `hsc2hs` or `haddock`, are not part of the toolchain, so this does not
-    apply to them.
+    `ghc` and `ghc-pkg`).
   - User-specified locations are taken into account when configuring the
     toolchain programs at the project level, so that `--with-ghc-pkg` and
     `ghc-pkg-location` are honoured again (a cabal-install 3.18 regression),
     and packages are configured with the same programs as the project.
 
-The locations of the other programs given at the top level of the project
-(e.g. `hsc2hs-location` in a top-level `program-locations` section) now only
-apply to local packages. Previously, they also applied to the dependencies.
+The settings of the other programs, including those that come with GHC but are
+not part of its toolchain (e.g. `hsc2hs` or `haddock`), apply to the packages
+they are given for:
+
+  - A `PROG-location` in a `package` stanza is honoured again for programs
+    that come with the compiler (a cabal-install 3.18 regression), e.g.
+
+    ```
+    package p
+      hsc2hs-location: /path/to/hsc2hs
+    ```
+
+  - Locations given at the top level of the project (e.g. `hsc2hs-location` in
+    a top-level `program-locations` section), and a top-level
+    `extra-prog-path`, only apply to local packages, as documented. Previously,
+    they also applied to the dependencies. To apply them to all packages, give
+    them in a `package *` stanza instead.
+  - `cabal haddock` runs the `haddock` configured for each package, instead of
+    the `haddock` of the project (`cabal haddock-project` still runs its
+    `haddock`, as given by its `--with-haddock`, on every package).
 
 `cabal install` now configures the compiler in the same way as the other
 commands, taking into account the program locations and `extra-prog-path`

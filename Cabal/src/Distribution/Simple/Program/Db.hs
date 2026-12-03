@@ -52,6 +52,7 @@ module Distribution.Simple.Program.Db
   , configureProgram
   , configureUnconfiguredProgram
   , configureAllKnownPrograms
+  , reuseConfiguredPrograms
   , unconfigureProgram
   , lookupProgramVersion
   , reconfigurePrograms
@@ -344,6 +345,22 @@ userSpecifyArgss
 userSpecifyArgss argss progdb =
   foldl' (\progdb' (prog, args) -> userSpecifyArgs prog args progdb') progdb argss
 
+-- | Find a program at a user-specified location: either the path itself, if
+-- it is an executable file, or the program of that name on the search path.
+-- Also returns the locations that were tried.
+--
+-- See (O) in Note [Program search paths] in "Distribution.Simple.Configure".
+findUserSpecifiedProgram
+  :: Verbosity
+  -> ProgramSearchPath
+  -> FilePath
+  -> IO (Maybe (FilePath, [FilePath]))
+findUserSpecifiedProgram verbosity searchpath path = do
+  isExecutable <- doesExecutableExist path
+  if isExecutable
+    then return (Just (path, []))
+    else findProgramOnSearchPath verbosity searchpath path
+
 -- | Get the path that has been previously specified for a program, if any.
 userSpecifiedPath :: Program -> ProgramDb -> Maybe FilePath
 userSpecifiedPath prog =
@@ -412,6 +429,53 @@ configureProgram verbosity prog progdb = do
               progdb
       return progdb'
 
+-- | Find the location of a program: the location specified by the user, if
+-- any, and otherwise the location found by its 'programFindLocation' on the
+-- program search path. Also returns the locations that were tried.
+--
+-- See Note [Program search paths] in "Distribution.Simple.Configure".
+findProgramLocation
+  :: Verbosity
+  -> Program
+  -> ProgramDb
+  -> IO (Maybe (ProgramLocation, [FilePath]))
+findProgramLocation verbosity prog progdb =
+  case userSpecifiedPath prog progdb of
+    Nothing ->
+      programFindLocation prog verbosity (progSearchPath progdb)
+        <&> fmap (swap . fmap FoundOnSystem . swap)
+    Just path ->
+      findUserSpecifiedProgram verbosity (progSearchPath progdb) path
+        <&> fmap (swap . fmap UserSpecified . swap)
+
+-- | Keep each configured program only if looking it up again in the program
+-- database (see 'findProgramLocation') finds the same executable, and
+-- unconfigure it otherwise, so that it gets configured again (e.g. by
+-- 'configureAllKnownPrograms'). The programs that are kept run with the @PATH@
+-- given by the program search path of the database.
+--
+-- This allows programs that were configured once to be reused with a
+-- different configuration (e.g. for several packages), as long as it does not
+-- lead to different programs.
+--
+-- A configured program that has no entry in 'unconfiguredProgs' (e.g. one
+-- added directly by a custom setup or by hooks) cannot be looked up again: it
+-- is kept as it is.
+reuseConfiguredPrograms :: Verbosity -> ProgramDb -> IO ProgramDb
+reuseConfiguredPrograms verbosity progdb0 =
+  foldM reuseProgram progdb0 (configuredPrograms progdb0)
+  where
+    reuseProgram progdb configuredProg =
+      case lookupKnownProgram name progdb of
+        Nothing -> return progdb
+        Just prog -> do
+          location <- findProgramLocation verbosity prog progdb
+          if fmap (locationPath . fst) location == Just (programPath configuredProg)
+            then updatePathProg verbosity configuredProg progdb
+            else return (unconfigureProgram name progdb)
+      where
+        name = programId configuredProg
+
 -- | Try to configure a specific program. If the program is already included in
 -- the collection of unconfigured programs then we use any user-supplied
 -- location and arguments.
@@ -422,24 +486,12 @@ configureUnconfiguredProgram
   -> IO (Maybe ConfiguredProgram)
 configureUnconfiguredProgram verbosity prog progdb = do
   let name = programName prog
-  -- See Note [Program search paths] in Distribution.Simple.Configure.
-  maybeLocation <- case userSpecifiedPath prog progdb of
-    Nothing ->
-      -- (C), (B), (E) and (P)
-      programFindLocation prog verbosity (progSearchPath progdb)
-        <&> fmap (swap . fmap FoundOnSystem . swap)
-    Just path -> do
-      -- (O)
-      absolute <- doesExecutableExist path
-      if absolute
-        then return (Just (UserSpecified path, []))
-        else
-          findProgramOnSearchPath verbosity (progSearchPath progdb) path
-            >>= maybe
-              (dieWithException verbosity $ ConfigureProgram name path)
-              (return . Just . swap . fmap UserSpecified . swap)
+  maybeLocation <- findProgramLocation verbosity prog progdb
   case maybeLocation of
-    Nothing -> return Nothing
+    Nothing
+      | Just path <- userSpecifiedPath prog progdb ->
+          dieWithException verbosity $ ConfigureProgram name path
+      | otherwise -> return Nothing
     Just (location, triedLocations) -> do
       version <- programFindVersion prog verbosity (locationPath location)
       -- See Note [Program search paths] in Distribution.Simple.Configure.

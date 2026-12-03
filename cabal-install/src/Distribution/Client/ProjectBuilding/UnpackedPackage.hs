@@ -432,7 +432,6 @@ buildAndRegisterUnpackedPackage
         flip filterHaddockFlags v $
           setupHsHaddockFlags
             pkg
-            pkgshared
             buildTimeSettings
             (commonFlags $ haddockArgs v)
       haddockArgs v =
