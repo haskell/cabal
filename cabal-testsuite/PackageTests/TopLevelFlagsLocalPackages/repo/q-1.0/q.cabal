@@ -1,0 +1,16 @@
+cabal-version: 2.4
+name: q
+version: 1.0
+build-type: Simple
+
+flag foo
+  default: False
+  manual: True
+
+library
+  exposed-modules: Q
+  hs-source-dirs: src
+  build-depends: base
+  if flag(foo)
+    build-depends: does-not-exist
+  default-language: Haskell2010
