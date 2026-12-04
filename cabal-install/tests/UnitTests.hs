@@ -3,6 +3,7 @@ module Main (main) where
 import Test.Tasty
 
 import qualified UnitTests.Distribution.Client.BuildReport
+import qualified UnitTests.Distribution.Client.Compat.Memoize
 import qualified UnitTests.Distribution.Client.Configure
 import qualified UnitTests.Distribution.Client.FetchUtils
 import qualified UnitTests.Distribution.Client.GZipUtils
@@ -16,6 +17,7 @@ import qualified UnitTests.Distribution.Client.Init
 import qualified UnitTests.Distribution.Client.InstallPlan
 import qualified UnitTests.Distribution.Client.JobControl
 import qualified UnitTests.Distribution.Client.NixStyleOptions
+import qualified UnitTests.Distribution.Client.ProjectBuilding.Types
 import qualified UnitTests.Distribution.Client.ProjectConfig
 import qualified UnitTests.Distribution.Client.ProjectPlanning
 import qualified UnitTests.Distribution.Client.Store
@@ -37,6 +39,9 @@ main = do
       [ testGroup
           "UnitTests.Distribution.Client.BuildReport"
           UnitTests.Distribution.Client.BuildReport.tests
+      , testGroup
+          "UnitTests.Distribution.Client.Compat.Memoize"
+          UnitTests.Distribution.Client.Compat.Memoize.tests
       , testGroup
           "UnitTests.Distribution.Client.Configure"
           UnitTests.Distribution.Client.Configure.tests
@@ -76,6 +81,9 @@ main = do
       , testGroup
           "UnitTests.Distribution.Client.NixStyleOptions"
           UnitTests.Distribution.Client.NixStyleOptions.tests
+      , testGroup
+          "UnitTests.Distribution.Client.ProjectBuilding.Types"
+          UnitTests.Distribution.Client.ProjectBuilding.Types.tests
       , testGroup
           "UnitTests.Distribution.Client.ProjectConfig"
           UnitTests.Distribution.Client.ProjectConfig.tests

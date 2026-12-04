@@ -83,11 +83,9 @@ import qualified Data.Set as Set
 
 import qualified Text.PrettyPrint as Disp
 
-import Control.Concurrent.STM (TVar, newTVarIO)
 import Control.Exception (assert, handle, try)
 import Data.Either (isLeft)
 import qualified Distribution.Client.IndexUtils as IndexUtils
-import Distribution.Simple.PackageIndex (InstalledPackageIndex)
 import System.Directory (doesDirectoryExist, doesFileExist, renameDirectory)
 import System.FilePath (makeRelative, normalise, takeDirectory, takeFileName, (<.>), (</>))
 import System.Semaphore (SemaphoreIdentifier)
@@ -367,18 +365,20 @@ rebuildTargets
         createDirectoryIfMissingVerbose verbosity True distTempDirectory
         traverse_ (createPackageDBIfMissing verbosity compiler progdb) packageDBsToUse
 
-        -- Populate the running InstalledPackageIndex by doing a single
-        -- bulk read at startup. This allows us to obtain the
+        -- The running InstalledPackageIndex is filled by a single bulk read
+        -- of every PackageDB the plan touches, deferred until the first
+        -- package to configure asks for it. This gives us the
         -- InstalledPackageInfo of every 'PreExisting' and 'Installed' unit
-        -- in the plan, regardless of how they ended up in the PackageDBs.
+        -- in the plan, regardless of how they ended up in the PackageDBs,
+        -- while runs that configure nothing never pay for the read.
         -- See (ProjIPI1) in Note [Per-project InstalledPackageIndex].
-        initialIPI <-
-          -- NB: 'getInstalledPackages' returns an error when there are no
-          -- PackageDBs, so we handle that case explicitly first.
-          if null packageDBsToUse
-            then return mempty
-            else IndexUtils.getInstalledPackages verbosity compiler packageDBsToUse progdb
-        ipiTVar <- newTVarIO initialIPI
+        installedIndex <-
+          newProjectInstalledIndex $
+            -- NB: 'getInstalledPackages' returns an error when there are no
+            -- PackageDBs, so we handle that case explicitly first.
+            if null packageDBsToUse
+              then return mempty
+              else IndexUtils.getInstalledPackages verbosity compiler packageDBsToUse progdb
 
         -- Concurrency control: create the job controller and concurrency limits
         -- for downloading, building and installing.
@@ -413,7 +413,7 @@ rebuildTargets
                       cacheLock
                       sharedPackageConfig
                       installPlan
-                      ipiTVar
+                      installedIndex
                       pkg
                       pkgBuildStatus
 
@@ -483,23 +483,37 @@ We do this to avoid repeatedly querying @ghc-pkg@ on a per-package basis when
 configuring individual packages.
 
   (ProjIPI1)
-    We initialise the index with a single @ghc-pkg dump@ invocation, which
-    queries all the package DBs that the plan touches. This single read
-    replaces the per-package query that 'computePackageInfo' would otherwise
-    perform.
+    We fill the index with a single bulk read, one @ghc-pkg dump@ per package
+    DB that the plan touches. This replaces the per-package query that
+    'computePackageInfo' would otherwise perform.
 
-    This robustly handles the case of resuming an interrupted build.
+    The read runs the first time a package is configured, not when execution
+    starts. Many runs configure nothing: a @cabal repl@ of an already
+    configured component, or a @cabal build@ after editing a source file.
+    Those would otherwise pay for dumping every package DB, the store in
+    particular, on every run. Whenever it runs, the read sees the DBs as
+    they are at that moment, so libraries registered by an earlier run,
+    including one that was interrupted, are in the index without being
+    registered again.
 
   (ProjIPI2)
     During execution, each time we register a library, we insert its
     InstalledPackageInfo into the index, so that subsequent packages that
     depend on it have it available, without needing to re-query @ghc-pkg@.
 
+    Crucially, this insertion does not depend on whether the bulk read of
+    (ProjIPI1) has run yet. The index always consists of the bulk read
+    together with every library registered so far in this run, regardless
+    of the order in which these were done. Where both have an entry for a
+    unit, the one registered this run wins. The DB entry can be stale if the
+    bulk read ran before this run re-registered the library.
+
   (ProjIPI3)
     Before configuring a package, we read the running InstalledPackageIndex
     and pass it to Cabal's 'computePackageInfoFromIndex' instead of
     'computePackageInfo', skipping the expensive per-package @ghc-pkg dump@
-    invocation.
+    invocation. The first of these reads is what runs the bulk read of
+    (ProjIPI1).
 -}
 
 {- Note [Running benchmarks]
@@ -604,7 +618,7 @@ rebuildTarget
   -- ^ Serialises access to the setup executable cache
   -> ElaboratedSharedConfig
   -> ElaboratedInstallPlan
-  -> TVar InstalledPackageIndex
+  -> ProjectInstalledIndex
   -> ElaboratedReadyPackage
   -> BuildStatus
   -> IO BuildResult
@@ -619,7 +633,7 @@ rebuildTarget
   cacheLock
   sharedPackageConfig
   plan
-  ipiTVar
+  installedIndex
   rpkg@(ReadyPackage pkg)
   pkgBuildStatus
     -- Technically, doing the --only-download filtering only in this function is
@@ -712,7 +726,7 @@ rebuildTarget
           sharedPackageConfig
           plan
           rpkg
-          ipiTVar
+          installedIndex
           srcdir
           builddir
 
@@ -729,7 +743,7 @@ rebuildTarget
           sharedPackageConfig
           plan
           rpkg
-          ipiTVar
+          installedIndex
           buildStatus
           srcdir
           builddir

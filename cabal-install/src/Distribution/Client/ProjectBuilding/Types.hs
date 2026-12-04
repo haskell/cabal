@@ -18,6 +18,12 @@ module Distribution.Client.ProjectBuilding.Types
   , DeferredBenchmark (..)
   , BuildFailure (..)
   , BuildFailureReason (..)
+
+    -- * Per-project installed package index
+  , ProjectInstalledIndex
+  , newProjectInstalledIndex
+  , readProjectInstalledIndex
+  , insertProjectInstalledIndex
   ) where
 
 import Distribution.Client.Compat.Prelude
@@ -29,6 +35,12 @@ import Distribution.Client.Types (DocsResult, TestsResult)
 import Distribution.InstalledPackageInfo (InstalledPackageInfo)
 import Distribution.Package (PackageId, UnitId)
 import Distribution.Simple.LocalBuildInfo (ComponentName)
+import Distribution.Simple.PackageIndex (InstalledPackageIndex)
+import qualified Distribution.Simple.PackageIndex as PackageIndex
+
+import Distribution.Client.Compat.Memoize (Memoized, memoizeMVar, runMemoized)
+
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 
 ------------------------------------------------------------------------------
 -- Pre-build status: result of the dry run
@@ -187,3 +199,40 @@ data BuildFailureReason
   | BenchFailed SomeException
   | InstallFailed SomeException
   deriving (Show)
+
+------------------------------------------------------------------------------
+-- Per-project installed package index
+--
+
+-- | The running 'InstalledPackageIndex' of the whole project. It is the
+-- package dbs the plan touches, read the first time a package is configured,
+-- together with every library registered so far in this run.
+data ProjectInstalledIndex
+  = ProjectInstalledIndex
+      (Memoized InstalledPackageIndex)
+      -- ^ The bulk read of the package dbs, run once on first use. If it
+      -- throws, the exception is kept and rethrown on every later read
+      -- rather than the read retried for every package.
+      (IORef InstalledPackageIndex)
+      -- ^ The libraries registered during this run.
+
+-- The two parts are (ProjIPI1) and (ProjIPI2) of
+-- Note [Per-project InstalledPackageIndex] in Distribution.Client.ProjectBuilding.
+
+-- | Make an index that runs the given read on first use.
+newProjectInstalledIndex :: IO InstalledPackageIndex -> IO ProjectInstalledIndex
+newProjectInstalledIndex readPackageDbs =
+  ProjectInstalledIndex <$> memoizeMVar readPackageDbs <*> newIORef mempty
+
+-- | Read the index, running the bulk read first if no one has yet. A library
+-- registered this run takes precedence over the package dbs' entry for its
+-- unit id.
+readProjectInstalledIndex :: ProjectInstalledIndex -> IO InstalledPackageIndex
+readProjectInstalledIndex (ProjectInstalledIndex packageDbs registered) =
+  PackageIndex.merge <$> runMemoized packageDbs <*> readIORef registered
+
+-- | Record a library that was just registered. This does not depend on
+-- whether the bulk read has run.
+insertProjectInstalledIndex :: InstalledPackageInfo -> ProjectInstalledIndex -> IO ()
+insertProjectInstalledIndex ipkg (ProjectInstalledIndex _ registered) =
+  atomicModifyIORef' registered $ \idx -> (PackageIndex.insert ipkg idx, ())

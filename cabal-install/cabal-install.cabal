@@ -124,6 +124,7 @@ library
         Distribution.Client.CmdTest
         Distribution.Client.CmdUpdate
         Distribution.Client.CmdGenBounds
+        Distribution.Client.Compat.Memoize
         Distribution.Client.Compat.Orphans
         Distribution.Client.Compat.Prelude
         Distribution.Client.Compat.Semaphore
@@ -328,6 +329,7 @@ test-suite unit-tests
     other-modules:
       UnitTests.Distribution.Client.ArbitraryInstances
       UnitTests.Distribution.Client.BuildReport
+      UnitTests.Distribution.Client.Compat.Memoize
       UnitTests.Distribution.Client.Configure
       UnitTests.Distribution.Client.FetchUtils
       UnitTests.Distribution.Client.Get
@@ -347,6 +349,7 @@ test-suite unit-tests
       UnitTests.Distribution.Client.InstallPlan
       UnitTests.Distribution.Client.JobControl
       UnitTests.Distribution.Client.NixStyleOptions
+      UnitTests.Distribution.Client.ProjectBuilding.Types
       UnitTests.Distribution.Client.ProjectConfig
       UnitTests.Distribution.Client.ProjectPlanning
       UnitTests.Distribution.Client.Store
