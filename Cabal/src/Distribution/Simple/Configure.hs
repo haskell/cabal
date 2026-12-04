@@ -57,6 +57,7 @@ module Distribution.Simple.Configure
   , getPackageDBContents
   , configCompiler
   , configCompilerEx
+  , compilerPrograms
   , configCompilerAuxEx
   , configCompilerProgDb
   , computeEffectiveProfiling
@@ -2698,6 +2699,32 @@ configCompilerEx (Just hcFlavor) hcPath hcPkg progdb verbosity = do
     GHCJS -> dieWithException verbosity GHCJSNotSupported
     _ -> dieWithException verbosity UnknownCompilerException
   return (comp, fromMaybe buildPlatform maybePlatform, programDb)
+
+-- | The compiler and its package tool (@ghc@ and @ghc-pkg@), looked up in the
+-- 'ProgramDb' that 'configCompilerEx' returned together with the 'Compiler'.
+--
+-- 'configCompilerEx' always puts both programs there, so a missing one is a
+-- bug and this function crashes rather than search for another executable.
+compilerPrograms :: WithCallStack (Compiler -> ProgramDb -> (ConfiguredProgram, ConfiguredProgram))
+compilerPrograms comp progdb =
+  case compilerFlavor comp of
+    GHC -> (required ghcProgram, required ghcPkgProgram)
+    flavour ->
+      bug $
+        "the compiler flavour "
+          ++ prettyShow flavour
+          ++ " is not supported, although configCompilerEx accepted it."
+  where
+    required :: WithCallStack (Program -> ConfiguredProgram)
+    required prog =
+      fromMaybe
+        ( bug $
+            programName prog
+              ++ " is missing from the program database, although configCompilerEx always adds it."
+        )
+        (lookupProgram prog progdb)
+    bug :: WithCallStack (String -> a)
+    bug msg = error $ "compilerPrograms: " ++ msg ++ " This is a bug in Cabal."
 
 -- | Configure the compiler ONLY.
 configCompiler
