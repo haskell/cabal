@@ -653,7 +653,7 @@ addDefaultSetupDependencies applyDefaultSetupDeps defaultSetupDeps params =
       srcpkg
         { srcpkgDescription =
             gpkgdesc
-              { PD.packageDescription =
+              { PD.gpdPackageHeader =
                   pkgdesc
                     { PD.setupBuildInfo =
                         addCabalDepForHooks (PD.buildType pkgdesc) $
@@ -666,7 +666,7 @@ addDefaultSetupDependencies applyDefaultSetupDeps defaultSetupDeps params =
         }
       where
         gpkgdesc = srcpkgDescription srcpkg
-        pkgdesc = PD.packageDescription gpkgdesc
+        pkgdesc = PD.gpdPackageHeader gpkgdesc
 
 -- | Add an implicit dependency on @Cabal@ for a @build-type: Hooks@ package
 -- that doesn't explicitly depend on @Cabal@. Rationale: we need the @Cabal@
@@ -825,7 +825,7 @@ standardInstallPolicy installedPkgIndex sourcePkgDb pkgSpecifiers =
       | otherwise = Nothing
       where
         gpkgdesc = srcpkgDescription srcpkg
-        pkgdesc = PD.packageDescription gpkgdesc
+        pkgdesc = PD.gpdPackageHeader gpkgdesc
         bt = PD.buildType pkgdesc
         affected = (bt == PD.Custom || bt == PD.Hooks) && hasBuildableFalse gpkgdesc
 
@@ -1190,7 +1190,7 @@ configuredPackageProblems
             filter
               ((/= thisPkgName) . dependencyName)
               (PD.enabledBuildDepends resolvedPkg compSpec)
-              ++ maybe [] PD.setupDepends (PD.setupBuildInfo resolvedPkg)
+              ++ maybe [] PD.setupDepends (PD.setupBuildInfo (PD.packageHeader resolvedPkg))
           Left _ ->
             error "configuredPackageInvalidDeps internal error"
 

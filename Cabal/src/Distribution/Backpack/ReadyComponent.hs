@@ -25,7 +25,6 @@ import Distribution.Types.Component
 import Distribution.Types.ComponentId
 import Distribution.Types.ComponentInclude
 import Distribution.Types.ComponentName
-import Distribution.Types.Library
 import Distribution.Types.LibraryName
 import Distribution.Types.Module
 import Distribution.Types.ModuleRenaming
@@ -152,7 +151,7 @@ rc_munged_id rc =
   computeCompatPackageId
     (rc_pkgid rc)
     ( case rc_component rc of
-        CLib lib -> libName lib
+        CLib name _ -> name
         _ -> error "rc_munged_id: not library"
     )
 

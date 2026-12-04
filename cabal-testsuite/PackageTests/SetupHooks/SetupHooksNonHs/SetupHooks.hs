@@ -46,9 +46,9 @@ setupHooks =
     }
 
 pcc :: PreConfComponentHook
-pcc (PreConfComponentInputs _lbc pbd _comp) =
+pcc (PreConfComponentInputs _lbc pbd (CExe name _)) =
   return $
-    PreConfComponentOutputs $ ComponentDiff $ CExe $
+    PreConfComponentOutputs $ ComponentDiff $ CExe name $
       emptyExecutable
         { buildInfo =
             -- Need to add the .c files, so that they get included in the final
@@ -71,6 +71,9 @@ pcc (PreConfComponentInputs _lbc pbd _comp) =
         }
   where
     autogenDir = buildDirPBD pbd </> unsafeMakeSymbolicPath "NonHs/autogen"
+
+-- The package has only the one executable.
+pcc inputs = return $ noPreConfComponentOutputs inputs
 
 preBuildRules :: PreBuildComponentInputs -> RulesM ()
 preBuildRules (PreBuildComponentInputs { buildingWhat = what, localBuildInfo = lbi, targetInfo = tgt }) = mdo

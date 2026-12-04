@@ -1,6 +1,6 @@
 GenericPackageDescription {
-  packageDescription =
-  PackageDescription {
+  gpdPackageHeader =
+  PackageHeader {
     specVersion = CabalSpecV3_0,
     package = PackageIdentifier {
       pkgName = PackageName "anynone",
@@ -22,12 +22,6 @@ GenericPackageDescription {
     customFieldsPD = [],
     buildTypeRaw = Just Simple,
     setupBuildInfo = Nothing,
-    library = Nothing,
-    subLibraries = [],
-    executables = [],
-    foreignLibs = [],
-    testSuites = [],
-    benchmarks = [],
     dataFiles = [],
     dataDir = SymbolicPath ".",
     extraSrcFiles = [],
@@ -39,7 +33,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName "AnyNone"],
         reexportedModules = [],
@@ -109,8 +102,13 @@ GenericPackageDescription {
               mainLibSet],
           mixins = []}},
       condTreeComponents = []},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [],
-  condBenchmarks = []}
+  condSubLibraries = Map.fromList
+    [],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [],
+  condTestSuites = Map.fromList
+    [],
+  condBenchmarks = Map.fromList
+    []}

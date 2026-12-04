@@ -9,19 +9,17 @@ import Distribution.Compat.Lens
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import qualified Data.Set as Set
+
 import Distribution.Types.BuildInfo (BuildInfo)
+import Distribution.Types.ComponentNameOf (ForeignLibName)
 import Distribution.Types.ForeignLib (ForeignLib, LibVersionInfo)
 import Distribution.Types.ForeignLibOption (ForeignLibOption)
 import Distribution.Types.ForeignLibType (ForeignLibType)
-import Distribution.Types.UnqualComponentName (UnqualComponentName)
 import Distribution.Utils.Path
 import Distribution.Version (Version)
 
 import qualified Distribution.Types.ForeignLib as T
-
-foreignLibName :: Lens' ForeignLib UnqualComponentName
-foreignLibName f s = fmap (\x -> s{T.foreignLibName = x}) (f (T.foreignLibName s))
-{-# INLINE foreignLibName #-}
 
 foreignLibType :: Lens' ForeignLib ForeignLibType
 foreignLibType f s = fmap (\x -> s{T.foreignLibType = x}) (f (T.foreignLibType s))
@@ -46,3 +44,15 @@ foreignLibVersionLinux f s = fmap (\x -> s{T.foreignLibVersionLinux = x}) (f (T.
 foreignLibModDefFile :: Lens' ForeignLib [RelativePath Source File]
 foreignLibModDefFile f s = fmap (\x -> s{T.foreignLibModDefFile = x}) (f (T.foreignLibModDefFile s))
 {-# INLINE foreignLibModDefFile #-}
+
+class HasForeignLibs a where
+  -- | Traverse the foreignLibs, with their names.
+  traverseForeignLibsWithKey :: TraversalWithKey' ForeignLibName a ForeignLib
+
+-- | Traverse the foreignLibs.
+traverseForeignLibs :: HasForeignLibs a => Traversal' a ForeignLib
+traverseForeignLibs f = traverseForeignLibsWithKey (const f)
+
+-- | The names of the foreignLibs.
+foreignLibNames :: HasForeignLibs a => a -> Set ForeignLibName
+foreignLibNames = getConst . traverseForeignLibsWithKey (\n _ -> Const (Set.singleton n))

@@ -32,6 +32,7 @@ import Distribution.Types.Executable
 import Distribution.Types.ForeignLib
 import Distribution.Types.Library
 import Distribution.Types.PackageDescription
+import Distribution.Types.PackageHeader
 import Distribution.Types.TestSuite
 import Distribution.Types.TestSuiteInterface
 import Distribution.Utils.Path
@@ -52,7 +53,7 @@ needElaboratedConfiguredPackage elab =
 
 needElaboratedPackage :: ElaboratedConfiguredPackage -> ElaboratedPackage -> Rebuild ()
 needElaboratedPackage elab epkg =
-  traverse_ (needComponent pkg_descr) (enabledComponents pkg_descr enabled)
+  traverse_ (needComponent (packageHeader pkg_descr)) (enabledComponents pkg_descr enabled)
   where
     pkg_descr :: PackageDescription
     pkg_descr = elabPkgDescription elab
@@ -65,28 +66,28 @@ needElaboratedComponent :: ElaboratedConfiguredPackage -> ElaboratedComponent ->
 needElaboratedComponent elab ecomp =
   case mb_comp of
     Nothing -> needSetup
-    Just comp -> needComponent pkg_descr comp
+    Just comp -> needComponent (packageHeader pkg_descr) comp
   where
     pkg_descr :: PackageDescription
     pkg_descr = elabPkgDescription elab
     mb_comp :: Maybe Component
     mb_comp = fmap (getComponent pkg_descr) (compComponentName ecomp)
 
-needComponent :: PackageDescription -> Component -> Rebuild ()
+needComponent :: PackageHeader -> Component -> Rebuild ()
 needComponent pkg_descr comp =
   case comp of
-    CLib lib -> needLibrary pkg_descr lib
-    CFLib flib -> needForeignLib pkg_descr flib
-    CExe exe -> needExecutable pkg_descr exe
-    CTest test -> needTestSuite pkg_descr test
-    CBench bench -> needBenchmark pkg_descr bench
+    CLib _ lib -> needLibrary pkg_descr lib
+    CFLib _ flib -> needForeignLib pkg_descr flib
+    CExe _ exe -> needExecutable pkg_descr exe
+    CTest _ test -> needTestSuite pkg_descr test
+    CBench _ bench -> needBenchmark pkg_descr bench
 
 needSetup :: Rebuild ()
 needSetup = do
   void $ findFirstFileMonitored id ["Setup.hs", "Setup.lhs"]
   void $ findFirstFileMonitored id ["SetupHooks.hs", "SetupHooks.lhs"]
 
-needLibrary :: PackageDescription -> Library -> Rebuild ()
+needLibrary :: PackageHeader -> Library -> Rebuild ()
 needLibrary
   pkg_descr
   ( Library
@@ -97,7 +98,7 @@ needLibrary
     ) =
     needBuildInfo pkg_descr bi (modules ++ sigs)
 
-needForeignLib :: PackageDescription -> ForeignLib -> Rebuild ()
+needForeignLib :: PackageHeader -> ForeignLib -> Rebuild ()
 needForeignLib
   pkg_descr
   ( ForeignLib
@@ -109,7 +110,7 @@ needForeignLib
       traverse_ (needIfExists . getSymbolicPath) fs
       needBuildInfo pkg_descr bi []
 
-needExecutable :: PackageDescription -> Executable -> Rebuild ()
+needExecutable :: PackageHeader -> Executable -> Rebuild ()
 needExecutable
   pkg_descr
   ( Executable
@@ -121,7 +122,7 @@ needExecutable
       needBuildInfo pkg_descr bi []
       needMainFile bi $ getSymbolicPath mainPath
 
-needTestSuite :: PackageDescription -> TestSuite -> Rebuild ()
+needTestSuite :: PackageHeader -> TestSuite -> Rebuild ()
 needTestSuite pkg_descr t =
   case testInterface t of
     TestSuiteExeV10 _ mainPath -> do
@@ -155,7 +156,7 @@ needMainFile bi mainPath = do
         >>= maybe (return ()) need
     Just pp -> need pp
 
-needBenchmark :: PackageDescription -> Benchmark -> Rebuild ()
+needBenchmark :: PackageHeader -> Benchmark -> Rebuild ()
 needBenchmark pkg_descr bm =
   case benchmarkInterface bm of
     BenchmarkExeV10 _ mainPath -> do
@@ -166,7 +167,7 @@ needBenchmark pkg_descr bm =
     bi :: BuildInfo
     bi = benchmarkBuildInfo bm
 
-needBuildInfo :: PackageDescription -> BuildInfo -> [ModuleName] -> Rebuild ()
+needBuildInfo :: PackageHeader -> BuildInfo -> [ModuleName] -> Rebuild ()
 needBuildInfo pkg_descr bi modules = do
   -- NB: These are separate because there may be both A.hs and
   -- A.hs-boot; need to track both.

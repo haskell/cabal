@@ -13,10 +13,12 @@
 module Distribution.PackageDescription
   ( -- * PD and GPD
       module Distribution.Types.PackageDescription
+  , module Distribution.Types.PackageHeader
   , module Distribution.Types.GenericPackageDescription
 
     -- * Components
   , module Distribution.Types.ComponentName
+  , module Distribution.Types.ComponentNameOf
 
     -- ** Library
   , module Distribution.Types.Library
@@ -92,6 +94,7 @@ import Distribution.Types.BenchmarkType
 import Distribution.Types.BuildInfo
 import Distribution.Types.BuildType
 import Distribution.Types.ComponentName
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.CondTree
 import Distribution.Types.Condition
 import Distribution.Types.ConfVar
@@ -114,6 +117,7 @@ import Distribution.Types.Mixin
 import Distribution.Types.ModuleReexport
 import Distribution.Types.ModuleRenaming
 import Distribution.Types.PackageDescription
+import Distribution.Types.PackageHeader
 import Distribution.Types.PackageId
 import Distribution.Types.PackageName
 import Distribution.Types.PkgconfigDependency
