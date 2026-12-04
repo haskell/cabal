@@ -1,0 +1,10 @@
+module Clean where
+
+{- Note [A clean Note]
+~~~~~~~~~~~~~~~~~~~~~~
+The explanation.
+-}
+
+-- See Note [A clean Note].
+clean :: ()
+clean = ()

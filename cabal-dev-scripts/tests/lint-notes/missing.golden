@@ -1,0 +1,4 @@
+failed
+Broken note references (target note not found!):
+ref    tests/lint-notes/missing.hs.txt:7:7:     Note [Accumulating parsers]
+  >def    tests/lint-notes/missing.hs.txt:3:3:     Note [Accumulating parser]
