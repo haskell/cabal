@@ -194,6 +194,27 @@ addToPath exe_dir action = do
   let new_env = ("PATH", Just newpath) : testEnvironment env
   withEnv new_env action
 
+-- | Write an executable shell script that runs the given program with the
+-- arguments it is passed.
+writeProgramWrapper
+  :: FilePath
+  -- ^ path of the script
+  -> FilePath
+  -- ^ program to run
+  -> IO ()
+writeProgramWrapper wrapper prog = do
+  writeFile wrapper $
+    unlines
+      [ "#!/bin/sh"
+      , "exec " ++ shellQuote prog ++ " \"$@\""
+      ]
+  perms <- getPermissions wrapper
+  setPermissions wrapper (setOwnerExecutable True perms)
+
+-- | Quote a string for a POSIX shell.
+shellQuote :: String -> String
+shellQuote s = "'" ++ concatMap (\c -> if c == '\'' then "'\\''" else [c]) s ++ "'"
+
 -- HACK please don't use me
 withEnvFilter :: (String -> Bool) -> TestM a -> TestM a
 withEnvFilter p = withReaderT (\env -> env{testEnvironment = filter (p . fst) (testEnvironment env)})
@@ -486,6 +507,19 @@ planExePath pkg_name cname = do
         DistDir dist_dir -> dist_dir </> "build" </> cname </> cname
         BinFile bin_file -> bin_file
   return exePath
+
+-- | Read the 'LocalBuildInfo' of the main library of a package.  Requires
+-- 'withPlan' to have been run so that we can find the dist dir.
+getPlanLocalBuildInfoM
+  :: String {- package name -}
+  -> TestM LocalBuildInfo
+getPlanLocalBuildInfoM pkg_name = do
+  Just plan <- testPlan `fmap` getTestEnv
+  case planDistDir plan (mkPackageName pkg_name) (CLibName LMainLibName) of
+    DistDir dist_dir ->
+      liftIO $ getPersistBuildConfig Nothing (makeSymbolicPath dist_dir)
+    BinFile _ ->
+      error $ "getPlanLocalBuildInfoM: " ++ pkg_name ++ " has no dist dir"
 
 ------------------------------------------------------------------------
 

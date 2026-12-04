@@ -227,12 +227,12 @@ outdatedOptions _showOrParseArgs =
 -- Action
 -------------------------------------------------------------------------------
 
-getSourcePackages :: Verbosity -> ProjectConfig -> IO SourcePackageDb
+getSourcePackages :: Verbosity -> ProjectConfigs -> IO SourcePackageDb
 getSourcePackages verbosity projectConfig =
   projectConfigWithSolverRepoContext
     verbosity
-    (projectConfigShared projectConfig)
-    (projectConfigBuildOnly projectConfig)
+    (projectSharedConfig projectConfig)
+    (projectBuildOnlyConfig projectConfig)
     (\ctx -> IndexUtils.getSourcePackages verbosity ctx)
 
 outdatedAction :: NixStyleFlags OutdatedFlags -> [String] -> GlobalFlags -> IO ()
@@ -414,11 +414,11 @@ depsFromFreezeFile verbosity = do
 --  * cabal.project.local
 --  * cabal.project
 -- files
-depsFromProjectContext :: Verbosity -> ProjectConfig -> IO [CandidateOutdatedDependency]
-depsFromProjectContext verbosity projectConfig = do
-  let ucnstrs = projectConfigConstraints $ projectConfigShared projectConfig
+depsFromProjectContext :: Verbosity -> ProjectConfigs -> IO [CandidateOutdatedDependency]
+depsFromProjectContext verbosity projectConfig@(ProjectConfigs sources) = do
+  let ucnstrs = projectConfigConstraints $ projectSharedConfig projectConfig
       deps = userConstraintsToDependencies ucnstrs
-      provenance = projectConfigProvenance projectConfig
+      provenance = foldMap projectConfigProvenance sources
   debug verbosity $
     "Reading the list of dependencies from the project files: "
       ++ intercalate ", " [prettyShow p | Explicit p <- Set.toList provenance]

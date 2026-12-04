@@ -845,7 +845,8 @@ getBuildConfig globalFlags hooks verbosity distPref = do
   let lbi =
         lbi_wo_programs
           { withPrograms =
-              restoreProgramDb
+              restoreCompilerProgDb
+                (compiler lbi_wo_programs)
                 (builtinPrograms ++ hookedPrograms hooks)
                 (withPrograms lbi_wo_programs)
           }

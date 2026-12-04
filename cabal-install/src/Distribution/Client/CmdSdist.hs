@@ -318,6 +318,8 @@ sdistAction (pf@ProjectFlags{..}, SdistFlags{..}) targetStrings globalFlags = do
     withoutProject :: ProjectConfig -> IO (ProjectBaseContext, DistDirLayout)
     withoutProject config = do
       cwd <- getCurrentDirectory
+      -- TODO: this gives the global configuration the precedence of the
+      -- command line.
       baseCtx <- establishProjectBaseContextWithRoot verbosity (config <> prjConfig) (ProjectRootImplicit cwd) OtherCommand
       return (baseCtx, distDirLayout baseCtx)
 
