@@ -569,7 +569,6 @@ wrapperAction command getCommonFlags =
         setupScriptOptions
         Nothing
         command
-        getCommonFlags
         (const (return flags))
         (const extraArgs)
         NotInLibrary
@@ -685,7 +684,6 @@ build verbosity config distPref buildFlags extraArgs =
     setupOptions
     Nothing
     (Cabal.buildCommand progDb)
-    buildCommonFlags
     (return . mkBuildFlags)
     (const extraArgs)
     NotInLibrary
@@ -781,7 +779,6 @@ replAction replFlags extraArgs globalFlags = do
         setupOptions
         Nothing
         (Cabal.replCommand progDb)
-        Cabal.replCommonFlags
         (const (return replFlags'))
         (const extraArgs)
         NotInLibrary
@@ -831,7 +828,6 @@ installAction (configFlags, _, installFlags, _, _, _) _ globalFlags
         setupOpts
         Nothing
         installCommand
-        (const common)
         (const (return (mempty, mempty, mempty, mempty, mempty, mempty)))
         (const [])
         NotInLibrary
@@ -1005,7 +1001,6 @@ testAction (buildFlags, testFlags) extraArgs globalFlags = do
     setupOptions
     Nothing
     Cabal.testCommand
-    Cabal.testCommonFlags
     (const (return testFlags'))
     (const extraArgs')
     NotInLibrary
@@ -1129,7 +1124,6 @@ benchmarkAction
       setupOptions
       Nothing
       Cabal.benchmarkCommand
-      Cabal.benchmarkCommonFlags
       (const (return benchmarkFlags'))
       (const extraArgs')
       NotInLibrary
@@ -1174,7 +1168,6 @@ haddockAction haddockFlags extraArgs globalFlags = do
     setupScriptOptions
     Nothing
     haddockCommand
-    haddockCommonFlags
     (const (return haddockFlags'))
     (const extraArgs)
     NotInLibrary
@@ -1214,7 +1207,6 @@ cleanAction cleanFlags extraArgs globalFlags = do
     setupScriptOptions
     Nothing
     cleanCommand
-    cleanCommonFlags
     (const (return cleanFlags'))
     (const extraArgs)
     NotInLibrary

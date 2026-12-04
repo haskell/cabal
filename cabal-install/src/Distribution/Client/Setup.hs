@@ -646,9 +646,7 @@ filterCommonFlags flags cabalLibVersion
     flags_latest = flags
     flags_3_13_0 =
       flags_latest
-        { -- Cabal < 3.13 does not support the --working-dir flag.
-          setupWorkingDir = NoFlag
-        , -- Or the --keep-temp-files flag.
+        { -- Cabal < 3.13 does not support the --keep-temp-files flag.
           setupKeepTempFiles = NoFlag
         }
     flags_2_1_0 =
