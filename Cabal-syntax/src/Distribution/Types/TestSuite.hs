@@ -10,6 +10,7 @@ import Distribution.Compat.Prelude
 import Prelude ()
 
 import Distribution.Types.BuildInfo
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.TestSuiteInterface
 import Distribution.Types.TestType
 import Distribution.Types.UnqualComponentName
@@ -20,7 +21,7 @@ import qualified Distribution.Types.BuildInfo.Lens as L
 
 -- | A \"test-suite\" stanza in a cabal file.
 data TestSuite = TestSuite
-  { testName :: UnqualComponentName
+  { testName :: TestSuiteName
   , testInterface :: TestSuiteInterface
   , testBuildInfo :: BuildInfo
   , testCodeGenerators :: [Text]

@@ -80,7 +80,6 @@ import Distribution.Types.PackageDescription
 import Distribution.Types.PackageId
 import Distribution.Types.TargetInfo
 import Distribution.Types.UnitId
-import Distribution.Types.UnqualComponentName
 
 import qualified Distribution.Compat.Graph as Graph
 import qualified Distribution.InstalledPackageInfo as Installed
@@ -125,12 +124,12 @@ componentBuildDir lbi clbi =
             else prettyShow (componentUnitId clbi)
         CLibName (LSubLibName s) ->
           if prettyShow (componentUnitId clbi) == prettyShow (componentComponentId clbi)
-            then unUnqualComponentName s
+            then unComponentNameOf s
             else prettyShow (componentUnitId clbi)
-        CFLibName s -> unUnqualComponentName s
-        CExeName s -> unUnqualComponentName s
-        CTestName s -> unUnqualComponentName s
-        CBenchName s -> unUnqualComponentName s
+        CFLibName s -> unComponentNameOf s
+        CExeName s -> unComponentNameOf s
+        CTestName s -> unComponentNameOf s
+        CBenchName s -> unComponentNameOf s
 
 -- | Interpret a symbolic path with respect to the working directory
 -- stored in 'LocalBuildInfo'.

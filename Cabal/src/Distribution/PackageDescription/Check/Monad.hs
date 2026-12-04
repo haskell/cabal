@@ -43,16 +43,15 @@ import Distribution.Compat.Prelude
 import Prelude ()
 
 import Distribution.CabalSpecVersion (CabalSpecVersion)
-import Distribution.Package (packageName)
 import Distribution.PackageDescription.Check.Warning
-import Distribution.Simple.BuildToolDepends (desugarBuildToolSimple)
+import Distribution.Simple.BuildToolDepends (desugarBuildTool)
 import Distribution.Simple.Glob (Glob, GlobResult)
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.ExeDependency (ExeDependency)
 import Distribution.Types.GenericPackageDescription
 import Distribution.Types.LegacyExeDependency (LegacyExeDependency)
-import Distribution.Types.PackageDescription (package, specVersion)
+import Distribution.Types.PackageHeader (package, specVersion)
 import Distribution.Types.PackageId (PackageIdentifier)
-import Distribution.Types.UnqualComponentName
 
 import qualified Control.Monad.Reader as Reader
 import qualified Control.Monad.Trans.Class as Trans
@@ -121,10 +120,9 @@ data CheckCtx m = CheckCtx
     ccDesugar :: LegacyExeDependency -> Maybe ExeDependency
   , -- A desugaring function from
     -- Distribution.Simple.BuildToolDepends
-    -- (desugarBuildToolSimple). Again since it
-    -- eats PackageName and a list of executable
-    -- names, it is more convenient to pass it
-    -- via Reader.
+    -- (desugarBuildTool), applied to the whole
+    -- package description. Again it is more
+    -- convenient to pass it via Reader.
     ccNames :: PNames
     -- Various names (id, libs, execs, tests,
     -- benchs), convenience.
@@ -137,13 +135,12 @@ pristineCheckCtx
   -> GenericPackageDescription
   -> CheckCtx m
 pristineCheckCtx ci gpd =
-  let ens = map fst (condExecutables gpd)
-   in CheckCtx
-        ci
-        False
-        (specVersion . packageDescription $ gpd)
-        (desugarBuildToolSimple (packageName gpd) ens)
-        (initPNames gpd)
+  CheckCtx
+    ci
+    False
+    (specVersion . gpdPackageHeader $ gpd)
+    (desugarBuildTool gpd)
+    (initPNames gpd)
 
 -- | Adds useful bits to 'CheckCtx' (as now, whether we are operating under
 -- a user off-by-default flag).
@@ -166,17 +163,17 @@ data TargetAnnotation a = TargetAnnotation
 data PNames = PNames
   { pnPackageId :: PackageIdentifier -- Package ID…
   -- … and a bunch of lib, exe, test, bench names.
-  , pnSubLibs :: [UnqualComponentName]
-  , pnExecs :: [UnqualComponentName]
-  , pnTests :: [UnqualComponentName]
-  , pnBenchs :: [UnqualComponentName]
+  , pnSubLibs :: [SubLibraryName]
+  , pnExecs :: [ExecutableName]
+  , pnTests :: [TestSuiteName]
+  , pnBenchs :: [BenchmarkName]
   }
 
 -- | Init names from a GPD.
 initPNames :: GenericPackageDescription -> PNames
 initPNames gpd =
   PNames
-    (package . packageDescription $ gpd)
+    (package . gpdPackageHeader $ gpd)
     (map fst $ condSubLibraries gpd)
     (map fst $ condExecutables gpd)
     (map fst $ condTestSuites gpd)

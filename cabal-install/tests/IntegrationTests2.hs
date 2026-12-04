@@ -658,7 +658,7 @@ testTargetSelectorAmbiguous reportSubCase = do
         , srcpkgDescrOverride = Nothing
         , srcpkgDescription =
             GenericPackageDescription
-              { packageDescription = emptyPackageDescription{package = pkgid}
+              { gpdPackageHeader = emptyPackageHeader{package = pkgid}
               , gpdScannedVersion = Nothing
               , genPackageFlags = []
               , condLibrary = Nothing
@@ -1964,6 +1964,7 @@ testSetupScriptStyles config reportSubCase = do
     hasDefaultSetupDeps =
       fmap defaultSetupDepends
         . setupBuildInfo
+        . packageHeader
         . elabPkgDescription
 
 -- | Test the behaviour with and without @--keep-going@

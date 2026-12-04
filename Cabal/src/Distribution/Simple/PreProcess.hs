@@ -132,7 +132,7 @@ type PPSuffixHandler =
 --
 -- XXX: This is terrible
 preprocessComponent
-  :: PackageDescription
+  :: PackageHeader
   -> Component
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo
@@ -900,7 +900,7 @@ preprocessExtras verbosity comp lbi = case comp of
     -- TODO: libify me
     component_names pkg_descr =
       fmap unUnqualComponentName $
-        mapMaybe (libraryNameString . libName) (subLibraries pkg_descr)
-          ++ map exeName (executables pkg_descr)
-          ++ map testName (testSuites pkg_descr)
-          ++ map benchmarkName (benchmarks pkg_descr)
+        mapMaybe (fmap componentNameOfUnqual . libraryNameString . libName) (subLibraries pkg_descr)
+          ++ map (componentNameOfUnqual . exeName) (executables pkg_descr)
+          ++ map (componentNameOfUnqual . testName) (testSuites pkg_descr)
+          ++ map (componentNameOfUnqual . benchmarkName) (benchmarks pkg_descr)

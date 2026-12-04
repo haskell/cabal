@@ -41,7 +41,6 @@ import Distribution.Types.ComponentRequestedSpec
 import Distribution.Types.ForeignLib
 import Distribution.Types.LocalBuildInfo
 import Distribution.Types.TargetInfo
-import Distribution.Types.UnqualComponentName
 
 import qualified Distribution.Compat.CharParsing as P
 import Distribution.ModuleName
@@ -505,11 +504,11 @@ pkgComponentInfo pkg =
 
 componentStringName :: Package pkg => pkg -> ComponentName -> ComponentStringName
 componentStringName pkg (CLibName LMainLibName) = prettyShow (packageName pkg)
-componentStringName _ (CLibName (LSubLibName name)) = unUnqualComponentName name
-componentStringName _ (CFLibName name) = unUnqualComponentName name
-componentStringName _ (CExeName name) = unUnqualComponentName name
-componentStringName _ (CTestName name) = unUnqualComponentName name
-componentStringName _ (CBenchName name) = unUnqualComponentName name
+componentStringName _ (CLibName (LSubLibName name)) = unComponentNameOf name
+componentStringName _ (CFLibName name) = unComponentNameOf name
+componentStringName _ (CExeName name) = unComponentNameOf name
+componentStringName _ (CTestName name) = unComponentNameOf name
+componentStringName _ (CBenchName name) = unComponentNameOf name
 
 componentModules :: Component -> [ModuleName]
 -- TODO: Use of 'explicitLibModules' here is a bit wrong:

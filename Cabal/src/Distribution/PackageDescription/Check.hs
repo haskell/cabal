@@ -181,7 +181,7 @@ checkPackageFilesGPD verbosity gpd root =
 
     checkPreIO =
       CheckPreDistributionOps
-        { runDirFileGlobM = \fp g -> runDirFileGlob verbosity (Just . specVersion $ packageDescription gpd) (root </> fp) g
+        { runDirFileGlobM = \fp g -> runDirFileGlob verbosity (Just . specVersion $ gpdPackageHeader gpd) (root </> fp) g
         , listDirectoryM = System.Directory.listDirectory . relative
         }
 
@@ -227,7 +227,7 @@ checkGenericPackageDescription
   -> CheckM m ()
 checkGenericPackageDescription
   gpd@( GenericPackageDescription
-          packageDescription_
+          packageHeader_
           _gpdScannedVersion_
           genPackageFlags_
           condLibrary_
@@ -239,7 +239,7 @@ checkGenericPackageDescription
         ) =
     do
       -- § Description and names.
-      checkPackageDescription packageDescription_
+      checkPackageHeader packageHeader_
       -- Targets should be present...
       let condAllLibraries =
             maybeToList condLibrary_
@@ -267,7 +267,13 @@ checkGenericPackageDescription
             )
               . ccNames
           )
-      let names = concat [nsubs, nexes, ntests, nbenchs]
+      let names =
+            concat
+              [ map componentNameOfUnqual nsubs
+              , map componentNameOfUnqual nexes
+              , map componentNameOfUnqual ntests
+              , map componentNameOfUnqual nbenchs
+              ]
           dupes = dups names
       checkP
         (not . null $ dups names)
@@ -298,7 +304,7 @@ checkGenericPackageDescription
           )
       let ads =
             maybe [] ((: []) . extractAssocDeps pName) condLibrary_
-              ++ map (uncurry extractAssocDeps) condSubLibraries_
+              ++ map (\(n, ct) -> extractAssocDeps (componentNameOfUnqual n) ct) condSubLibraries_
 
       case condLibrary_ of
         Just cl ->
@@ -306,7 +312,7 @@ checkGenericPackageDescription
             genPackageFlags_
             (checkLibrary False ads)
             (const id)
-            (mempty, cl)
+            ((), cl)
         Nothing -> return ()
       mapM_
         ( checkCondTarget
@@ -390,9 +396,9 @@ checkGenericPackageDescription
           , toSetOf (L.condBenchmarks . traverse . _2 . traverseCondTreeV . L._PackageFlag) gpd
           ]
 
-checkPackageDescription :: Monad m => PackageDescription -> CheckM m ()
-checkPackageDescription
-  pkg@( PackageDescription
+checkPackageHeader :: Monad m => PackageHeader -> CheckM m ()
+checkPackageHeader
+  pkg@( PackageHeader
           specVersion_
           package_
           licenseRaw_
@@ -412,12 +418,6 @@ checkPackageDescription
           customFieldsPD_
           buildTypeRaw_
           setupBuildInfo_
-          _library_
-          _subLibraries_
-          _executables_
-          _foreignLibs_
-          _testSuites_
-          _benchmarks_
           dataFiles_
           dataDir_
           extraSrcFiles_
@@ -1000,7 +1000,7 @@ pd2gpd pd = gpd
     gpd :: GenericPackageDescription
     gpd =
       emptyGenericPackageDescription
-        { packageDescription = pd
+        { gpdPackageHeader = packageHeader pd
         , condLibrary = fmap t2c (library pd)
         , condSubLibraries = map (t2cName ln id) (subLibraries pd)
         , condForeignLibs =
@@ -1030,16 +1030,16 @@ pd2gpd pd = gpd
     -- the target. This is needed for 'initTargetAnnotation' to work
     -- properly and to contain all the quirks inside 'pd2gpd'.
     t2cName
-      :: (a -> UnqualComponentName)
+      :: (a -> n)
       -> (a -> a)
       -> a
-      -> (UnqualComponentName, CondTree ConfVar a)
+      -> (n, CondTree ConfVar a)
     t2cName nf mf a = (nf a, t2c . mf $ a)
 
-    ln :: Library -> UnqualComponentName
+    ln :: Library -> SubLibraryName
     ln wl = case libName wl of
       (LSubLibName u) -> u
-      LMainLibName -> mkUnqualComponentName "main-library"
+      LMainLibName -> mkComponentNameOf "main-library"
 
     remTest :: TestSuite -> TestSuite
     remTest t = t{testName = mempty}

@@ -1103,7 +1103,7 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
             --
             -- 2. `build-tool-depends` that aren't from the current package.
             let externBuildToolDeps =
-                  [ LegacyExeDependency (unUnqualComponentName eName) versionRange
+                  [ LegacyExeDependency (unComponentNameOf eName) versionRange
                   | buildTool@(ExeDependency _ eName versionRange) <-
                       getAllToolDependencies pkg_descr0 bi
                   , not $ isInternal pkg_descr0 buildTool
@@ -1724,7 +1724,7 @@ dependencySatisfiable
           else -- Backward compatibility for the old sublibrary syntax
 
             let depComponentName =
-                  CLibName $ LSubLibName $ packageNameToUnqualComponentName depName
+                  CLibName $ LSubLibName $ ComponentNameOf $ packageNameToUnqualComponentName depName
                 invisibleLibraries = NES.filter (not . visible) sublibs
              in if sublibs == mainLibSet && Map.member (pn, depComponentName) requiredDepsMap
                   then Satisfied
@@ -1891,7 +1891,7 @@ selectDependencies
               | dep <- enabledBuildDepends pkg_descr enableSpec
               , let status =
                       selectDependency
-                        (package pkg_descr)
+                        (package (packageHeader pkg_descr))
                         pkgInfo
                         use_external_internal_deps
                         dep
@@ -1916,7 +1916,7 @@ selectDependencies
 
     when
       ( not (null internalPkgDeps)
-          && not (newPackageDepsBehaviour pkg_descr)
+          && not (newPackageDepsBehaviour (packageHeader pkg_descr))
       )
       $ dieWithException verbosity
       $ LibraryWithinSamePackage internalPkgDeps

@@ -22,6 +22,8 @@ module Distribution.Client.ScriptUtils
 import Distribution.Client.Compat.Prelude hiding (toList)
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Compat.Lens
 import qualified Distribution.Types.Lens as L
 
@@ -170,7 +172,10 @@ import Distribution.Types.GenericPackageDescription as GPD
   )
 import Distribution.Types.PackageDescription
   ( PackageDescription (..)
-  , emptyPackageDescription
+  )
+import Distribution.Types.PackageHeader
+  ( PackageHeader (..)
+  , emptyPackageHeader
   )
 import Distribution.Types.PackageName.Magic
   ( fakePackageCabalFileName
@@ -178,9 +183,6 @@ import Distribution.Types.PackageName.Magic
   )
 import Distribution.Types.UnitId
   ( newSimpleUnitId
-  )
-import Distribution.Types.UnqualComponentName
-  ( UnqualComponentName
   )
 import Distribution.Utils.NubList
   ( fromNubList
@@ -588,17 +590,17 @@ fakeProjectSourcePackage projectRoot = sourcePackage
         }
     genericPackageDescription =
       emptyGenericPackageDescription
-        { GPD.packageDescription = packageDescription
+        { GPD.gpdPackageHeader = header
         }
-    packageDescription =
-      emptyPackageDescription
+    header =
+      emptyPackageHeader
         { package = fakePackageId
         , specVersion = CabalSpecV2_2
         , licenseRaw = Left SPDX.NONE
         }
 
 -- | Find the path of an exe that has been relocated with a "-o" option
-movedExePath :: UnqualComponentName -> DistDirLayout -> ElaboratedSharedConfig -> ElaboratedConfiguredPackage -> Maybe FilePath
+movedExePath :: ExecutableName -> DistDirLayout -> ElaboratedSharedConfig -> ElaboratedConfiguredPackage -> Maybe FilePath
 movedExePath selectedComponent distDirLayout elabShared elabConfigured = do
   exe <- find ((== selectedComponent) . exeName) . executables $ elabPkgDescription elabConfigured
   let CompilerId flavor _ = (compilerId . pkgConfigCompiler) elabShared

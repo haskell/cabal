@@ -109,7 +109,7 @@ data CabalException
   | GetProgramInvocationLBSException FilePath String
   | CheckSemaphoreSupport
   | NoLibraryForPackage
-  | SanityCheckHookedBuildInfo UnqualComponentName
+  | SanityCheckHookedBuildInfo ExecutableName
   | ConfigureScriptNotFound FilePath
   | NoValidComponent
   | ConfigureEitherSingleOrAll

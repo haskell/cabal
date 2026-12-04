@@ -95,6 +95,8 @@ import Distribution.Simple.Setup
 import Distribution.Client.Compat.Prelude hiding (get)
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Client.Config
   ( SavedConfig (..)
   , createDefaultConfigFile
@@ -245,7 +247,6 @@ import Distribution.Simple.Utils
 import Distribution.Text
   ( display
   )
-import qualified Distribution.Types.UnqualComponentName as Make
 import Distribution.Utils.Path hiding
   ( (<.>)
   , (</>)
@@ -994,7 +995,7 @@ testAction (buildFlags, testFlags) extraArgs globalFlags = do
         | null extraArgs = case names of
             ComponentNamesUnknown -> []
             ComponentNames names' ->
-              [ Make.unUnqualComponentName name
+              [ unComponentNameOf name
               | LBI.CTestName name <- names'
               ]
         | otherwise = extraArgs
@@ -1118,7 +1119,7 @@ benchmarkAction
           | null extraArgs = case names of
               ComponentNamesUnknown -> []
               ComponentNames names' ->
-                [ Make.unUnqualComponentName name
+                [ unComponentNameOf name
                 | LBI.CBenchName name <- names'
                 ]
           | otherwise = extraArgs
