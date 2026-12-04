@@ -12,6 +12,7 @@ Include the following checklist in your PR:
 * [ ] The documentation has been updated, if necessary.
 * [ ] [Manual QA notes](https://github.com/haskell/cabal/blob/master/CONTRIBUTING.md#qa-notes) have been included.
 * [ ] Tests have been added. (*Ask for help if you don’t know how to write them! Ask for an exemption if tests are too complex for too little coverage!*)
+* [ ] Is this PR LLM-assisted? If so, I have read and understood [Cabal LLM Policy](https://github.com/haskell/cabal/blob/master/CONTRIBUTING.md#llm-policy).
 
 ---
 
@@ -23,3 +24,4 @@ Include the following checklist in your PR:
 
 * [ ] Patches conform to the [coding conventions](https://github.com/haskell/cabal/blob/master/CONTRIBUTING.md#other-conventions).
 * [ ] Is this a PR that fixes CI? If so, it will need to be backported to older cabal release branches (ask maintainers for directions).
+* [ ] Is this PR LLM-assisted? If so, I have read and understood [Cabal LLM Policy](https://github.com/haskell/cabal/blob/master/CONTRIBUTING.md#llm-policy).
