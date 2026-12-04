@@ -67,7 +67,6 @@ import qualified Distribution.Package as C hiding
 import qualified Distribution.PackageDescription as C
 import qualified Distribution.PackageDescription.Check as C
 import qualified Distribution.Simple.PackageIndex as C.PackageIndex
-import Distribution.Simple.Setup (BooleanFlag (..))
 import qualified Distribution.System as C
 import Distribution.Text (display)
 import qualified Distribution.Utils.Path as C
