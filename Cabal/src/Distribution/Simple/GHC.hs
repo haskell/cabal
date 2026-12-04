@@ -641,15 +641,16 @@ buildLib
   -> Flag ParStrat
   -> PackageDescription
   -> LocalBuildInfo
+  -> LibraryName
   -> Library
   -> ComponentLocalBuildInfo
   -> IO ()
-buildLib verbHandles flags numJobs pkg lbi lib clbi =
+buildLib verbHandles flags numJobs pkg lbi name lib clbi =
   GHC.build numJobs verbHandles pkg $
     PreBuildComponentInputs
       { buildingWhat = BuildNormal flags
       , localBuildInfo = lbi
-      , targetInfo = TargetInfo clbi (CLib lib)
+      , targetInfo = TargetInfo clbi (CLib name lib)
       }
 
 replLib
@@ -658,15 +659,16 @@ replLib
   -> Flag ParStrat
   -> PackageDescription
   -> LocalBuildInfo
+  -> LibraryName
   -> Library
   -> ComponentLocalBuildInfo
   -> IO ()
-replLib verbHandles flags numJobs pkg lbi lib clbi =
+replLib verbHandles flags numJobs pkg lbi name lib clbi =
   GHC.build numJobs verbHandles pkg $
     PreBuildComponentInputs
       { buildingWhat = BuildRepl flags
       , localBuildInfo = lbi
-      , targetInfo = TargetInfo clbi (CLib lib)
+      , targetInfo = TargetInfo clbi (CLib name lib)
       }
 
 -- | Start a REPL without loading any source files.
@@ -698,10 +700,11 @@ buildFLib
   -> Flag ParStrat
   -> PackageDescription
   -> LocalBuildInfo
+  -> ForeignLibName
   -> ForeignLib
   -> ComponentLocalBuildInfo
   -> IO ()
-buildFLib v numJobs pkg lbi flib clbi =
+buildFLib v numJobs pkg lbi name flib clbi =
   GHC.build numJobs (verbosityHandles v) pkg $
     PreBuildComponentInputs
       { buildingWhat =
@@ -711,7 +714,7 @@ buildFLib v numJobs pkg lbi flib clbi =
                   mempty{setupVerbosity = toFlag $ verbosityFlags v}
               }
       , localBuildInfo = lbi
-      , targetInfo = TargetInfo clbi (CFLib flib)
+      , targetInfo = TargetInfo clbi (CFLib name flib)
       }
 
 replFLib
@@ -720,15 +723,16 @@ replFLib
   -> Flag ParStrat
   -> PackageDescription
   -> LocalBuildInfo
+  -> ForeignLibName
   -> ForeignLib
   -> ComponentLocalBuildInfo
   -> IO ()
-replFLib verbHandles replFlags njobs pkg lbi flib clbi =
+replFLib verbHandles replFlags njobs pkg lbi name flib clbi =
   GHC.build njobs verbHandles pkg $
     PreBuildComponentInputs
       { buildingWhat = BuildRepl replFlags
       , localBuildInfo = lbi
-      , targetInfo = TargetInfo clbi (CFLib flib)
+      , targetInfo = TargetInfo clbi (CFLib name flib)
       }
 
 -- | Build an executable with GHC.
@@ -737,10 +741,11 @@ buildExe
   -> Flag ParStrat
   -> PackageDescription
   -> LocalBuildInfo
+  -> ExecutableName
   -> Executable
   -> ComponentLocalBuildInfo
   -> IO ()
-buildExe v njobs pkg lbi exe clbi =
+buildExe v njobs pkg lbi name exe clbi =
   GHC.build njobs (verbosityHandles v) pkg $
     PreBuildComponentInputs
       { buildingWhat =
@@ -750,7 +755,7 @@ buildExe v njobs pkg lbi exe clbi =
                   mempty{setupVerbosity = toFlag $ verbosityFlags v}
               }
       , localBuildInfo = lbi
-      , targetInfo = TargetInfo clbi (CExe exe)
+      , targetInfo = TargetInfo clbi (CExe name exe)
       }
 
 replExe
@@ -759,15 +764,16 @@ replExe
   -> Flag ParStrat
   -> PackageDescription
   -> LocalBuildInfo
+  -> ExecutableName
   -> Executable
   -> ComponentLocalBuildInfo
   -> IO ()
-replExe verbHandles replFlags njobs pkg lbi exe clbi =
+replExe verbHandles replFlags njobs pkg lbi name exe clbi =
   GHC.build njobs verbHandles pkg $
     PreBuildComponentInputs
       { buildingWhat = BuildRepl replFlags
       , localBuildInfo = lbi
-      , targetInfo = TargetInfo clbi (CExe exe)
+      , targetInfo = TargetInfo clbi (CExe name exe)
       }
 
 -- | Extracts a String representing a hash of the ABI of a built
@@ -858,6 +864,7 @@ installExe
   -> (FilePath, FilePath)
   -- ^ Executable (prefix,suffix)
   -> PackageDescription
+  -> ExecutableName
   -> Executable
   -> IO ()
 installExe
@@ -867,10 +874,11 @@ installExe
   buildPref
   (progprefix, progsuffix)
   _pkg
-  exe = do
+  exeName
+  _exe = do
     createDirectoryIfMissingVerbose verbosity True binDir
-    let exeName' = unUnqualComponentName $ exeName exe
-        exeFileName = exeTargetName (hostPlatform lbi) (exeName exe)
+    let exeName' = unComponentNameOf exeName
+        exeFileName = exeTargetName (hostPlatform lbi) (componentNameOfUnqual exeName)
         fixedExeBaseName = progprefix ++ exeName' ++ progsuffix
         installBinary dest = do
           installExecutableFile
@@ -894,14 +902,15 @@ installFLib
   -> FilePath
   -- ^ Build location
   -> PackageDescription
+  -> ForeignLibName
   -> ForeignLib
   -> IO ()
-installFLib verbosity lbi targetDir builtDir _pkg flib =
+installFLib verbosity lbi targetDir builtDir _pkg flibName flib =
   install
     (foreignLibIsShared flib)
     builtDir
     targetDir
-    (flibTargetName lbi flib)
+    (flibTargetName lbi flibName flib)
   where
     install isShared srcDir dstDir name = do
       let src = srcDir </> name
@@ -924,7 +933,7 @@ installFLib verbosity lbi targetDir builtDir _pkg flib =
         -- Finally, we first create the symlinks in a temporary
         -- directory and then rename to simulate 'ln --force'.
         withTempDirectory dstDir nm $ \tmpDir -> do
-            let link1 = flibBuildName lbi flib
+            let link1 = flibBuildName lbi flibName flib
                 link2 = "lib" ++ nm <.> "so"
             createSymbolicLink name (tmpDir </> link1)
             renameFile (tmpDir </> link1) (dstDir </> link1)
@@ -932,7 +941,7 @@ installFLib verbosity lbi targetDir builtDir _pkg flib =
             renameFile (tmpDir </> link2) (dstDir </> link2)
       where
         nm :: String
-        nm = unUnqualComponentName $ foreignLibName flib
+        nm = unComponentNameOf flibName
 #endif /* mingw32_HOST_OS */
 
 -- | Install for ghc, .hi, .a, .so, .bytecodelib and, if --with-ghci given, .o
@@ -947,7 +956,7 @@ installLib
   -- ^ install location for bytecode libraries
   -> FilePath
   -- ^ Build location
-  -> PackageDescription
+  -> PackageHeader
   -> Library
   -> ComponentLocalBuildInfo
   -> IO ()

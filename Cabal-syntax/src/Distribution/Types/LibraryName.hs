@@ -17,7 +17,7 @@ import Prelude ()
 
 import Distribution.Parsec
 import Distribution.Pretty
-import Distribution.Types.UnqualComponentName
+import Distribution.Types.ComponentNameOf
 
 import qualified Data.List.NonEmpty as NEL
 import qualified Distribution.Compat.CharParsing as P
@@ -25,7 +25,7 @@ import qualified Text.PrettyPrint as Disp
 
 data LibraryName
   = LMainLibName
-  | LSubLibName UnqualComponentName
+  | LSubLibName SubLibraryName
   deriving (Eq, Generic, Ord, Read, Show, Data)
 
 instance Binary LibraryName
@@ -49,7 +49,7 @@ prettyLibraryNames package libraries =
   let doc = pretty package
 
       prettyComponent LMainLibName = pretty package
-      prettyComponent (LSubLibName component) = Disp.text $ unUnqualComponentName component
+      prettyComponent (LSubLibName component) = Disp.text $ unComponentNameOf component
 
       prettyComponents = commaSep $ prettyComponent <$> NEL.toList libraries
    in case libraries of
@@ -78,12 +78,12 @@ libraryNameStanza :: LibraryName -> String
 libraryNameStanza LMainLibName = "library"
 libraryNameStanza (LSubLibName name) = "library " ++ prettyShow name
 
-libraryNameString :: LibraryName -> Maybe UnqualComponentName
+libraryNameString :: LibraryName -> Maybe SubLibraryName
 libraryNameString LMainLibName = Nothing
 libraryNameString (LSubLibName n) = Just n
 
--- | Convert the 'UnqualComponentName' of a library into a
+-- | Convert the 'SubLibraryName' of a library into a
 -- 'LibraryName'.
-maybeToLibraryName :: Maybe UnqualComponentName -> LibraryName
+maybeToLibraryName :: Maybe SubLibraryName -> LibraryName
 maybeToLibraryName Nothing = LMainLibName
 maybeToLibraryName (Just n) = LSubLibName n

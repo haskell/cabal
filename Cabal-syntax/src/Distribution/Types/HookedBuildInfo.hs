@@ -5,7 +5,7 @@ module Distribution.Types.HookedBuildInfo
 
 -- import Distribution.Compat.Prelude
 import Distribution.Types.BuildInfo
-import Distribution.Types.UnqualComponentName
+import Distribution.Types.ComponentNameOf
 
 -- | 'HookedBuildInfo' is mechanism that hooks can use to
 -- override the 'BuildInfo's inside packages.  One example
@@ -57,7 +57,7 @@ import Distribution.Types.UnqualComponentName
 -- are obligated to apply any new 'HookedBuildInfo' and then we'd
 -- get the effect twice.  But this does mean we have to re-apply
 -- it every time. Hey, it's more flexibility.
-type HookedBuildInfo = (Maybe BuildInfo, [(UnqualComponentName, BuildInfo)])
+type HookedBuildInfo = (Maybe BuildInfo, [(ExecutableName, BuildInfo)])
 
 emptyHookedBuildInfo :: HookedBuildInfo
 emptyHookedBuildInfo = (Nothing, [])

@@ -248,7 +248,7 @@ haddock_setupHooks
   _
   _
   haddockFlags
-    | not (hasLibs pkg_descr)
+    | not (hasLibs (packageComponents pkg_descr))
         && not (fromFlag $ haddockExecutables haddockFlags)
         && not (fromFlag $ haddockTestSuites haddockFlags)
         && not (fromFlag $ haddockBenchmarks haddockFlags)
@@ -307,7 +307,7 @@ haddock_setupHooks
             mconcat
               [ libdirArgs
               , fromFlags (haddockTemplateEnv lbi (packageId pkg_descr)) flags
-              , fromPackageDescription haddockTarget pkg_descr
+              , fromPackageDescription haddockTarget (packageHeader pkg_descr)
               ]
 
     (haddockProg, version) <-
@@ -362,10 +362,10 @@ haddock_setupHooks
       -- See Note [Hi Haddock Recompilation Avoidance]
       reusingGHCCompilationArtifacts verbosity tmpFileOpts mbWorkDir lbi bi clbi version $ \haddockArtifactsDirs -> do
         mons <- preBuildComponent (preBuildHook pbci) verbosity lbi' target
-        preprocessComponent pkg_descr component lbi' clbi False verbosity suffixes
+        preprocessComponent (packageHeader pkg_descr) component lbi' clbi False verbosity suffixes
         let
           doExe com = case compToExe com of
-            Just exe -> do
+            Just (exeName_, exe) -> do
               exeArgs <-
                 fromExecutable
                   verbosity
@@ -375,6 +375,7 @@ haddock_setupHooks
                   htmlTemplate
                   haddockTarget
                   pkg_descr
+                  exeName_
                   exe
                   commonArgs
               runHaddock
@@ -403,7 +404,7 @@ haddock_setupHooks
               (componentLocalName clbi)
               (maybeComponentInstantiatedWith clbi)
         ipi <- case component of
-          CLib lib -> do
+          CLib libName_ lib -> do
             smsg
             libArgs <-
               fromLibrary
@@ -414,6 +415,7 @@ haddock_setupHooks
                 htmlTemplate
                 haddockTarget
                 pkg_descr
+                libName_
                 lib
                 commonArgs
             runHaddock
@@ -435,6 +437,7 @@ haddock_setupHooks
                   (flag $ setupDistPref . haddockCommonFlags)
                   pkg_descr
                   (mkAbiHash "inplace")
+                  libName_
                   lib
                   lbi'
                   clbi
@@ -455,7 +458,7 @@ haddock_setupHooks
                 }
 
             return $ PackageIndex.insert ipi index
-          CFLib flib ->
+          CFLib foreignLibName_ flib ->
             when
               (flag haddockForeignLibs)
               ( do
@@ -469,6 +472,7 @@ haddock_setupHooks
                       htmlTemplate
                       haddockTarget
                       pkg_descr
+                      foreignLibName_
                       flib
                       commonArgs
                   runHaddock
@@ -482,8 +486,8 @@ haddock_setupHooks
                     flibArgs
               )
               >> return index
-          CExe _ -> when (flag haddockExecutables) (smsg >> doExe component) >> return index
-          CTest test -> do
+          CExe _ _ -> when (flag haddockExecutables) (smsg >> doExe component) >> return index
+          CTest testName_ test -> do
             when (flag haddockTestSuites) $ do
               smsg
               testArgs <-
@@ -495,6 +499,7 @@ haddock_setupHooks
                   htmlTemplate
                   haddockTarget
                   pkg_descr
+                  testName_
                   test
                   commonArgs
               runHaddock
@@ -507,7 +512,7 @@ haddock_setupHooks
                 True
                 testArgs
             return index
-          CBench bench -> do
+          CBench benchmarkName_ bench -> do
             when (flag haddockBenchmarks) $ do
               smsg
               benchArgs <-
@@ -519,6 +524,7 @@ haddock_setupHooks
                   htmlTemplate
                   haddockTarget
                   pkg_descr
+                  benchmarkName_
                   bench
                   commonArgs
               runHaddock
@@ -534,8 +540,8 @@ haddock_setupHooks
 
         return (monsAcc ++ mons, ipi)
 
-    for_ (extraDocFiles pkg_descr) $ \fpath -> do
-      files <- matchDirFileGlob verbosity (specVersion pkg_descr) mbWorkDir fpath
+    for_ (extraDocFiles (packageHeader pkg_descr)) $ \fpath -> do
+      files <- matchDirFileGlob verbosity (specVersion (packageHeader pkg_descr)) mbWorkDir fpath
       let targetDir = Dir $ unDir' (argOutputDir commonArgs) </> haddockDirName haddockTarget pkg_descr
       for_ files $
         copyFileToCwd verbosity mbWorkDir (unDir targetDir)
@@ -626,7 +632,7 @@ fromHaddockProjectFlags flags =
     , argCssFile = haddockProjectCss flags
     }
 
-fromPackageDescription :: HaddockTarget -> PackageDescription -> HaddockArgs
+fromPackageDescription :: HaddockTarget -> PackageHeader -> HaddockArgs
 fromPackageDescription _haddockTarget pkg_descr =
   mempty
     { argInterfaceFile = Flag $ haddockPath pkg_descr
@@ -753,11 +759,12 @@ fromLibrary
   -- ^ template for HTML location
   -> HaddockTarget
   -> PackageDescription
+  -> LibraryName
   -> Library
   -> HaddockArgs
   -- ^ common args
   -> IO HaddockArgs
-fromLibrary verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr lib commonArgs = do
+fromLibrary verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr libName_ lib commonArgs = do
   inFiles <- map snd `fmap` getLibSourceFiles verbosity lbi lib clbi
   args <-
     mkHaddockArgs
@@ -772,22 +779,22 @@ fromLibrary verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget p
         commonArgs
           <> args
             { argOutputDir =
-                Dir $ haddockLibraryDirPath haddockTarget pkg_descr lib
-            , argInterfaceFile = Flag $ haddockLibraryPath pkg_descr lib
+                Dir $ haddockLibraryDirPath haddockTarget pkg_descr libName_
+            , argInterfaceFile = Flag $ haddockLibraryPath (packageHeader pkg_descr) libName_
             }
       args'' =
         args'
           { argHideModules = (mempty, otherModules (libBuildInfo lib))
-          , argTitle = Flag $ haddockPackageLibraryName pkg_descr lib
-          , argComponentName = toFlag (haddockPackageLibraryName' (pkgName (package pkg_descr)) (libName lib))
+          , argTitle = Flag $ haddockPackageLibraryName (packageHeader pkg_descr) libName_
+          , argComponentName = toFlag (haddockPackageLibraryName' (pkgName (package (packageHeader pkg_descr))) libName_)
           , -- we need to accommodate for `argOutputDir`, see `haddockLibraryPath`
-            argBaseUrl = case (libName lib, argBaseUrl args') of
+            argBaseUrl = case (libName_, argBaseUrl args') of
               (LSubLibName _, Flag url) -> Flag $ ".." </> url
               (_, a) -> a
-          , argContents = case (libName lib, argContents args') of
+          , argContents = case (libName_, argContents args') of
               (LSubLibName _, Flag url) -> Flag $ ".." </> url
               (_, a) -> a
-          , argIndex = case (libName lib, argIndex args') of
+          , argIndex = case (libName_, argIndex args') of
               (LSubLibName _, Flag url) -> Flag $ ".." </> url
               (_, a) -> a
           }
@@ -804,12 +811,13 @@ fromExecutable
   -- ^ template for HTML location
   -> HaddockTarget
   -> PackageDescription
+  -> ExecutableName
   -> Executable
   -> HaddockArgs
   -- ^ common args
   -> IO HaddockArgs
-fromExecutable verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr exe commonArgs = do
-  inFiles <- map snd `fmap` getExeSourceFiles verbosity lbi exe clbi
+fromExecutable verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr exeName_ exe commonArgs = do
+  inFiles <- map snd `fmap` getExeSourceFiles verbosity lbi exeName_ exe clbi
   args <-
     mkHaddockArgs
       verbosity
@@ -825,11 +833,11 @@ fromExecutable verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarge
             { argOutputDir =
                 Dir $
                   haddockDirName haddockTarget pkg_descr
-                    </> unUnqualComponentName (exeName exe)
+                    </> unComponentNameOf exeName_
             }
   return
     args'
-      { argTitle = Flag $ unUnqualComponentName $ exeName exe
+      { argTitle = Flag $ unComponentNameOf exeName_
       , -- we need to accommodate `argOutputDir`
         argBaseUrl = case argBaseUrl args' of
           Flag url -> Flag $ ".." </> url
@@ -853,12 +861,13 @@ fromTest
   -- ^ template for HTML location
   -> HaddockTarget
   -> PackageDescription
+  -> TestSuiteName
   -> TestSuite
   -> HaddockArgs
   -- ^ common args
   -> IO HaddockArgs
-fromTest verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr test commonArgs = do
-  inFiles <- map snd `fmap` getTestSourceFiles verbosity lbi test clbi
+fromTest verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr testName_ test commonArgs = do
+  inFiles <- map snd `fmap` getTestSourceFiles verbosity lbi testName_ test clbi
   args <-
     mkHaddockArgs
       verbosity
@@ -874,12 +883,12 @@ fromTest verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_
             { argOutputDir =
                 Dir $
                   haddockDirName haddockTarget pkg_descr
-                    </> unUnqualComponentName (testName test)
+                    </> unComponentNameOf testName_
             }
   return
     args'
       { argTitle = Flag $ prettyShow (packageName pkg_descr)
-      , argComponentName = Flag $ prettyShow (packageName pkg_descr) ++ ":" ++ unUnqualComponentName (testName test)
+      , argComponentName = Flag $ prettyShow (packageName pkg_descr) ++ ":" ++ unComponentNameOf testName_
       , -- we need to accommodate `argOutputDir`
         argBaseUrl = case argBaseUrl args' of
           Flag url -> Flag $ ".." </> url
@@ -903,12 +912,13 @@ fromBenchmark
   -- ^ template for HTML location
   -> HaddockTarget
   -> PackageDescription
+  -> BenchmarkName
   -> Benchmark
   -> HaddockArgs
   -- ^ common args
   -> IO HaddockArgs
-fromBenchmark verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr bench commonArgs = do
-  inFiles <- map snd `fmap` getBenchmarkSourceFiles verbosity lbi bench clbi
+fromBenchmark verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr benchmarkName_ bench commonArgs = do
+  inFiles <- map snd `fmap` getBenchmarkSourceFiles verbosity lbi benchmarkName_ bench clbi
   args <-
     mkHaddockArgs
       verbosity
@@ -924,12 +934,12 @@ fromBenchmark verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget
             { argOutputDir =
                 Dir $
                   haddockDirName haddockTarget pkg_descr
-                    </> unUnqualComponentName (benchmarkName bench)
+                    </> unComponentNameOf benchmarkName_
             }
   return
     args'
       { argTitle = Flag $ prettyShow (packageName pkg_descr)
-      , argComponentName = Flag $ prettyShow (packageName pkg_descr) ++ ":" ++ unUnqualComponentName (benchmarkName bench)
+      , argComponentName = Flag $ prettyShow (packageName pkg_descr) ++ ":" ++ unComponentNameOf benchmarkName_
       , -- we need to accommodate `argOutputDir`
         argBaseUrl = case argBaseUrl args' of
           Flag url -> Flag $ ".." </> url
@@ -953,12 +963,13 @@ fromForeignLib
   -- ^ template for HTML location
   -> HaddockTarget
   -> PackageDescription
+  -> ForeignLibName
   -> ForeignLib
   -> HaddockArgs
   -- ^ common args
   -> IO HaddockArgs
-fromForeignLib verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr flib commonArgs = do
-  inFiles <- map snd `fmap` getFLibSourceFiles verbosity lbi flib clbi
+fromForeignLib verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarget pkg_descr foreignLibName_ flib commonArgs = do
+  inFiles <- map snd `fmap` getFLibSourceFiles verbosity lbi foreignLibName_ flib clbi
   args <-
     mkHaddockArgs
       verbosity
@@ -974,11 +985,11 @@ fromForeignLib verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarge
             { argOutputDir =
                 Dir $
                   haddockDirName haddockTarget pkg_descr
-                    </> unUnqualComponentName (foreignLibName flib)
+                    </> unComponentNameOf foreignLibName_
             }
   return
     args'
-      { argTitle = Flag $ unUnqualComponentName $ foreignLibName flib
+      { argTitle = Flag $ unComponentNameOf foreignLibName_
       , -- we need to accommodate `argOutputDir`
         argBaseUrl = case argBaseUrl args' of
           Flag url -> Flag $ ".." </> url
@@ -991,26 +1002,29 @@ fromForeignLib verbosity haddockArtifactsDirs lbi clbi htmlTemplate haddockTarge
           NoFlag -> NoFlag
       }
 
-compToExe :: Component -> Maybe Executable
+-- | An executable-like component as an executable, with its name.
+compToExe :: Component -> Maybe (ExecutableName, Executable)
 compToExe comp =
   case comp of
-    CTest test@TestSuite{testInterface = TestSuiteExeV10 _ f} ->
+    CTest name test@TestSuite{testInterface = TestSuiteExeV10 _ f} ->
       Just
-        Executable
-          { exeName = testName test
-          , modulePath = f
-          , exeScope = ExecutablePublic
-          , buildInfo = testBuildInfo test
-          }
-    CBench bench@Benchmark{benchmarkInterface = BenchmarkExeV10 _ f} ->
+        ( castComponentNameOf name
+        , Executable
+            { modulePath = f
+            , exeScope = ExecutablePublic
+            , buildInfo = testBuildInfo test
+            }
+        )
+    CBench name bench@Benchmark{benchmarkInterface = BenchmarkExeV10 _ f} ->
       Just
-        Executable
-          { exeName = benchmarkName bench
-          , modulePath = f
-          , exeScope = ExecutablePublic
-          , buildInfo = benchmarkBuildInfo bench
-          }
-    CExe exe -> Just exe
+        ( castComponentNameOf name
+        , Executable
+            { modulePath = f
+            , exeScope = ExecutablePublic
+            , buildInfo = benchmarkBuildInfo bench
+            }
+        )
+    CExe name exe -> Just (name, exe)
     _ -> Nothing
 
 getInterfaces
@@ -1595,35 +1609,35 @@ hscolour'
             pbci = SetupHooks.PreBuildComponentInputs (BuildHscolour flags) lbi target
 
           mons <- preBuildComponent (preBuildHook pbci) verbosity lbi target
-          preprocessComponent pkg_descr comp lbi clbi False verbosity suffixes
+          preprocessComponent (packageHeader pkg_descr) comp lbi clbi False verbosity suffixes
 
           let
             doExe com = case compToExe com of
-              Just exe -> do
+              Just (exeName_, exe) -> do
                 let outputDir =
                       hscolourPref haddockTarget distPref pkg_descr
-                        </> makeRelativePathEx (unUnqualComponentName (exeName exe) </> "src")
-                runHsColour hscolourProg outputDir =<< getExeSourceFiles verbosity lbi exe clbi
+                        </> makeRelativePathEx (unComponentNameOf exeName_ </> "src")
+                runHsColour hscolourProg outputDir =<< getExeSourceFiles verbosity lbi exeName_ exe clbi
               Nothing -> do
                 warn verbosity "Unsupported component, skipping..."
                 return ()
 
           -- Execute the component-specific hscolour actions
           case comp of
-            CLib lib -> do
+            CLib _ lib -> do
               let outputDir = hscolourPref haddockTarget distPref pkg_descr </> makeRelativePathEx "src"
               runHsColour hscolourProg outputDir =<< getLibSourceFiles verbosity lbi lib clbi
-            CFLib flib -> do
+            CFLib foreignLibName_ flib -> do
               let outputDir =
                     hscolourPref haddockTarget distPref pkg_descr
                       </> makeRelativePathEx
-                        ( unUnqualComponentName (foreignLibName flib)
+                        ( unComponentNameOf foreignLibName_
                             </> "src"
                         )
-              runHsColour hscolourProg outputDir =<< getFLibSourceFiles verbosity lbi flib clbi
-            CExe _ -> when (fromFlag (hscolourExecutables flags)) $ doExe comp
-            CTest _ -> when (fromFlag (hscolourTestSuites flags)) $ doExe comp
-            CBench _ -> when (fromFlag (hscolourBenchmarks flags)) $ doExe comp
+              runHsColour hscolourProg outputDir =<< getFLibSourceFiles verbosity lbi foreignLibName_ flib clbi
+            CExe _ _ -> when (fromFlag (hscolourExecutables flags)) $ doExe comp
+            CTest _ _ -> when (fromFlag (hscolourTestSuites flags)) $ doExe comp
+            CBench _ _ -> when (fromFlag (hscolourBenchmarks flags)) $ doExe comp
 
           return (monsAcc <> mons)
 

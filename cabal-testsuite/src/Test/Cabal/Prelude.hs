@@ -271,11 +271,11 @@ setup'' prefix cmd args = do
     pdesc <- liftIO $ readGenericPackageDescription verbosity (Just pkgDir) $ relativeSymbolicPath pdfile
     if testCabalInstallAsSetup env
       then
-        if buildType (packageDescription pdesc) == Simple
+        if buildType (gpdPackageHeader pdesc) == Simple
           then runProgramM' (Just (testTmpDir env)) cabalProgram ("act-as-setup" : "--" : full_args) Nothing
           else fail "Using act-as-setup for not 'build-type: Simple' package"
       else do
-        if buildType (packageDescription pdesc) == Simple
+        if buildType (gpdPackageHeader pdesc) == Simple
           then runM' (Just $ testTmpDir env) (testSetupPath env) full_args Nothing
           else -- Run the Custom script!
           do
@@ -481,7 +481,7 @@ planExePath pkg_name cname = do
         planDistDir
           plan
           (mkPackageName pkg_name)
-          (CExeName (mkUnqualComponentName cname))
+          (CExeName (mkComponentNameOf cname))
       exePath = case distDirOrBinFile of
         DistDir dist_dir -> dist_dir </> "build" </> cname </> cname
         BinFile bin_file -> bin_file

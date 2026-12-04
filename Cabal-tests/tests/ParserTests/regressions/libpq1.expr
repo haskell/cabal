@@ -1,6 +1,6 @@
 GenericPackageDescription {
-  packageDescription =
-  PackageDescription {
+  gpdPackageHeader =
+  PackageHeader {
     specVersion = CabalSpecV1_8,
     package = PackageIdentifier {
       pkgName = PackageName
@@ -98,12 +98,6 @@ GenericPackageDescription {
                 (mkVersion [2, 5])))
             mainLibSet],
         defaultSetupDepends = False},
-    library = Nothing,
-    subLibraries = [],
-    executables = [],
-    foreignLibs = [],
-    testSuites = [],
-    benchmarks = [],
     dataFiles = [],
     dataDir = SymbolicPath ".",
     extraSrcFiles = [
@@ -121,337 +115,107 @@ GenericPackageDescription {
       flagDescription = "",
       flagDefault = False,
       flagManual = True}],
-  condLibrary = Just
-    CondNode {
-      condTreeData = Library {
-        libName = LMainLibName,
-        exposedModules = [
-          ModuleName
-            "Database.PostgreSQL.LibPQ",
-          ModuleName
-            "Database.PostgreSQL.LibPQ.Internal"],
-        reexportedModules = [],
-        signatures = [],
-        libExposed = True,
-        libVisibility =
-        LibraryVisibilityPublic,
-        libBuildInfo = BuildInfo {
-          buildable = True,
-          buildTools = [
-            LegacyExeDependency
-              "hsc2hs"
-              (OrLaterVersion
-                (mkVersion [0]))],
-          buildToolDepends = [],
-          cppOptions = [],
-          asmOptions = [],
-          cmmOptions = [],
-          ccOptions = [],
-          cxxOptions = [],
-          jsppOptions = [],
-          ldOptions = [],
-          hsc2hsOptions = [],
-          pkgconfigDepends = [],
-          frameworks = [],
-          extraFrameworkDirs = [],
-          asmSources = [],
-          cmmSources = [],
-          cSources = [
-            SymbolicPath
-              "cbits/noticehandlers.c"],
-          cxxSources = [],
-          jsSources = [],
-          hsSourceDirs = [
-            SymbolicPath "src"],
-          otherModules = [],
-          virtualModules = [],
-          autogenModules = [],
-          defaultLanguage = Nothing,
-          otherLanguages = [],
-          defaultExtensions = [],
-          otherExtensions = [],
-          oldExtensions = [],
-          extraLibs = [],
-          extraLibsStatic = [],
-          extraGHCiLibs = [],
-          extraBundledLibs = [],
-          extraLibFlavours = [],
-          extraDynLibFlavours = [],
-          extraLibDirs = [],
-          extraLibDirsStatic = [],
-          includeDirs = [
-            SymbolicPath "cbits"],
-          includes = [],
-          autogenIncludes = [],
-          installIncludes = [],
-          options = PerCompilerFlavor
-            ["-Wall"]
-            [],
-          profOptions = PerCompilerFlavor
-            []
-            [],
-          sharedOptions =
-          PerCompilerFlavor [] [],
-          profSharedOptions =
-          PerCompilerFlavor [] [],
-          staticOptions =
-          PerCompilerFlavor [] [],
-          customFieldsBI = [],
-          targetBuildDepends = [
-            Dependency
-              (PackageName "base")
-              (IntersectVersionRanges
+  gpdComponents =
+  PackageComponents {
+    library = Just
+      CondNode {
+        condTreeData = Library {
+          exposedModules = [
+            ModuleName
+              "Database.PostgreSQL.LibPQ",
+            ModuleName
+              "Database.PostgreSQL.LibPQ.Internal"],
+          reexportedModules = [],
+          signatures = [],
+          libExposed = True,
+          libVisibility =
+          LibraryVisibilityPublic,
+          libBuildInfo = BuildInfo {
+            buildable = True,
+            buildTools = [
+              LegacyExeDependency
+                "hsc2hs"
                 (OrLaterVersion
-                  (mkVersion [4, 3]))
-                (EarlierVersion
-                  (mkVersion [4, 13])))
-              mainLibSet,
-            Dependency
-              (PackageName "bytestring")
-              (IntersectVersionRanges
-                (OrLaterVersion
-                  (mkVersion [0, 9, 1, 0]))
-                (EarlierVersion
-                  (mkVersion [0, 11])))
-              mainLibSet],
-          mixins = []}},
-      condTreeComponents = [
-        CondBranch {
-          condBranchCondition =
-          `CNot (Var (OS Windows))`,
-          condBranchIfTrue = CondNode {
-            condTreeData = Library {
-              libName = LMainLibName,
-              exposedModules = [],
-              reexportedModules = [],
-              signatures = [],
-              libExposed = True,
-              libVisibility =
-              LibraryVisibilityPublic,
-              libBuildInfo = BuildInfo {
-                buildable = True,
-                buildTools = [],
-                buildToolDepends = [],
-                cppOptions = [],
-                asmOptions = [],
-                cmmOptions = [],
-                ccOptions = [],
-                cxxOptions = [],
-                jsppOptions = [],
-                ldOptions = [],
-                hsc2hsOptions = [],
-                pkgconfigDepends = [],
-                frameworks = [],
-                extraFrameworkDirs = [],
-                asmSources = [],
-                cmmSources = [],
-                cSources = [],
-                cxxSources = [],
-                jsSources = [],
-                hsSourceDirs = [],
-                otherModules = [],
-                virtualModules = [],
-                autogenModules = [],
-                defaultLanguage = Nothing,
-                otherLanguages = [],
-                defaultExtensions = [],
-                otherExtensions = [],
-                oldExtensions = [],
-                extraLibs = [],
-                extraLibsStatic = [],
-                extraGHCiLibs = [],
-                extraBundledLibs = [],
-                extraLibFlavours = [],
-                extraDynLibFlavours = [],
-                extraLibDirs = [],
-                extraLibDirsStatic = [],
-                includeDirs = [],
-                includes = [],
-                autogenIncludes = [],
-                installIncludes = [],
-                options = PerCompilerFlavor
-                  []
-                  [],
-                profOptions = PerCompilerFlavor
-                  []
-                  [],
-                sharedOptions =
-                PerCompilerFlavor [] [],
-                profSharedOptions =
-                PerCompilerFlavor [] [],
-                staticOptions =
-                PerCompilerFlavor [] [],
-                customFieldsBI = [],
-                targetBuildDepends = [
-                  Dependency
-                    (PackageName "unix")
-                    (IntersectVersionRanges
-                      (OrLaterVersion
-                        (mkVersion [2, 4, 2, 0]))
-                      (EarlierVersion
-                        (mkVersion [2, 8])))
-                    mainLibSet],
-                mixins = []}},
-            condTreeComponents = []},
-          condBranchIfFalse = Nothing},
-        CondBranch {
-          condBranchCondition =
-          `Var (OS Windows)`,
-          condBranchIfTrue = CondNode {
-            condTreeData = Library {
-              libName = LMainLibName,
-              exposedModules = [],
-              reexportedModules = [],
-              signatures = [],
-              libExposed = True,
-              libVisibility =
-              LibraryVisibilityPublic,
-              libBuildInfo = BuildInfo {
-                buildable = True,
-                buildTools = [],
-                buildToolDepends = [],
-                cppOptions = [],
-                asmOptions = [],
-                cmmOptions = [],
-                ccOptions = [],
-                cxxOptions = [],
-                jsppOptions = [],
-                ldOptions = [],
-                hsc2hsOptions = [],
-                pkgconfigDepends = [],
-                frameworks = [],
-                extraFrameworkDirs = [],
-                asmSources = [],
-                cmmSources = [],
-                cSources = [],
-                cxxSources = [],
-                jsSources = [],
-                hsSourceDirs = [],
-                otherModules = [],
-                virtualModules = [],
-                autogenModules = [],
-                defaultLanguage = Nothing,
-                otherLanguages = [],
-                defaultExtensions = [],
-                otherExtensions = [],
-                oldExtensions = [],
-                extraLibs = [],
-                extraLibsStatic = [],
-                extraGHCiLibs = [],
-                extraBundledLibs = [],
-                extraLibFlavours = [],
-                extraDynLibFlavours = [],
-                extraLibDirs = [],
-                extraLibDirsStatic = [],
-                includeDirs = [],
-                includes = [],
-                autogenIncludes = [],
-                installIncludes = [],
-                options = PerCompilerFlavor
-                  []
-                  [],
-                profOptions = PerCompilerFlavor
-                  []
-                  [],
-                sharedOptions =
-                PerCompilerFlavor [] [],
-                profSharedOptions =
-                PerCompilerFlavor [] [],
-                staticOptions =
-                PerCompilerFlavor [] [],
-                customFieldsBI = [],
-                targetBuildDepends = [
-                  Dependency
-                    (PackageName "Win32")
-                    (IntersectVersionRanges
-                      (OrLaterVersion
-                        (mkVersion [2, 2, 0, 2]))
-                      (EarlierVersion
-                        (mkVersion [2, 7])))
-                    mainLibSet],
-                mixins = []}},
-            condTreeComponents = []},
-          condBranchIfFalse = Nothing},
-        CondBranch {
-          condBranchCondition =
-          `Var (PackageFlag (FlagName "use-pkg-config"))`,
-          condBranchIfTrue = CondNode {
-            condTreeData = Library {
-              libName = LMainLibName,
-              exposedModules = [],
-              reexportedModules = [],
-              signatures = [],
-              libExposed = True,
-              libVisibility =
-              LibraryVisibilityPublic,
-              libBuildInfo = BuildInfo {
-                buildable = True,
-                buildTools = [],
-                buildToolDepends = [],
-                cppOptions = [],
-                asmOptions = [],
-                cmmOptions = [],
-                ccOptions = [],
-                cxxOptions = [],
-                jsppOptions = [],
-                ldOptions = [],
-                hsc2hsOptions = [],
-                pkgconfigDepends = [
-                  PkgconfigDependency
-                    (PkgconfigName "libpq")
-                    (PcIntersectVersionRanges
-                      (PcOrLaterVersion
-                        (PkgconfigVersion "9"))
-                      (PcEarlierVersion
-                        (PkgconfigVersion "10")))],
-                frameworks = [],
-                extraFrameworkDirs = [],
-                asmSources = [],
-                cmmSources = [],
-                cSources = [],
-                cxxSources = [],
-                jsSources = [],
-                hsSourceDirs = [],
-                otherModules = [],
-                virtualModules = [],
-                autogenModules = [],
-                defaultLanguage = Nothing,
-                otherLanguages = [],
-                defaultExtensions = [],
-                otherExtensions = [],
-                oldExtensions = [],
-                extraLibs = [],
-                extraLibsStatic = [],
-                extraGHCiLibs = [],
-                extraBundledLibs = [],
-                extraLibFlavours = [],
-                extraDynLibFlavours = [],
-                extraLibDirs = [],
-                extraLibDirsStatic = [],
-                includeDirs = [],
-                includes = [],
-                autogenIncludes = [],
-                installIncludes = [],
-                options = PerCompilerFlavor
-                  []
-                  [],
-                profOptions = PerCompilerFlavor
-                  []
-                  [],
-                sharedOptions =
-                PerCompilerFlavor [] [],
-                profSharedOptions =
-                PerCompilerFlavor [] [],
-                staticOptions =
-                PerCompilerFlavor [] [],
-                customFieldsBI = [],
-                targetBuildDepends = [],
-                mixins = []}},
-            condTreeComponents = []},
-          condBranchIfFalse = Just
-            CondNode {
+                  (mkVersion [0]))],
+            buildToolDepends = [],
+            cppOptions = [],
+            asmOptions = [],
+            cmmOptions = [],
+            ccOptions = [],
+            cxxOptions = [],
+            jsppOptions = [],
+            ldOptions = [],
+            hsc2hsOptions = [],
+            pkgconfigDepends = [],
+            frameworks = [],
+            extraFrameworkDirs = [],
+            asmSources = [],
+            cmmSources = [],
+            cSources = [
+              SymbolicPath
+                "cbits/noticehandlers.c"],
+            cxxSources = [],
+            jsSources = [],
+            hsSourceDirs = [
+              SymbolicPath "src"],
+            otherModules = [],
+            virtualModules = [],
+            autogenModules = [],
+            defaultLanguage = Nothing,
+            otherLanguages = [],
+            defaultExtensions = [],
+            otherExtensions = [],
+            oldExtensions = [],
+            extraLibs = [],
+            extraLibsStatic = [],
+            extraGHCiLibs = [],
+            extraBundledLibs = [],
+            extraLibFlavours = [],
+            extraDynLibFlavours = [],
+            extraLibDirs = [],
+            extraLibDirsStatic = [],
+            includeDirs = [
+              SymbolicPath "cbits"],
+            includes = [],
+            autogenIncludes = [],
+            installIncludes = [],
+            options = PerCompilerFlavor
+              ["-Wall"]
+              [],
+            profOptions = PerCompilerFlavor
+              []
+              [],
+            sharedOptions =
+            PerCompilerFlavor [] [],
+            profSharedOptions =
+            PerCompilerFlavor [] [],
+            staticOptions =
+            PerCompilerFlavor [] [],
+            customFieldsBI = [],
+            targetBuildDepends = [
+              Dependency
+                (PackageName "base")
+                (IntersectVersionRanges
+                  (OrLaterVersion
+                    (mkVersion [4, 3]))
+                  (EarlierVersion
+                    (mkVersion [4, 13])))
+                mainLibSet,
+              Dependency
+                (PackageName "bytestring")
+                (IntersectVersionRanges
+                  (OrLaterVersion
+                    (mkVersion [0, 9, 1, 0]))
+                  (EarlierVersion
+                    (mkVersion [0, 11])))
+                mainLibSet],
+            mixins = []}},
+        condTreeComponents = [
+          CondBranch {
+            condBranchCondition =
+            `CNot (Var (OS Windows))`,
+            condBranchIfTrue = CondNode {
               condTreeData = Library {
-                libName = LMainLibName,
                 exposedModules = [],
                 reexportedModules = [],
                 signatures = [],
@@ -512,82 +276,241 @@ GenericPackageDescription {
                   staticOptions =
                   PerCompilerFlavor [] [],
                   customFieldsBI = [],
+                  targetBuildDepends = [
+                    Dependency
+                      (PackageName "unix")
+                      (IntersectVersionRanges
+                        (OrLaterVersion
+                          (mkVersion [2, 4, 2, 0]))
+                        (EarlierVersion
+                          (mkVersion [2, 8])))
+                      mainLibSet],
+                  mixins = []}},
+              condTreeComponents = []},
+            condBranchIfFalse = Nothing},
+          CondBranch {
+            condBranchCondition =
+            `Var (OS Windows)`,
+            condBranchIfTrue = CondNode {
+              condTreeData = Library {
+                exposedModules = [],
+                reexportedModules = [],
+                signatures = [],
+                libExposed = True,
+                libVisibility =
+                LibraryVisibilityPublic,
+                libBuildInfo = BuildInfo {
+                  buildable = True,
+                  buildTools = [],
+                  buildToolDepends = [],
+                  cppOptions = [],
+                  asmOptions = [],
+                  cmmOptions = [],
+                  ccOptions = [],
+                  cxxOptions = [],
+                  jsppOptions = [],
+                  ldOptions = [],
+                  hsc2hsOptions = [],
+                  pkgconfigDepends = [],
+                  frameworks = [],
+                  extraFrameworkDirs = [],
+                  asmSources = [],
+                  cmmSources = [],
+                  cSources = [],
+                  cxxSources = [],
+                  jsSources = [],
+                  hsSourceDirs = [],
+                  otherModules = [],
+                  virtualModules = [],
+                  autogenModules = [],
+                  defaultLanguage = Nothing,
+                  otherLanguages = [],
+                  defaultExtensions = [],
+                  otherExtensions = [],
+                  oldExtensions = [],
+                  extraLibs = [],
+                  extraLibsStatic = [],
+                  extraGHCiLibs = [],
+                  extraBundledLibs = [],
+                  extraLibFlavours = [],
+                  extraDynLibFlavours = [],
+                  extraLibDirs = [],
+                  extraLibDirsStatic = [],
+                  includeDirs = [],
+                  includes = [],
+                  autogenIncludes = [],
+                  installIncludes = [],
+                  options = PerCompilerFlavor
+                    []
+                    [],
+                  profOptions = PerCompilerFlavor
+                    []
+                    [],
+                  sharedOptions =
+                  PerCompilerFlavor [] [],
+                  profSharedOptions =
+                  PerCompilerFlavor [] [],
+                  staticOptions =
+                  PerCompilerFlavor [] [],
+                  customFieldsBI = [],
+                  targetBuildDepends = [
+                    Dependency
+                      (PackageName "Win32")
+                      (IntersectVersionRanges
+                        (OrLaterVersion
+                          (mkVersion [2, 2, 0, 2]))
+                        (EarlierVersion
+                          (mkVersion [2, 7])))
+                      mainLibSet],
+                  mixins = []}},
+              condTreeComponents = []},
+            condBranchIfFalse = Nothing},
+          CondBranch {
+            condBranchCondition =
+            `Var (PackageFlag (FlagName "use-pkg-config"))`,
+            condBranchIfTrue = CondNode {
+              condTreeData = Library {
+                exposedModules = [],
+                reexportedModules = [],
+                signatures = [],
+                libExposed = True,
+                libVisibility =
+                LibraryVisibilityPublic,
+                libBuildInfo = BuildInfo {
+                  buildable = True,
+                  buildTools = [],
+                  buildToolDepends = [],
+                  cppOptions = [],
+                  asmOptions = [],
+                  cmmOptions = [],
+                  ccOptions = [],
+                  cxxOptions = [],
+                  jsppOptions = [],
+                  ldOptions = [],
+                  hsc2hsOptions = [],
+                  pkgconfigDepends = [
+                    PkgconfigDependency
+                      (PkgconfigName "libpq")
+                      (PcIntersectVersionRanges
+                        (PcOrLaterVersion
+                          (PkgconfigVersion "9"))
+                        (PcEarlierVersion
+                          (PkgconfigVersion "10")))],
+                  frameworks = [],
+                  extraFrameworkDirs = [],
+                  asmSources = [],
+                  cmmSources = [],
+                  cSources = [],
+                  cxxSources = [],
+                  jsSources = [],
+                  hsSourceDirs = [],
+                  otherModules = [],
+                  virtualModules = [],
+                  autogenModules = [],
+                  defaultLanguage = Nothing,
+                  otherLanguages = [],
+                  defaultExtensions = [],
+                  otherExtensions = [],
+                  oldExtensions = [],
+                  extraLibs = [],
+                  extraLibsStatic = [],
+                  extraGHCiLibs = [],
+                  extraBundledLibs = [],
+                  extraLibFlavours = [],
+                  extraDynLibFlavours = [],
+                  extraLibDirs = [],
+                  extraLibDirsStatic = [],
+                  includeDirs = [],
+                  includes = [],
+                  autogenIncludes = [],
+                  installIncludes = [],
+                  options = PerCompilerFlavor
+                    []
+                    [],
+                  profOptions = PerCompilerFlavor
+                    []
+                    [],
+                  sharedOptions =
+                  PerCompilerFlavor [] [],
+                  profSharedOptions =
+                  PerCompilerFlavor [] [],
+                  staticOptions =
+                  PerCompilerFlavor [] [],
+                  customFieldsBI = [],
                   targetBuildDepends = [],
                   mixins = []}},
-              condTreeComponents = [
-                CondBranch {
-                  condBranchCondition =
-                  `Var (OS Windows)`,
-                  condBranchIfTrue = CondNode {
-                    condTreeData = Library {
-                      libName = LMainLibName,
-                      exposedModules = [],
-                      reexportedModules = [],
-                      signatures = [],
-                      libExposed = True,
-                      libVisibility =
-                      LibraryVisibilityPublic,
-                      libBuildInfo = BuildInfo {
-                        buildable = True,
-                        buildTools = [],
-                        buildToolDepends = [],
-                        cppOptions = [],
-                        asmOptions = [],
-                        cmmOptions = [],
-                        ccOptions = [],
-                        cxxOptions = [],
-                        jsppOptions = [],
-                        ldOptions = [],
-                        hsc2hsOptions = [],
-                        pkgconfigDepends = [],
-                        frameworks = [],
-                        extraFrameworkDirs = [],
-                        asmSources = [],
-                        cmmSources = [],
-                        cSources = [],
-                        cxxSources = [],
-                        jsSources = [],
-                        hsSourceDirs = [],
-                        otherModules = [],
-                        virtualModules = [],
-                        autogenModules = [],
-                        defaultLanguage = Nothing,
-                        otherLanguages = [],
-                        defaultExtensions = [],
-                        otherExtensions = [],
-                        oldExtensions = [],
-                        extraLibs = ["libpq"],
-                        extraLibsStatic = [],
-                        extraGHCiLibs = [],
-                        extraBundledLibs = [],
-                        extraLibFlavours = [],
-                        extraDynLibFlavours = [],
-                        extraLibDirs = [],
-                        extraLibDirsStatic = [],
-                        includeDirs = [],
-                        includes = [],
-                        autogenIncludes = [],
-                        installIncludes = [],
-                        options = PerCompilerFlavor
-                          []
-                          [],
-                        profOptions = PerCompilerFlavor
-                          []
-                          [],
-                        sharedOptions =
-                        PerCompilerFlavor [] [],
-                        profSharedOptions =
-                        PerCompilerFlavor [] [],
-                        staticOptions =
-                        PerCompilerFlavor [] [],
-                        customFieldsBI = [],
-                        targetBuildDepends = [],
-                        mixins = []}},
-                    condTreeComponents = []},
-                  condBranchIfFalse = Just
-                    CondNode {
+              condTreeComponents = []},
+            condBranchIfFalse = Just
+              CondNode {
+                condTreeData = Library {
+                  exposedModules = [],
+                  reexportedModules = [],
+                  signatures = [],
+                  libExposed = True,
+                  libVisibility =
+                  LibraryVisibilityPublic,
+                  libBuildInfo = BuildInfo {
+                    buildable = True,
+                    buildTools = [],
+                    buildToolDepends = [],
+                    cppOptions = [],
+                    asmOptions = [],
+                    cmmOptions = [],
+                    ccOptions = [],
+                    cxxOptions = [],
+                    jsppOptions = [],
+                    ldOptions = [],
+                    hsc2hsOptions = [],
+                    pkgconfigDepends = [],
+                    frameworks = [],
+                    extraFrameworkDirs = [],
+                    asmSources = [],
+                    cmmSources = [],
+                    cSources = [],
+                    cxxSources = [],
+                    jsSources = [],
+                    hsSourceDirs = [],
+                    otherModules = [],
+                    virtualModules = [],
+                    autogenModules = [],
+                    defaultLanguage = Nothing,
+                    otherLanguages = [],
+                    defaultExtensions = [],
+                    otherExtensions = [],
+                    oldExtensions = [],
+                    extraLibs = [],
+                    extraLibsStatic = [],
+                    extraGHCiLibs = [],
+                    extraBundledLibs = [],
+                    extraLibFlavours = [],
+                    extraDynLibFlavours = [],
+                    extraLibDirs = [],
+                    extraLibDirsStatic = [],
+                    includeDirs = [],
+                    includes = [],
+                    autogenIncludes = [],
+                    installIncludes = [],
+                    options = PerCompilerFlavor
+                      []
+                      [],
+                    profOptions = PerCompilerFlavor
+                      []
+                      [],
+                    sharedOptions =
+                    PerCompilerFlavor [] [],
+                    profSharedOptions =
+                    PerCompilerFlavor [] [],
+                    staticOptions =
+                    PerCompilerFlavor [] [],
+                    customFieldsBI = [],
+                    targetBuildDepends = [],
+                    mixins = []}},
+                condTreeComponents = [
+                  CondBranch {
+                    condBranchCondition =
+                    `Var (OS Windows)`,
+                    condBranchIfTrue = CondNode {
                       condTreeData = Library {
-                        libName = LMainLibName,
                         exposedModules = [],
                         reexportedModules = [],
                         signatures = [],
@@ -623,7 +546,7 @@ GenericPackageDescription {
                           defaultExtensions = [],
                           otherExtensions = [],
                           oldExtensions = [],
-                          extraLibs = ["pq"],
+                          extraLibs = ["libpq"],
                           extraLibsStatic = [],
                           extraGHCiLibs = [],
                           extraBundledLibs = [],
@@ -650,80 +573,145 @@ GenericPackageDescription {
                           customFieldsBI = [],
                           targetBuildDepends = [],
                           mixins = []}},
-                      condTreeComponents = [
-                        CondBranch {
-                          condBranchCondition =
-                          `Var (OS OpenBSD)`,
-                          condBranchIfTrue = CondNode {
-                            condTreeData = Library {
-                              libName = LMainLibName,
-                              exposedModules = [],
-                              reexportedModules = [],
-                              signatures = [],
-                              libExposed = True,
-                              libVisibility =
-                              LibraryVisibilityPublic,
-                              libBuildInfo = BuildInfo {
-                                buildable = True,
-                                buildTools = [],
-                                buildToolDepends = [],
-                                cppOptions = [],
-                                asmOptions = [],
-                                cmmOptions = [],
-                                ccOptions = [],
-                                cxxOptions = [],
-                                jsppOptions = [],
-                                ldOptions = [],
-                                hsc2hsOptions = [],
-                                pkgconfigDepends = [],
-                                frameworks = [],
-                                extraFrameworkDirs = [],
-                                asmSources = [],
-                                cmmSources = [],
-                                cSources = [],
-                                cxxSources = [],
-                                jsSources = [],
-                                hsSourceDirs = [],
-                                otherModules = [],
-                                virtualModules = [],
-                                autogenModules = [],
-                                defaultLanguage = Nothing,
-                                otherLanguages = [],
-                                defaultExtensions = [],
-                                otherExtensions = [],
-                                oldExtensions = [],
-                                extraLibs = ["crypto", "ssl"],
-                                extraLibsStatic = [],
-                                extraGHCiLibs = [],
-                                extraBundledLibs = [],
-                                extraLibFlavours = [],
-                                extraDynLibFlavours = [],
-                                extraLibDirs = [],
-                                extraLibDirsStatic = [],
-                                includeDirs = [],
-                                includes = [],
-                                autogenIncludes = [],
-                                installIncludes = [],
-                                options = PerCompilerFlavor
-                                  []
-                                  [],
-                                profOptions = PerCompilerFlavor
-                                  []
-                                  [],
-                                sharedOptions =
-                                PerCompilerFlavor [] [],
-                                profSharedOptions =
-                                PerCompilerFlavor [] [],
-                                staticOptions =
-                                PerCompilerFlavor [] [],
-                                customFieldsBI = [],
-                                targetBuildDepends = [],
-                                mixins = []}},
-                            condTreeComponents = []},
-                          condBranchIfFalse =
-                          Nothing}]}}]}}]},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [],
-  condBenchmarks = []}
+                      condTreeComponents = []},
+                    condBranchIfFalse = Just
+                      CondNode {
+                        condTreeData = Library {
+                          exposedModules = [],
+                          reexportedModules = [],
+                          signatures = [],
+                          libExposed = True,
+                          libVisibility =
+                          LibraryVisibilityPublic,
+                          libBuildInfo = BuildInfo {
+                            buildable = True,
+                            buildTools = [],
+                            buildToolDepends = [],
+                            cppOptions = [],
+                            asmOptions = [],
+                            cmmOptions = [],
+                            ccOptions = [],
+                            cxxOptions = [],
+                            jsppOptions = [],
+                            ldOptions = [],
+                            hsc2hsOptions = [],
+                            pkgconfigDepends = [],
+                            frameworks = [],
+                            extraFrameworkDirs = [],
+                            asmSources = [],
+                            cmmSources = [],
+                            cSources = [],
+                            cxxSources = [],
+                            jsSources = [],
+                            hsSourceDirs = [],
+                            otherModules = [],
+                            virtualModules = [],
+                            autogenModules = [],
+                            defaultLanguage = Nothing,
+                            otherLanguages = [],
+                            defaultExtensions = [],
+                            otherExtensions = [],
+                            oldExtensions = [],
+                            extraLibs = ["pq"],
+                            extraLibsStatic = [],
+                            extraGHCiLibs = [],
+                            extraBundledLibs = [],
+                            extraLibFlavours = [],
+                            extraDynLibFlavours = [],
+                            extraLibDirs = [],
+                            extraLibDirsStatic = [],
+                            includeDirs = [],
+                            includes = [],
+                            autogenIncludes = [],
+                            installIncludes = [],
+                            options = PerCompilerFlavor
+                              []
+                              [],
+                            profOptions = PerCompilerFlavor
+                              []
+                              [],
+                            sharedOptions =
+                            PerCompilerFlavor [] [],
+                            profSharedOptions =
+                            PerCompilerFlavor [] [],
+                            staticOptions =
+                            PerCompilerFlavor [] [],
+                            customFieldsBI = [],
+                            targetBuildDepends = [],
+                            mixins = []}},
+                        condTreeComponents = [
+                          CondBranch {
+                            condBranchCondition =
+                            `Var (OS OpenBSD)`,
+                            condBranchIfTrue = CondNode {
+                              condTreeData = Library {
+                                exposedModules = [],
+                                reexportedModules = [],
+                                signatures = [],
+                                libExposed = True,
+                                libVisibility =
+                                LibraryVisibilityPublic,
+                                libBuildInfo = BuildInfo {
+                                  buildable = True,
+                                  buildTools = [],
+                                  buildToolDepends = [],
+                                  cppOptions = [],
+                                  asmOptions = [],
+                                  cmmOptions = [],
+                                  ccOptions = [],
+                                  cxxOptions = [],
+                                  jsppOptions = [],
+                                  ldOptions = [],
+                                  hsc2hsOptions = [],
+                                  pkgconfigDepends = [],
+                                  frameworks = [],
+                                  extraFrameworkDirs = [],
+                                  asmSources = [],
+                                  cmmSources = [],
+                                  cSources = [],
+                                  cxxSources = [],
+                                  jsSources = [],
+                                  hsSourceDirs = [],
+                                  otherModules = [],
+                                  virtualModules = [],
+                                  autogenModules = [],
+                                  defaultLanguage = Nothing,
+                                  otherLanguages = [],
+                                  defaultExtensions = [],
+                                  otherExtensions = [],
+                                  oldExtensions = [],
+                                  extraLibs = ["crypto", "ssl"],
+                                  extraLibsStatic = [],
+                                  extraGHCiLibs = [],
+                                  extraBundledLibs = [],
+                                  extraLibFlavours = [],
+                                  extraDynLibFlavours = [],
+                                  extraLibDirs = [],
+                                  extraLibDirsStatic = [],
+                                  includeDirs = [],
+                                  includes = [],
+                                  autogenIncludes = [],
+                                  installIncludes = [],
+                                  options = PerCompilerFlavor
+                                    []
+                                    [],
+                                  profOptions = PerCompilerFlavor
+                                    []
+                                    [],
+                                  sharedOptions =
+                                  PerCompilerFlavor [] [],
+                                  profSharedOptions =
+                                  PerCompilerFlavor [] [],
+                                  staticOptions =
+                                  PerCompilerFlavor [] [],
+                                  customFieldsBI = [],
+                                  targetBuildDepends = [],
+                                  mixins = []}},
+                              condTreeComponents = []},
+                            condBranchIfFalse =
+                            Nothing}]}}]}}]},
+    subLibraries = Map.fromList [],
+    foreignLibs = Map.fromList [],
+    executables = Map.fromList [],
+    testSuites = Map.fromList [],
+    benchmarks = Map.fromList []}}

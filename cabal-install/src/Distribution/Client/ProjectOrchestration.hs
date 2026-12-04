@@ -172,6 +172,7 @@ import Distribution.Types.UnqualComponentName
 import Distribution.PackageDescription.Configuration
 import Distribution.Solver.Types.OptionalStanza
 import Distribution.Types.Component
+import Distribution.Types.PackageDescription (PackageDescription (packageComponents))
 
 import Control.Exception (assert)
 import qualified Data.List.NonEmpty as NE
@@ -882,7 +883,7 @@ availableTargetIndexes installPlan = AvailableTargetIndexes{..}
         | InstallPlan.Configured pkg <- InstallPlan.toList installPlan
         , case elabPkgOrComp pkg of
             ElabComponent _ -> False
-            ElabPackage _ -> null (pkgComponents (elabPkgDescription pkg))
+            ElabPackage _ -> null (pkgComponents (packageComponents (elabPkgDescription pkg)))
         ]
 
 -- | Create available target indexes from source packages.
@@ -900,7 +901,7 @@ availableTargetIndexesFromSourcePackages pkgSpecifiers = AvailableTargetIndexes{
         concat
           [ [ ((pkgId, cname), [makeAvailableTarget pkgId cname])
             | let pkgId = packageId pkg
-            , cname <- map componentName (pkgComponents $ flattenPackageDescription (srcpkgDescription pkg))
+            , cname <- map componentName (pkgComponents $ packageComponents (flattenPackageDescription (srcpkgDescription pkg)))
             ]
           | SpecificSourcePackage pkg <- pkgSpecifiers
           ]
@@ -929,7 +930,7 @@ availableTargetIndexesFromSourcePackages pkgSpecifiers = AvailableTargetIndexes{
       Map.fromList
         [ (packageId pkg, [])
         | SpecificSourcePackage pkg <- pkgSpecifiers
-        , null (pkgComponents (flattenPackageDescription (srcpkgDescription pkg)))
+        , null (pkgComponents (packageComponents (flattenPackageDescription (srcpkgDescription pkg))))
         ]
 
     availableTargetsByPackageName
