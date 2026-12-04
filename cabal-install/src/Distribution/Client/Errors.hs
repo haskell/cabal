@@ -93,7 +93,6 @@ data CabalInstallException
   | MultipleMatchingExecutables String [String]
   | CmdRunReportTargetProblems String
   | CleanAction [String]
-  | ReportCannotPruneDependencies String
   | ReplCommandDoesn'tSupport
   | ReplTakesNoArguments [String]
   | ReplTakesSingleArgument [String]
@@ -250,7 +249,6 @@ exceptionCodeCabalInstall e = case e of
   MultipleMatchingExecutables{} -> 7069
   CmdRunReportTargetProblems{} -> 7070
   CleanAction{} -> 7071
-  ReportCannotPruneDependencies{} -> 7072
   ReplCommandDoesn'tSupport{} -> 7073
   ReplTakesNoArguments{} -> 7074
   ReplTakesSingleArgument{} -> 7075
@@ -456,7 +454,6 @@ exceptionMessageCabalInstall e = case e of
   CleanAction notScripts ->
     "'clean' extra arguments should be script files: "
       ++ unwords notScripts
-  ReportCannotPruneDependencies renderCannotPruneDependencies -> renderCannotPruneDependencies
   ReplCommandDoesn'tSupport ->
     "The repl command does not support '--only-dependencies'. "
       ++ "You may wish to use 'build --only-dependencies' and then "
