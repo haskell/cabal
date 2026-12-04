@@ -35,6 +35,7 @@ import Distribution.System (OS)
 import Distribution.Types.MissingDependency (MissingDependency)
 import Distribution.Types.VersionRange.Internal ()
 import Distribution.Version
+import System.FilePath (searchPathSeparator)
 import Text.PrettyPrint
 
 data FailedDependency
@@ -170,6 +171,7 @@ data CabalException
   | SetupHooksException SetupHooksException
   | MultiReplDoesNotSupportComplexReexportedModules PackageName ComponentName
   | StandaloneBytecodeNotSupportedYet
+  | SearchPathSeparatorInSourceDir FilePath
   deriving (Show)
 
 data WhatToFind
@@ -320,6 +322,7 @@ exceptionCode e = case e of
     setupHooksExceptionCode err
   MultiReplDoesNotSupportComplexReexportedModules{} -> 9355
   StandaloneBytecodeNotSupportedYet -> 9356
+  SearchPathSeparatorInSourceDir{} -> 9357
 
 versionRequirement :: VersionRange -> String
 versionRequirement range
@@ -810,3 +813,13 @@ exceptionMessage e = case e of
       [ "The ecosystem doesn't support building packages with just bytecode libraries yet."
       , "If you have run into this error, please comment on issue #<TODO>"
       ]
+  SearchPathSeparatorInSourceDir dir ->
+    "The directory "
+      ++ dir
+      ++ " contains '"
+      ++ [searchPathSeparator]
+      ++ "', which GHC takes as a separator between source directories,"
+      ++ " so it cannot find the modules in it. If this directory is in the"
+      ++ " build directory, choose a build directory whose path has no '"
+      ++ [searchPathSeparator]
+      ++ "'."
