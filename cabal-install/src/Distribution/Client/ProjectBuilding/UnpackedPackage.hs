@@ -104,7 +104,7 @@ import Control.Exception (ErrorCall, Handler (..), SomeAsyncException, assert, c
 import System.Directory (canonicalizePath, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, removeFile)
 import System.FilePath (dropDrive, normalise, takeDirectory, (<.>), (</>))
 import System.IO (Handle, IOMode (AppendMode), withFile)
-import System.Semaphore (SemaphoreName (..))
+import System.Semaphore
 
 import Web.Browser (openBrowser)
 
@@ -252,7 +252,7 @@ buildAndRegisterUnpackedPackage
       uid = installedUnitId rpkg
 
       comp_par_strat = case maybe_semaphore of
-        Just sem_name -> Cabal.toFlag (getSemaphoreName sem_name)
+        Just sem_name -> Cabal.toFlag (semaphoreNameString sem_name)
         _ -> Cabal.NoFlag
 
       whenTest action
@@ -893,6 +893,15 @@ annotateFailure mlogFile annotate action =
 --------------------------------------------------------------------------------
 -- * Other Utils
 --------------------------------------------------------------------------------
+
+-- | The name of a semaphore as it is passed to @Setup build --semaphore@.
+#if MIN_VERSION_semaphore_compat(2,0,0)
+semaphoreNameString :: SemaphoreName -> String
+semaphoreNameString = semaphoreIdentifier
+#else
+semaphoreNameString :: SemaphoreName -> String
+semaphoreNameString = getSemaphoreName
+#endif
 
 hasValidHaddockTargets :: ElaboratedConfiguredPackage -> Bool
 hasValidHaddockTargets ElaboratedConfiguredPackage{..}
