@@ -1,0 +1,9 @@
+cabal-version: 2.2
+name: leaf
+version: 1.0
+build-type: Simple
+
+library
+  exposed-modules: Leaf
+  build-depends: base
+  default-language: Haskell2010

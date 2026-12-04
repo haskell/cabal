@@ -628,7 +628,7 @@ buildInplaceUnpackedPackage
                     ipkg <-
                       runRegister
                         (elabRegisterPackageDBStack pkg)
-                        Cabal.defaultRegisterOptions
+                        registerOptions
                     -- Keep the per-project running InstalledPackageIndex up to date.
                     -- See (ProjIPI2) from Note [Per-project InstalledPackageIndex]
                     -- in Distribution.Client.ProjectBuilding.
@@ -726,6 +726,13 @@ buildInplaceUnpackedPackage
                         }
                 return $ Just lbi
 
+      -- A library that is configured but not built has no files yet, so the
+      -- package manager must not check that the files exist.
+      registerOptions
+        | null (elabBuildTargets pkg) =
+            Cabal.defaultRegisterOptions{Cabal.registerSuppressFilesCheck = True}
+        | otherwise = Cabal.defaultRegisterOptions
+
       whenRebuild, whenReRegister :: IO () -> IO ()
       whenRebuild action
         | null (elabBuildTargets pkg)
@@ -743,9 +750,13 @@ buildInplaceUnpackedPackage
           -- See Note [Per-project InstalledPackageIndex] in Distribution.Client.ProjectBuilding.
           BuildStatusBuild (Just _) _ ->
             info verbosity "whenReRegister: previously registered"
-          -- There is nothing to register
+          -- There is nothing to register. A package that is only configured
+          -- is still registered, so that the packages that depend on it can
+          -- be configured. See Note [Configuring without building] in
+          -- Distribution.Client.ProjectPlanning.
           _
-            | null (elabBuildTargets pkg) ->
+            | null (elabBuildTargets pkg)
+            , null (elabConfigureTargets pkg) ->
                 info verbosity "whenReRegister: nothing to register"
             | otherwise -> action
 

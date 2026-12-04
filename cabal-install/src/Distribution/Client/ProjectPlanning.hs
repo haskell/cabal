@@ -3420,7 +3420,7 @@ pruneInstallPlanToTargets targetActionType perPkgTargetsMap elaboratedPlan =
   InstallPlan.new (InstallPlan.planIndepGoals elaboratedPlan)
     . Graph.fromDistinctList
     -- We have to do the pruning in two passes
-    . pruneInstallPlanPass2
+    . pruneInstallPlanPass2 targetActionType
     . pruneInstallPlanPass1
     -- Set the targets that will be the roots for pruning
     . setRootTargets targetActionType perPkgTargetsMap
@@ -3755,10 +3755,15 @@ optionalStanzasWithDepsAvailable availablePkgs elab pkg =
 -- first or second pass) doesn't mean that we build all (or even any) of them.
 -- That depends on which targets we picked in the first pass.
 --
+-- With 'TargetActionConfigure', the packages that are built in place are
+-- configured but not built, even when another package needs them. See
+-- Note [Configuring without building].
+--
 pruneInstallPlanPass2
-  :: [ElaboratedPlanPackage]
+  :: TargetAction
   -> [ElaboratedPlanPackage]
-pruneInstallPlanPass2 pkgs =
+  -> [ElaboratedPlanPackage]
+pruneInstallPlanPass2 targetAction pkgs =
   map (mapConfiguredPackage setStanzasDepsAndTargets) pkgs
   where
     setStanzasDepsAndTargets elab =
@@ -3766,8 +3771,11 @@ pruneInstallPlanPass2 pkgs =
         { elabBuildTargets =
             ordNub $
               elabBuildTargets elab
-                ++ libTargetsRequiredForRevDeps
-                ++ exeTargetsRequiredForRevDeps
+                ++ (if configureOnly then [] else revDepTargets)
+        , elabConfigureTargets =
+            ordNub $
+              elabConfigureTargets elab
+                ++ (if configureOnly then revDepTargets else [])
         , elabBuildStyle =
             if installedUnitId elab `Set.member` mustBuildOnDisk
               && elabBuildStyle elab == BuildInplaceOnly InMemory
@@ -3806,6 +3814,14 @@ pruneInstallPlanPass2 pkgs =
         -- We initially assume that all the dependencies are external (hence the boolean is always
         -- False) and here we correct the dependencies so the right packages are marked promised.
         addInternal (cid, _) = (cid, cid `Set.member` inMemoryTargets)
+
+        revDepTargets = libTargetsRequiredForRevDeps ++ exeTargetsRequiredForRevDeps
+
+        configureOnly = case targetAction of
+          TargetActionConfigure ->
+            elabBuildStyle elab /= BuildAndInstall
+              && installedUnitId elab `Set.notMember` mustBuildForSetup
+          _ -> False
 
         libTargetsRequiredForRevDeps =
           [ c
@@ -3851,7 +3867,24 @@ pruneInstallPlanPass2 pkgs =
     -- The repl phase still runs for these packages, so GHCi loads them from
     -- source under the same package-id, preserving type identity.
     mustBuildOnDisk :: Set UnitId
-    mustBuildOnDisk = go exeDeps Set.empty
+    mustBuildOnDisk = libDepClosure exeDeps
+
+    -- The packages that a setup script needs, with their own library
+    -- dependencies. These have to be built even with 'TargetActionConfigure',
+    -- because configuring a package with a custom setup or with setup hooks
+    -- runs its setup executable, which is linked against them.
+    mustBuildForSetup :: Set UnitId
+    mustBuildForSetup =
+      libDepClosure $
+        Set.fromList
+          [ newSimpleUnitId (confInstId cid)
+          | InstallPlan.Configured pkg <- pkgs
+          , (cid, _) <- elabSetupDependencies pkg
+          ]
+
+    -- The given packages and everything they depend on as libraries.
+    libDepClosure :: Set UnitId -> Set UnitId
+    libDepClosure roots = go roots Set.empty
       where
         go frontier visited
           | Set.null frontier = visited
@@ -3894,6 +3927,37 @@ pruneInstallPlanPass2 pkgs =
     exeDeps :: Set UnitId
     exeDeps =
       Set.fromList [d | (_, _, es) <- perPkgDeps, d <- es]
+
+{- Note [Configuring without building]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+With `cabal build --only-configure`, the targets are configured but not
+built. Configuring a package needs each of its library dependencies to be
+registered in a package database, because the configure step of Cabal looks
+them up there.
+
+The packages that are built in place are configured but not built, even when
+another package in the plan depends on them. These are the packages of the
+project, and any other package that depends on one of them. When one of these
+packages has a library, cabal-install registers it in the in-place package
+database straight after configuring it, so that the packages that depend on
+it can be configured too. The registration does not need the library to be
+built. An in-place registration points to the build directory and has the
+fixed ABI hash "inplace", so it is the same before and after the library is
+built. A later `cabal build` builds the library and keeps the registration.
+
+The packages that go in the store are still built, because a store package is
+only registered when it is installed. A store package never depends on a
+package that is built in place, so it never needs a package that has only been
+configured.
+
+The library dependencies of a setup script are also built, along with their
+own dependencies. The setup script is compiled and linked against them before
+the package that uses it can be configured.
+
+So after `cabal build all --only-configure`, every package that the project
+needs from the store is built, and every package that is built in place is
+configured. Another build system can take over from there.
+-}
 
 mapConfiguredPackage
   :: (srcpkg -> srcpkg')
