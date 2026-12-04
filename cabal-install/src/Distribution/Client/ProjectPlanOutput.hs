@@ -4,6 +4,7 @@
 module Distribution.Client.ProjectPlanOutput
   ( -- * Plan output
     writePlanExternalRepresentation
+  , writePlanTargets
 
     -- * Project status
 
@@ -98,6 +99,40 @@ writePlanExternalRepresentation
       $ BB.toLazyByteString
         . J.encodeToBuilder
       $ encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig
+
+-- | Write out which units of the plan the current command needs, to
+-- @plan-targets.json@ next to @plan.json@.
+--
+-- @plan.json@ describes the whole plan of the project, whatever the targets
+-- of the command are, and cabal only writes it when the plan changes. Each
+-- command uses only part of the plan. For example, @cabal build lib:p@
+-- needs only p's library and its dependencies, and a test-suite is left out
+-- unless tests are enabled. So @plan-targets.json@ is written by every
+-- command that selects targets from the plan, such as @cabal build@,
+-- @cabal test@ and @cabal run@, even with @--dry-run@. It describes the
+-- most recent of these commands, and has these fields:
+--
+-- * @targets@: the unit ids of the command's targets
+-- * @units@: the unit ids of every unit that the command needs, which are
+--   the targets, the units that they depend on, and the pre-existing units
+--   among those
+--
+-- Each unit id is the @id@ of a unit in @plan.json@.
+writePlanTargets
+  :: DistDirLayout
+  -> ElaboratedInstallPlan
+  -- ^ The plan, pruned to what the command needs.
+  -> [UnitId]
+  -- ^ The command's targets.
+  -> IO ()
+writePlanTargets distDirLayout plan targets =
+  writeFileAtomic (distProjectCacheFile distDirLayout "plan-targets.json") $
+    BB.toLazyByteString . J.encodeToBuilder $
+      J.object
+        [ "cabal-version" J..= J.String (prettyShow cabalInstallVersion)
+        , "targets" J..= map (J.String . prettyShow) targets
+        , "units" J..= map (J.String . prettyShow . installedUnitId) (InstallPlan.toList plan)
+        ]
 
 -- | Renders a subset of the elaborated install plan in a semi-stable JSON
 -- format.
