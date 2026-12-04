@@ -1373,6 +1373,38 @@ git' cmd args = do
   recordHeader ["git", cmd]
   runProgramM gitProgram (cmd : args) Nothing
 
+-- | Make a directory, relative to the current directory of the test, a git
+-- repository with one commit of all the files in it, and return the hash of
+-- that commit. A @source-repository-package@ can then take packages from it,
+-- with the 'fileUri' of the directory as its @location@ and the commit as its
+-- @tag@, so that the test needs no network. The git commands are not recorded.
+initGitRepo :: FilePath -> TestM String
+initGitRepo dir = recordMode DoNotRecord $ withDirectory dir $ do
+  git "init" []
+  git "config" ["user.email", "testsuite@example.invalid"]
+  git "config" ["user.name", "Cabal Testsuite"]
+  -- The commit is throwaway, and a developer's global config may well turn
+  -- signing on, which would need a key that is not available here.
+  git "config" ["commit.gpgsign", "false"]
+  git "add" ["."]
+  git "commit" ["-m", "Initial commit"]
+  result <- git' "rev-parse" ["HEAD"]
+  case lines (resultOutput result) of
+    (commit : _) -> pure commit
+    [] -> error "git rev-parse HEAD produced no output"
+
+-- | The @file://@ URI of an absolute path, as the @location@ of a
+-- @source-repository-package@ in a local git repository. git ignores
+-- @--depth@ when it clones from a plain path, so with a URI the checkout is
+-- shallow, as it is from a remote repository.
+fileUri :: FilePath -> String
+fileUri path = "file://" ++ root ++ map toPosixSeparator path
+  where
+    root = if isWindows then "/" else ""
+    toPosixSeparator c
+      | c == Windows.pathSeparator = Posix.pathSeparator
+      | otherwise = c
+
 gcc :: [String] -> TestM ()
 gcc args = void $ gcc' args
 
