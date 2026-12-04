@@ -423,13 +423,19 @@ elabRequiresRegistration elab =
 -- | Construct the environment needed for the data files to work.
 -- This consists of a separate @*_datadir@ variable for each
 -- inplace package in the plan.
+-- | Construct the environment needed for the data files to work.
+-- This consists of a separate @*_datadir@ variable for each
+-- inplace package in the plan.
+--
+-- TODO (#10072): each component should only get the `datadir` variables for
+-- its dependency closure, not for the whole plan.
 dataDirsEnvironmentForPlan
   :: DistDirLayout
   -> ElaboratedInstallPlan
   -> [(String, Maybe FilePath)]
 dataDirsEnvironmentForPlan distDirLayout plan =
-  -- The plan has a unit for each component of a package, and the variable is
-  -- the package's: take it once per package.
+  -- Components of a package share the data directory of the package,
+  -- so de-duplicate based on package id.
   Map.elems $
     Map.fromList
       [ (packageId elab, var)
