@@ -157,7 +157,7 @@ buildCabalLibsProject projString verb mbGhc dir = do
       , "--project-file=" ++ dir </> "cabal.project-test"
       , "build"
       , "-w", programPath ghc
-      , "Cabal", "Cabal-syntax", "Cabal-hooks", "hooks-exe"
+      , "Cabal", "Cabal-syntax", "Cabal-syntax-backpack", "Cabal-hooks", "hooks-exe"
       ] ) { progInvokeCwd = Just dir })
 
   -- Determine the path to the packagedb in the store for this ghc version
@@ -190,7 +190,7 @@ buildCabalLibsSpecific ver verb mbGhc builddir_rel = do
 buildCabalLibsIntree :: String -> Verbosity -> Maybe FilePath -> FilePath -> IO [FilePath]
 buildCabalLibsIntree root verb mbGhc builddir_rel = do
   dir <- canonicalizePath (builddir_rel </> "intree")
-  let libs = [ "Cabal", "Cabal-syntax", "Cabal-hooks", "hooks-exe" ]
+  let libs = [ "Cabal", "Cabal-syntax", "Cabal-syntax-backpack", "Cabal-hooks", "hooks-exe" ]
   buildCabalLibsProject ("packages: " ++ unwords ( map ( root </> ) libs ) ) verb mbGhc dir
 
 main :: IO ()

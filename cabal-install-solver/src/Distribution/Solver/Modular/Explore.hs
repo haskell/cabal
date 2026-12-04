@@ -10,7 +10,6 @@ import qualified Data.List as L (foldl')
 import qualified Data.Map.Strict as M
 import qualified Data.Set as S
 
-import Distribution.Simple.Setup (asBool)
 
 import Distribution.Solver.Modular.Assignment
 import Distribution.Solver.Modular.Dependency
@@ -26,7 +25,7 @@ import Distribution.Solver.Modular.Version
 import qualified Distribution.Solver.Modular.WeightedPSQ as W
 import Distribution.Solver.Types.PackagePath
 import Distribution.Solver.Types.Settings
-         (CountConflicts(..), EnableBackjumping(..), FineGrainedConflicts(..))
+         (BooleanFlag(..), CountConflicts(..), EnableBackjumping(..), FineGrainedConflicts(..))
 import Distribution.Types.VersionRange (anyVersion)
 
 -- | This function takes the variable we're currently considering, a

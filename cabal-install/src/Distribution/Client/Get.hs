@@ -161,7 +161,7 @@ get verbosity repoCtxt globalFlags getFlags userTargets = do
         packageSourceRepos :: SourcePackage loc -> [PD.SourceRepo]
         packageSourceRepos =
           PD.sourceRepos
-            . PD.packageDescription
+            . PD.gpdPackageHeader
             . srcpkgDescription
 
     unpack :: [UnresolvedSourcePackage] -> IO ()

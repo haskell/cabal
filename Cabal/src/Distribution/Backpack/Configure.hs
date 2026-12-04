@@ -34,7 +34,7 @@ import Distribution.InstalledPackageInfo
 import qualified Distribution.InstalledPackageInfo as Installed
 import Distribution.ModuleName
 import Distribution.Package
-import Distribution.PackageDescription (FlagAssignment, PackageDescription (..), libName)
+import Distribution.PackageDescription (FlagAssignment, PackageDescription (..), PackageHeader (..))
 import Distribution.Simple.Compiler
 import Distribution.Simple.Flag
 import Distribution.Simple.LocalBuildInfo
@@ -52,6 +52,7 @@ import Data.Either
   )
 import qualified Data.Map as Map
 import qualified Data.Set as Set
+import Data.Traversable (mapAccumM)
 import Distribution.Pretty
 import Text.PrettyPrint
 
@@ -89,7 +90,7 @@ configureComponentLocalBuildInfos
     -- NB: In single component mode, this returns a *single* component.
     -- In this graph, the graph is NOT closed.
     graph0 <- case mkComponentsGraph enabled pkg_descr of
-      Left ccycle -> dieProgress (componentCycleMsg (package pkg_descr) ccycle)
+      Left ccycle -> dieProgress (componentCycleMsg (package (packageHeader pkg_descr)) ccycle)
       Right g -> return (componentsGraphToList g)
     infoProgress $
       hang
@@ -161,13 +162,14 @@ configureComponentLocalBuildInfos
           where
             uid = unDefUnitId def_uid
     graph2 <-
-      toLinkedComponents
-        verbosity
-        (not (null promisedPkgDeps))
-        uid_lookup
-        (package pkg_descr)
-        shape_pkg_map
-        graph1
+      either dieProgress return $
+        toLinkedComponents
+          (verbosityLevel verbosity > Normal)
+          (not (null promisedPkgDeps))
+          uid_lookup
+          (package (packageHeader pkg_descr))
+          shape_pkg_map
+          graph1
 
     infoProgress $
       hang
@@ -413,7 +415,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
     isInternal x = Set.member x internalUnits
     go rc =
       case rc_component rc of
-        CLib lib ->
+        CLib libName_ _ ->
           let convModuleExport (modname', Module uid modname)
                 | this_uid == unDefUnitId uid
                 , modname' == modname =
@@ -447,7 +449,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
                     | (m, Module uid' m') <- instc_insts instc
                     ]
 
-              compat_name = MungedPackageName (packageName rc) (libName lib)
+              compat_name = MungedPackageName (packageName rc) libName_
               compat_key = computeCompatPackageKey comp compat_name (packageVersion rc) this_uid
            in LibComponentLocalBuildInfo
                 { componentPackageDeps = cpds
@@ -464,7 +466,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
                 , componentCompatPackageKey = compat_key
                 , componentCompatPackageName = compat_name
                 }
-        CFLib _ ->
+        CFLib _ _ ->
           FLibComponentLocalBuildInfo
             { componentUnitId = this_uid
             , componentComponentId = this_cid
@@ -474,7 +476,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
             , componentInternalDeps = internal_deps
             , componentIncludes = includes
             }
-        CExe _ ->
+        CExe _ _ ->
           ExeComponentLocalBuildInfo
             { componentUnitId = this_uid
             , componentComponentId = this_cid
@@ -484,7 +486,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
             , componentInternalDeps = internal_deps
             , componentIncludes = includes
             }
-        CTest _ ->
+        CTest _ _ ->
           TestComponentLocalBuildInfo
             { componentUnitId = this_uid
             , componentComponentId = this_cid
@@ -494,7 +496,7 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
             , componentInternalDeps = internal_deps
             , componentIncludes = includes
             }
-        CBench _ ->
+        CBench _ _ ->
           BenchComponentLocalBuildInfo
             { componentUnitId = this_uid
             , componentComponentId = this_cid
@@ -525,3 +527,93 @@ mkLinkedComponentsLocalBuildInfo comp rcs = map go rcs
                   (\ci -> ci{ci_ann_id = fmap DefiniteUnitId (ci_ann_id ci)})
                   (instc_includes instc)
         internal_deps = filter isInternal (nodeNeighbors rc)
+
+-- | Also computes the 'ComponentId', and sets cc_public if necessary.
+-- This is Cabal-only; cabal-install won't use this.
+toConfiguredComponent'
+  :: Bool -- use_external_internal_deps
+  -> FlagAssignment
+  -> PackageDescription
+  -> Bool -- deterministic
+  -> Flag String -- configIPID (todo: remove me)
+  -> Flag ComponentId -- configCID
+  -> ConfiguredComponentMap
+  -> Component
+  -> LogProgress ConfiguredComponent
+toConfiguredComponent'
+  use_external_internal_deps
+  flags
+  pkg_descr
+  deterministic
+  ipid_flag
+  cid_flag
+  dep_map
+  component = do
+    cc <-
+      either dieProgress return $
+        toConfiguredComponent
+          pkg_descr
+          this_cid
+          dep_map
+          dep_map
+          component
+    return $
+      if use_external_internal_deps
+        then cc{cc_public = True}
+        else cc
+    where
+      -- TODO: pass component names to it too!
+      this_cid =
+        computeComponentId
+          deterministic
+          ipid_flag
+          cid_flag
+          (packageId pkg_descr)
+          (componentName component)
+          (Just (deps, flags))
+      deps =
+        [ ann_id aid | m <- Map.elems dep_map, aid <- Map.elems m
+        ]
+
+-- Compute the 'ComponentId's for a graph of 'Component's.  The
+-- list of internal components must be topologically sorted
+-- based on internal package dependencies, so that any internal
+-- dependency points to an entry earlier in the list.
+--
+-- TODO: This function currently restricts the input configured components to
+-- one version per package, by using the type ConfiguredComponentMap.  It cannot
+-- be used to configure a component that depends on one version of a package for
+-- a library and another version for a build-tool.
+toConfiguredComponents
+  :: Bool -- use_external_internal_deps
+  -> FlagAssignment
+  -> Bool -- deterministic
+  -> Flag String -- configIPID
+  -> Flag ComponentId -- configCID
+  -> PackageDescription
+  -> ConfiguredComponentMap
+  -> [Component]
+  -> LogProgress [ConfiguredComponent]
+toConfiguredComponents
+  use_external_internal_deps
+  flags
+  deterministic
+  ipid_flag
+  cid_flag
+  pkg_descr
+  dep_map
+  comps =
+    fmap snd (mapAccumM go dep_map comps)
+    where
+      go m component = do
+        cc <-
+          toConfiguredComponent'
+            use_external_internal_deps
+            flags
+            pkg_descr
+            deterministic
+            ipid_flag
+            cid_flag
+            m
+            component
+        return (extendConfiguredComponentMap cc m, cc)

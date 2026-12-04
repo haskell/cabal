@@ -10,6 +10,9 @@ import Control.Monad (mapM)
 import Distribution.Client.Compat.Prelude hiding (get)
 import Prelude ()
 
+import qualified Data.Map as Map
+import Distribution.Types.LibraryName (LibraryName (..))
+
 import qualified Distribution.Client.CmdBuild as CmdBuild
 import qualified Distribution.Client.CmdHaddock as CmdHaddock
 
@@ -100,7 +103,8 @@ import Distribution.Simple.Utils
   , warn
   )
 import Distribution.Types.InstalledPackageInfo (InstalledPackageInfo (..))
-import Distribution.Types.PackageDescription (PackageDescription (benchmarks, subLibraries, testSuites))
+import Distribution.Types.PackageComponents (PackageComponents (benchmarks, subLibraries, testSuites))
+import Distribution.Types.PackageDescription (PackageDescription (packageComponents, packageHeader))
 import Distribution.Types.PackageId (pkgName)
 import Distribution.Types.PackageName (unPackageName)
 import Distribution.Types.UnitId (unUnitId)
@@ -241,7 +245,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                       unitId = elabUnitId package
                       packageDir = haddockDirName ForDevelopment pkg_descr
                       destDir = outputDir </> packageDir
-                      interfacePath = destDir </> haddockPath pkg_descr
+                      interfacePath = destDir </> haddockPath (packageHeader pkg_descr)
 
                       buildDir = distBuildDirectory distLayout distDirParams
                       docDir =
@@ -258,28 +262,28 @@ haddockProjectAction flags _extraArgs globalFlags = do
                           infos =
                             (unPackageName packageName, interfacePath, Visible)
                               : [ (sublibDirPath, sublibInterfacePath, Visible)
-                                | lib <- subLibraries pkg_descr
+                                | lib <- LSubLibName <$> Map.keys (subLibraries (packageComponents pkg_descr))
                                 , let sublibDirPath = haddockLibraryDirPath ForDevelopment pkg_descr lib
                                       sublibInterfacePath =
                                         outputDir
                                           </> sublibDirPath
-                                          </> haddockLibraryPath pkg_descr lib
+                                          </> haddockLibraryPath (packageHeader pkg_descr) lib
                                 ]
                               ++ [ (testPath, testInterfacePath, Visible)
-                                 | test <- testSuites pkg_descr
+                                 | test <- Map.keys (testSuites (packageComponents pkg_descr))
                                  , let testPath = haddockTestDirPath ForDevelopment pkg_descr test
                                        testInterfacePath =
                                         outputDir
                                           </> testPath
-                                          </> haddockPath pkg_descr
+                                          </> haddockPath (packageHeader pkg_descr)
                                  ]
                               ++ [ (benchPath, benchInterfacePath, Visible)
-                                 | bench <- benchmarks pkg_descr
+                                 | bench <- Map.keys (benchmarks (packageComponents pkg_descr))
                                  , let benchPath = haddockBenchmarkDirPath ForDevelopment pkg_descr bench
                                        benchInterfacePath =
                                         outputDir
                                           </> benchPath
-                                          </> haddockPath pkg_descr
+                                          </> haddockPath (packageHeader pkg_descr)
                                  ]
                       infos' <-
                         mapM
@@ -314,7 +318,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                       -- TODO: use `InstallDirTemplates`
                       docDir = packageDir </> "share" </> "doc" </> "html"
                       destDir = outputDir </> haddockDirName ForDevelopment pkg_descr
-                      interfacePath = destDir </> haddockPath pkg_descr
+                      interfacePath = destDir </> haddockPath (packageHeader pkg_descr)
                   a <- doesDirectoryExist docDir
                   case a of
                     True -> do

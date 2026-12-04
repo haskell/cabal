@@ -8,6 +8,7 @@ import Distribution.Package
 import Distribution.Simple.Configure
 import Distribution.Simple.BuildPaths
 import Distribution.Simple.LocalBuildInfo
+import Distribution.PackageDescription (mkComponentNameOf)
 import Distribution.Simple.InstallDirs
 import Distribution.Simple.Compiler
 import Distribution.Types.TargetInfo
@@ -40,7 +41,7 @@ main = setupAndCabalTest $ do
                      dist_dir
             let pkg_descr = localPkgDescr lbi
                 compiler_id = compilerId (compiler lbi)
-                cname = CLibName $ LSubLibName $ mkUnqualComponentName "foo-internal"
+                cname = CLibName $ LSubLibName $ mkComponentNameOf "foo-internal"
                 [target] = componentNameTargets' pkg_descr lbi cname
                 uid = componentUnitId (targetCLBI target)
                 InstallDirs{libdir=dir,dynlibdir=dyndir} =

@@ -50,7 +50,6 @@ import Distribution.Pretty
 import Distribution.Types.AnnotatedId
 import Distribution.Types.ComponentInclude
 import qualified Distribution.Utils.UnionFind as UnionFind
-import Distribution.Verbosity
 
 import Control.Monad.ST
 import Data.IntMap (IntMap)
@@ -79,9 +78,10 @@ renderErrMsg ErrMsg{err_msg = msg, err_ctx = ctx} =
 -- unification.
 newtype UnifyM s a = UnifyM {unUnifyM :: UnifEnv s -> ST s (Maybe a)}
 
--- | Run a computation in the unification monad.
-runUnifyM :: Verbosity -> ComponentId -> FullDb -> (forall s. UnifyM s a) -> Either [MsgDoc] a
-runUnifyM verbosity self_cid db m =
+-- | Run a computation in the unification monad. The flag says whether to
+-- give more detail in error messages.
+runUnifyM :: Bool -> ComponentId -> FullDb -> (forall s. UnifyM s a) -> Either [MsgDoc] a
+runUnifyM verbose self_cid db m =
   runST $ do
     i <- newSTRef 0
     hmap <- newSTRef Map.empty
@@ -93,7 +93,7 @@ runUnifyM verbosity self_cid db m =
           { unify_uniq = i
           , unify_reqs = hmap
           , unify_self_cid = self_cid
-          , unify_verbosity = verbosity
+          , unify_verbose = verbose
           , unify_ctx = []
           , unify_db = db
           , unify_errs = errs
@@ -123,8 +123,8 @@ data UnifEnv s = UnifEnv
   -- to detect if we fill a requirement with a local module,
   -- which in principle should be OK but is not currently
   -- supported by GHC.
-  , unify_verbosity :: Verbosity
-  -- ^ How verbose the error message should be
+  , unify_verbose :: Bool
+  -- ^ Whether to give more detail in error messages
   , unify_ctx :: [ErrCtx s]
   -- ^ The error reporting context
   , unify_db :: FullDb
@@ -202,7 +202,7 @@ unifyFail err = do
     msg <- case unify_ctx env of
         Nothing -> return (text "Unspecified unification error:" <+> err)
         Just (ctx, mod1, mod2)
-            | unify_verbosity env > normal
+            | unify_verbose env
             -> do mod1' <- convertModuleU mod1
                   mod2' <- convertModuleU mod2
                   let extra = " (was unifying " ++ display mod1'

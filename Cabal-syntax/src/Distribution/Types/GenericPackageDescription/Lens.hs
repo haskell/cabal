@@ -12,6 +12,8 @@ import Distribution.Compat.Lens
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import qualified Distribution.Types.GenericPackageDescription as T
 
 -- We import types from their packages, so we can remove unused imports
@@ -27,18 +29,14 @@ import Distribution.Types.Flag (FlagName, PackageFlag (MkPackageFlag))
 import Distribution.Types.ForeignLib (ForeignLib)
 import Distribution.Types.GenericPackageDescription (GenericPackageDescription (GenericPackageDescription))
 import Distribution.Types.Library (Library)
-import Distribution.Types.PackageDescription (PackageDescription)
+import Distribution.Types.PackageComponents (PackageComponents (..))
+import qualified Distribution.Types.PackageComponents.Lens as PC
 import Distribution.Types.TestSuite (TestSuite)
-import Distribution.Types.UnqualComponentName (UnqualComponentName)
 import Distribution.Version (Version, VersionRange)
 
 -------------------------------------------------------------------------------
 -- GenericPackageDescription
 -------------------------------------------------------------------------------
-
-packageDescription :: Lens' GenericPackageDescription PackageDescription
-packageDescription f s = fmap (\x -> s{T.packageDescription = x}) (f (T.packageDescription s))
-{-# INLINE packageDescription #-}
 
 gpdScannedVersion :: Lens' GenericPackageDescription (Maybe Version)
 gpdScannedVersion f s = fmap (\x -> s{T.gpdScannedVersion = x}) (f (T.gpdScannedVersion s))
@@ -48,28 +46,32 @@ genPackageFlags :: Lens' GenericPackageDescription [PackageFlag]
 genPackageFlags f s = fmap (\x -> s{T.genPackageFlags = x}) (f (T.genPackageFlags s))
 {-# INLINE genPackageFlags #-}
 
+gpdComponents :: Lens' GenericPackageDescription (PackageComponents (CondTree ConfVar))
+gpdComponents f s = fmap (\x -> s{T.gpdComponents = x}) (f (T.gpdComponents s))
+{-# INLINE gpdComponents #-}
+
 condLibrary :: Lens' GenericPackageDescription (Maybe (CondTree ConfVar Library))
-condLibrary f s = fmap (\x -> s{T.condLibrary = x}) (f (T.condLibrary s))
+condLibrary = gpdComponents . PC.library
 {-# INLINE condLibrary #-}
 
-condSubLibraries :: Lens' GenericPackageDescription [(UnqualComponentName, CondTree ConfVar Library)]
-condSubLibraries f s = fmap (\x -> s{T.condSubLibraries = x}) (f (T.condSubLibraries s))
+condSubLibraries :: Lens' GenericPackageDescription (Map SubLibraryName (CondTree ConfVar Library))
+condSubLibraries = gpdComponents . PC.subLibraries
 {-# INLINE condSubLibraries #-}
 
-condForeignLibs :: Lens' GenericPackageDescription [(UnqualComponentName, CondTree ConfVar ForeignLib)]
-condForeignLibs f s = fmap (\x -> s{T.condForeignLibs = x}) (f (T.condForeignLibs s))
+condForeignLibs :: Lens' GenericPackageDescription (Map ForeignLibName (CondTree ConfVar ForeignLib))
+condForeignLibs = gpdComponents . PC.foreignLibs
 {-# INLINE condForeignLibs #-}
 
-condExecutables :: Lens' GenericPackageDescription [(UnqualComponentName, CondTree ConfVar Executable)]
-condExecutables f s = fmap (\x -> s{T.condExecutables = x}) (f (T.condExecutables s))
+condExecutables :: Lens' GenericPackageDescription (Map ExecutableName (CondTree ConfVar Executable))
+condExecutables = gpdComponents . PC.executables
 {-# INLINE condExecutables #-}
 
-condTestSuites :: Lens' GenericPackageDescription [(UnqualComponentName, CondTree ConfVar TestSuite)]
-condTestSuites f s = fmap (\x -> s{T.condTestSuites = x}) (f (T.condTestSuites s))
+condTestSuites :: Lens' GenericPackageDescription (Map TestSuiteName (CondTree ConfVar TestSuite))
+condTestSuites = gpdComponents . PC.testSuites
 {-# INLINE condTestSuites #-}
 
-condBenchmarks :: Lens' GenericPackageDescription [(UnqualComponentName, CondTree ConfVar Benchmark)]
-condBenchmarks f s = fmap (\x -> s{T.condBenchmarks = x}) (f (T.condBenchmarks s))
+condBenchmarks :: Lens' GenericPackageDescription (Map BenchmarkName (CondTree ConfVar Benchmark))
+condBenchmarks = gpdComponents . PC.benchmarks
 {-# INLINE condBenchmarks #-}
 
 allCondTrees
@@ -80,14 +82,15 @@ allCondTrees
      )
   -> GenericPackageDescription
   -> f GenericPackageDescription
-allCondTrees f (GenericPackageDescription p v a1 x1 x2 x3 x4 x5 x6) =
-  GenericPackageDescription p v a1
-    <$> traverse f x1
-    <*> (traverse . _2) f x2
-    <*> (traverse . _2) f x3
-    <*> (traverse . _2) f x4
-    <*> (traverse . _2) f x5
-    <*> (traverse . _2) f x6
+allCondTrees f (GenericPackageDescription p v a1 (PackageComponents x1 x2 x3 x4 x5 x6)) =
+  fmap (GenericPackageDescription p v a1) $
+    PackageComponents
+      <$> traverse f x1
+      <*> traverse f x2
+      <*> traverse f x3
+      <*> traverse f x4
+      <*> traverse f x5
+      <*> traverse f x6
 
 -------------------------------------------------------------------------------
 -- Flag

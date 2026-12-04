@@ -8,7 +8,11 @@ module Distribution.Client.Run (run, splitRunArgs)
 where
 
 import Distribution.Client.Compat.Prelude
+
+import qualified Data.Map as Map
 import Prelude ()
+
+import Distribution.Types.ComponentNameOf
 
 import Distribution.Types.LocalBuildInfo (componentNameTargets')
 import Distribution.Types.TargetInfo (targetCLBI)
@@ -16,11 +20,10 @@ import Distribution.Types.TargetInfo (targetCLBI)
 import Distribution.Client.Utils (tryCanonicalizePath)
 
 import Distribution.PackageDescription
-  ( Benchmark (..)
-  , BuildInfo (buildable)
+  ( BuildInfo (buildable)
   , Executable (..)
+  , PackageComponents (..)
   , PackageDescription (..)
-  , TestSuite (..)
   )
 import Distribution.Simple (PackageDBX (..))
 import Distribution.Simple.Build (addInternalBuildTools)
@@ -60,7 +63,7 @@ splitRunArgs
   :: Verbosity
   -> LocalBuildInfo
   -> [String]
-  -> IO (Executable, [String])
+  -> IO ((ExecutableName, Executable), [String])
 splitRunArgs verbosity lbi args =
   case whichExecutable of -- Either err (wasManuallyChosen, exe, paramsRest)
     Left err -> do
@@ -80,14 +83,14 @@ splitRunArgs verbosity lbi args =
       :: Either
           String -- Error string.
           ( Bool -- If it was manually chosen.
-          , Executable -- The executable.
+          , (ExecutableName, Executable) -- The executable, with its name.
           , [String] -- The remaining parameters.
           )
-    whichExecutable = case (enabledExes, args) of
+    whichExecutable = case (Map.toList enabledExes, args) of
       ([], _) -> Left "Couldn't find any enabled executables."
       ([exe], []) -> return (False, exe, [])
-      ([exe], x : xs)
-        | x == unUnqualComponentName (exeName exe) -> return (True, exe, xs)
+      ([exe@(name, _)], x : xs)
+        | x == unComponentNameOf name -> return (True, exe, xs)
         | otherwise -> return (False, exe, args)
       (_, []) ->
         Left $
@@ -95,11 +98,11 @@ splitRunArgs verbosity lbi args =
             ++ "You must pass the executable name as the first argument "
             ++ "to 'cabal run'."
       (_, x : xs) ->
-        case find (\exe -> unUnqualComponentName (exeName exe) == x) enabledExes of
+        case Map.lookup (mkComponentNameOf x) enabledExes of
           Nothing -> Left $ "No executable named '" ++ x ++ "'."
-          Just exe -> return (True, exe, xs)
+          Just exe -> return (True, (mkComponentNameOf x, exe), xs)
       where
-        enabledExes = filter (buildable . buildInfo) (executables pkg_descr)
+        enabledExes = Map.filter (buildable . buildInfo) (executables (packageComponents pkg_descr))
 
     maybeWarning :: Maybe String
     maybeWarning = case args of
@@ -109,9 +112,9 @@ splitRunArgs verbosity lbi args =
         components :: [(UnqualComponentName, String)] -- Component name, message.
         components =
           [ (name, "The executable '" ++ prettyShow name ++ "' is disabled.")
-          | e <- executables pkg_descr
+          | (n, e) <- Map.toList (executables (packageComponents pkg_descr))
           , not . buildable . buildInfo $ e
-          , let name = exeName e
+          , let name = componentNameOfUnqual n
           ]
             ++ [ ( name
                  , "There is a test-suite '"
@@ -119,8 +122,8 @@ splitRunArgs verbosity lbi args =
                     ++ "',"
                     ++ " but the `run` command is only for executables."
                  )
-               | t <- testSuites pkg_descr
-               , let name = testName t
+               | n <- Map.keys (testSuites (packageComponents pkg_descr))
+               , let name = componentNameOfUnqual n
                ]
             ++ [ ( name
                  , "There is a benchmark '"
@@ -128,13 +131,13 @@ splitRunArgs verbosity lbi args =
                     ++ "',"
                     ++ " but the `run` command is only for executables."
                  )
-               | b <- benchmarks pkg_descr
-               , let name = benchmarkName b
+               | n <- Map.keys (benchmarks (packageComponents pkg_descr))
+               , let name = componentNameOfUnqual n
                ]
 
 -- | Run a given executable.
-run :: Verbosity -> LocalBuildInfo -> Executable -> [String] -> IO ()
-run verbosity lbi exe@Executable{exeName} exeArgs = do
+run :: Verbosity -> LocalBuildInfo -> (ExecutableName, Executable) -> [String] -> IO ()
+run verbosity lbi (exeName, exe) exeArgs = do
   let exeName' = prettyShow exeName
   curDir <- absoluteWorkingDirLBI lbi
   let distPref = fromFlag $ configDistPref $ configFlags lbi

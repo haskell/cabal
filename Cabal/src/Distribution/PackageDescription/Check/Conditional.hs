@@ -35,14 +35,8 @@ import Control.Monad
 -- list comprehensions, allows us in the future to apply some sensible
 -- “optimisations” to checks (exclusive branches, etc.).
 
--- | @nf@ function is needed to appropriately name some targets which need
--- to be spoonfed (otherwise name appears as "").
-initTargetAnnotation
-  :: Monoid a
-  => (UnqualComponentName -> a -> a) -- Naming function for targets.
-  -> UnqualComponentName
-  -> TargetAnnotation a
-initTargetAnnotation nf n = TargetAnnotation (nf n mempty) False
+initTargetAnnotation :: Monoid a => TargetAnnotation a
+initTargetAnnotation = TargetAnnotation mempty False
 
 -- | We “build up” target from various slices.
 updateTargetAnnotation
@@ -165,15 +159,10 @@ checkCondTarget
    . (Monad m, Eq a, Monoid a)
   => [PackageFlag] -- User flags.
   -> (a -> CheckM m ()) -- Check function (a = target).
-  -> (UnqualComponentName -> a -> a)
-  -- Naming function (some targets
-  -- need to have their name
-  -- spoonfed to them.
-  -> (UnqualComponentName, CondTree ConfVar a)
-  -- Target name/condtree.
+  -> CondTree ConfVar a
   -> CheckM m ()
-checkCondTarget fs cf nf (unqualName, ct) =
-  wTree $ annotateCondTree fs (initTargetAnnotation nf unqualName) ct
+checkCondTarget fs cf ct =
+  wTree $ annotateCondTree fs initTargetAnnotation ct
   where
     -- Walking the tree. Remember that CondTree is not a binary
     -- tree but a /rose/tree.
@@ -233,10 +222,10 @@ checkCondVars cond =
 -- this particular check.
 checkDuplicateModules :: GenericPackageDescription -> [PackageCheck]
 checkDuplicateModules pkg =
-  concatMap checkLib (maybe id (:) (condLibrary pkg) . map snd $ condSubLibraries pkg)
-    ++ concatMap (checkExe . snd) (condExecutables pkg)
-    ++ concatMap (checkTest . snd) (condTestSuites pkg)
-    ++ concatMap (checkBench . snd) (condBenchmarks pkg)
+  concatMap checkLib (maybe id (:) (condLibrary pkg) . Map.elems $ condSubLibraries pkg)
+    ++ concatMap checkExe (condExecutables pkg)
+    ++ concatMap checkTest (condTestSuites pkg)
+    ++ concatMap checkBench (condBenchmarks pkg)
   where
     -- the duplicate modules check is has not been thoroughly vetted for backpack
     checkLib = checkDups "library" (\l -> explicitLibModules l ++ map moduleReexportName (reexportedModules l))

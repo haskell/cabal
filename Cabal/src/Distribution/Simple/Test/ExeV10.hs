@@ -3,7 +3,11 @@ module Distribution.Simple.Test.ExeV10
   ) where
 
 import Distribution.Compat.Prelude
+
+import qualified Data.Map as Map
 import Prelude ()
+
+import Distribution.Types.ComponentNameOf
 
 import qualified Distribution.PackageDescription as PD
 import Distribution.Simple.BuildPaths
@@ -32,7 +36,6 @@ import qualified Distribution.Types.LocalBuildInfo as LBI
   , localUnitId
   , testCoverage
   )
-import Distribution.Types.UnqualComponentName
 import Distribution.Verbosity
 
 import Distribution.Utils.Path
@@ -53,9 +56,10 @@ runTest
   -> LBI.ComponentLocalBuildInfo
   -> HPCMarkupInfo
   -> TestFlags
+  -> TestSuiteName
   -> PD.TestSuite
   -> IO TestSuiteLog
-runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
+runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suiteName suite = do
   let isCoverageEnabled = LBI.testCoverage lbi
       way = guessWay lbi
       tixDir_ = i $ tixDir distPref way
@@ -87,7 +91,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
   newPath <- programSearchPathAsPATHVar pathVar
   let opts =
         map
-          (testOption pkg_descr lbi suite)
+          (testOption (PD.packageHeader pkg_descr) lbi suiteName)
           (testOptions flags)
       tixFile = i $ tixFilePath distPref way testName'
 
@@ -188,17 +192,17 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
     -- testsuite.  When it is fixed, we can remove this predicate and allow a
     -- testsuite without a library to cover libraries in other packages of the
     -- same project
-    when (null $ PD.allLibraries pkg_descr) $
+    when (null $ PD.allLibraries (PD.packageComponents pkg_descr)) $
       dieWithException verbosity TestCoverageSupport
 
-    markupPackage verbosity hpcMarkupInfo lbi distPref pkg_descr [suite]
+    markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) (Map.singleton suiteName suite)
 
   return suiteLog
   where
     i = interpretSymbolicPathLBI lbi -- See Note [Symbolic paths] in Distribution.Utils.Path
     commonFlags = testCommonFlags flags
 
-    testName' = unUnqualComponentName $ PD.testName suite
+    testName' = unComponentNameOf suiteName
 
     distPref = fromFlag $ setupDistPref commonFlags
     verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity commonFlags)
@@ -209,7 +213,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
       let r = case exit of
             ExitSuccess -> Pass
             ExitFailure c -> Fail $ "exit code: " ++ show c
-          -- n = unUnqualComponentName $ PD.testName suite
+          -- n = unUnqualComponentName $ suiteName
           l =
             TestLog
               { testName = testName'
@@ -217,13 +221,13 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
               , testResult = r
               }
        in TestSuiteLog
-            { testSuiteName = PD.testName suite
+            { testSuiteName = componentNameOfUnqual suiteName
             , testLogs = l
             , logFile =
                 i testLogDir
                   </> testSuiteLogPath
                     (fromFlag $ testHumanLog flags)
-                    pkg_descr
+                    (PD.packageHeader pkg_descr)
                     lbi
                     testName'
                     l
@@ -232,12 +236,12 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
 -- TODO: This is abusing the notion of a 'PathTemplate'.  The result isn't
 -- necessarily a path.
 testOption
-  :: PD.PackageDescription
+  :: PD.PackageHeader
   -> LBI.LocalBuildInfo
-  -> PD.TestSuite
+  -> TestSuiteName
   -> PathTemplate
   -> String
-testOption pkg_descr lbi suite template =
+testOption pkg_descr lbi suiteName template =
   fromPathTemplate $ substPathTemplate env template
   where
     env =
@@ -246,4 +250,4 @@ testOption pkg_descr lbi suite template =
         (LBI.localUnitId lbi)
         (compilerInfo $ LBI.compiler lbi)
         (LBI.hostPlatform lbi)
-        ++ [(TestSuiteNameVar, toPathTemplate $ unUnqualComponentName $ PD.testName suite)]
+        ++ [(TestSuiteNameVar, toPathTemplate $ unComponentNameOf suiteName)]

@@ -15,7 +15,6 @@ import Prelude ()
 import qualified Data.Map as M
 import qualified Data.List as L
 import qualified Data.Set as S
-import Distribution.Verbosity
 
 import Distribution.Compiler (CompilerInfo)
 
@@ -45,7 +44,6 @@ import Distribution.Solver.Modular.Tree
 import qualified Distribution.Solver.Modular.PSQ as PSQ
 import Distribution.Solver.Types.PackageConstraint
 
-import Distribution.Simple.Setup (BooleanFlag(..))
 
 #ifdef DEBUG_TRACETREE
 import qualified Distribution.Solver.Modular.ConflictSet as CS
@@ -73,7 +71,9 @@ data SolverConfig = SolverConfig {
   enableBackjumping      :: EnableBackjumping,
   solveExecutables       :: SolveExecutables,
   goalOrder              :: Maybe (Variable QPN -> Variable QPN -> Ordering),
-  solverVerbosity        :: VerbosityLevel,
+  -- | Whether to explain a failure at length: with the whole log, and
+  -- with how often each goal of the conflict set failed.
+  verboseFailures        :: Bool,
   pruneAfterFirstSuccess :: PruneAfterFirstSuccess
 }
 
