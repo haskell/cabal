@@ -274,6 +274,30 @@ There is no command line variant of this stanza.
         tag: e76fdc753e660dfa615af6c8b6a2ad9ddf6afe70
         post-checkout-command: autoreconf -i
 
+.. _source-repository-package-forks:
+
+A package from a source repository takes the place of the package of the same
+name from Hackage in the whole build plan, so this is also the way to build
+with a fork of a package. For instance, MicroHs cannot compile ``array`` and
+``random`` from Hackage, and has forks of them that it can, ``array-mhs`` and
+``random-mhs``. ``cabal`` does not replace a package by its fork on its own. A
+project that builds with ``mhs`` names the fork, and gives it the name of the
+original with a ``post-checkout-command``, since packages are matched by name:
+
+.. code-block:: cabal
+
+    if impl(mhs)
+      source-repository-package
+        type: git
+        location: https://github.com/augustss/random-mhs
+        tag: 783e2720de3f94b60deb0b7701bb7f493bb77202
+        post-checkout-command: sh -c "sed 's/^name:.*/name: random/' random-mhs.cabal > random.cabal && rm random-mhs.cabal"
+
+The bounds that other packages put on ``random`` then apply to the version of
+the fork, and a build of the same project with GHC still takes ``random`` from
+Hackage. The command needs ``sh`` and ``sed``: on Windows, run ``cabal`` from
+a shell that provides them, such as that of MSYS2 or of Git.
+
 .. _source-repository-package-fields:
 
 The :ref:`VCS fields<vcs-fields>` of ``source-repository-package`` are:
@@ -1157,7 +1181,7 @@ feature was added.
     The command line variant of this flag is ``--configure-option=arg``,
     which can be specified multiple times to pass multiple options.
 
-.. cfg-field:: compiler: ghc
+.. cfg-field:: compiler: ghc or mhs
                --compiler=compiler
     :synopsis: Compiler to build with.
 
@@ -1171,6 +1195,32 @@ feature was added.
 
     It's not possible to set :cfg-field:`compiler` on a
     per-package basis.
+
+    With ``mhs``, ``cabal`` builds every package with the dependencies that
+    the package declares. A package that imports modules which are part of
+    ``base`` in GHC and of ``ghc-compat`` in MicroHs, such as ``GHC.Stack``
+    or ``GHC.Exts``, has to depend on ``ghc-compat`` under ``if impl(mhs)``.
+    The packages that MicroHs cannot compile have to be taken from their
+    forks, see :ref:`building with a fork of a
+    package<source-repository-package-forks>`.
+
+    As long as packages that a project depends on import these modules
+    without depending on ``ghc-compat``, the project can let ``mhs`` find
+    them by itself. Install ``ghc-compat`` into a directory once, with
+    ``cabal install --lib ghc-compat --mhs --package-env=DIR``, and have
+    ``mhs`` search the directory for every package:
+
+    .. code-block:: cabal
+
+        if impl(mhs)
+          package *
+            mhs-options: -aDIR
+
+    This is a stopgap. ``cabal`` knows nothing of a package that ``mhs``
+    finds this way: it is not part of the build plan, it is not rebuilt, and
+    every package sees whatever else is installed in the directory. As the
+    directory is that of one machine, the stanza belongs in
+    ``cabal.project.local``.
 
 .. cfg-field:: tests: boolean
                --enable-tests
