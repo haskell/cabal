@@ -753,8 +753,8 @@ rebuildInstallPlan
 
       -- The improved plan changes each time we install something, whereas
       -- the underlying elaborated plan only changes when input config
-      -- changes. So what is cached for the improved plan is only which of
-      -- the plan's units are in the store, not a second copy of the plan.
+      -- changes. So, we only cache whether each of the plan's units is in
+      -- the store, rather than an entire second copy of the plan.
       let planUnits =
             Set.fromList
               [ installedUnitId pkg
