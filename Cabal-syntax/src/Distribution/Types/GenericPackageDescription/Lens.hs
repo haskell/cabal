@@ -27,7 +27,6 @@ import Distribution.Types.Flag (FlagName, PackageFlag (MkPackageFlag))
 import Distribution.Types.ForeignLib (ForeignLib)
 import Distribution.Types.GenericPackageDescription (GenericPackageDescription (GenericPackageDescription))
 import Distribution.Types.Library (Library)
-import Distribution.Types.PackageDescription (PackageDescription)
 import Distribution.Types.TestSuite (TestSuite)
 import Distribution.Types.UnqualComponentName (UnqualComponentName)
 import Distribution.Version (Version, VersionRange)
@@ -35,10 +34,6 @@ import Distribution.Version (Version, VersionRange)
 -------------------------------------------------------------------------------
 -- GenericPackageDescription
 -------------------------------------------------------------------------------
-
-packageDescription :: Lens' GenericPackageDescription PackageDescription
-packageDescription f s = fmap (\x -> s{T.packageDescription = x}) (f (T.packageDescription s))
-{-# INLINE packageDescription #-}
 
 gpdScannedVersion :: Lens' GenericPackageDescription (Maybe Version)
 gpdScannedVersion f s = fmap (\x -> s{T.gpdScannedVersion = x}) (f (T.gpdScannedVersion s))

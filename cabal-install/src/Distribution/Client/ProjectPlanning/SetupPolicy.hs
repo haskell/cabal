@@ -48,7 +48,7 @@ import qualified Distribution.Compat.Graph as Graph
 -- | Work out the 'SetupScriptStyle' given the package description.
 --
 -- @since 3.12.0.0
-packageSetupScriptStyle :: PackageDescription -> SetupScriptStyle
+packageSetupScriptStyle :: PackageHeader -> SetupScriptStyle
 packageSetupScriptStyle pkg
   | customOrHooks
   , Just setupbi <- setupBuildInfo pkg -- does have a custom-setup stanza
@@ -90,7 +90,7 @@ packageSetupScriptStyle pkg
 mkDefaultSetupDeps
   :: Compiler
   -> Platform
-  -> PackageDescription
+  -> PackageHeader
   -> Maybe [Dependency]
 mkDefaultSetupDeps compiler platform pkg =
   case packageSetupScriptStyle pkg of
@@ -180,7 +180,7 @@ instance IsNode NonSetupLibDepSolverPlanPackage where
 -- @since 3.12.0.0
 packageSetupScriptSpecVersion
   :: SetupScriptStyle
-  -> PackageDescription
+  -> PackageHeader
   -> Graph.Graph NonSetupLibDepSolverPlanPackage
   -> ComponentDeps [SolverId]
   -> SetupCliVersion

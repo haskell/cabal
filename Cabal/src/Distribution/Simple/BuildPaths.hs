@@ -211,7 +211,7 @@ cppHeaderName :: String
 cppHeaderName = "cabal_macros.h"
 
 -- | The name of the auto-generated Paths_* module associated with a package
-autogenPathsModuleName :: PackageDescription -> ModuleName
+autogenPathsModuleName :: PackageHeader -> ModuleName
 autogenPathsModuleName pkg_descr =
   ModuleName.fromString $
     "Paths_" ++ map fixchar (prettyShow (packageName pkg_descr))
@@ -220,7 +220,7 @@ autogenPathsModuleName pkg_descr =
     fixchar c = c
 
 -- | The name of the auto-generated PackageInfo_* module associated with a package
-autogenPackageInfoModuleName :: PackageDescription -> ModuleName
+autogenPackageInfoModuleName :: PackageHeader -> ModuleName
 autogenPackageInfoModuleName pkg_descr =
   ModuleName.fromString $
     "PackageInfo_" ++ map fixchar (prettyShow (packageName pkg_descr))
@@ -228,7 +228,7 @@ autogenPackageInfoModuleName pkg_descr =
     fixchar '-' = '_'
     fixchar c = c
 
-haddockPath :: PackageDescription -> FilePath
+haddockPath :: PackageHeader -> FilePath
 haddockPath pkg_descr = prettyShow (packageName pkg_descr) <.> "haddock"
 
 -- | A name of a (sub)library used by haddock, in the form
@@ -236,7 +236,7 @@ haddockPath pkg_descr = prettyShow (packageName pkg_descr) <.> "haddock"
 -- main library.
 --
 -- Used by `haddock-project` and `Distribution.Simple.Haddock`.
-haddockPackageLibraryName :: PackageDescription -> Library -> String
+haddockPackageLibraryName :: PackageHeader -> Library -> String
 haddockPackageLibraryName pkg_descr lib =
   haddockPackageLibraryName' (packageName pkg_descr) (libName lib)
 
@@ -248,14 +248,14 @@ haddockPackageLibraryName' pkg_name lib_name =
     LMainLibName -> prettyShow pkg_name
 
 -- | A name of a (sub)library used by haddock.
-haddockLibraryName :: PackageDescription -> Library -> String
+haddockLibraryName :: PackageHeader -> Library -> String
 haddockLibraryName pkg_descr lib =
   case libName lib of
     LSubLibName sublib_name -> prettyShow sublib_name
     LMainLibName -> prettyShow (packageName pkg_descr)
 
 -- | File path of the ".haddock" file.
-haddockLibraryPath :: PackageDescription -> Library -> FilePath
+haddockLibraryPath :: PackageHeader -> Library -> FilePath
 haddockLibraryPath pkg_descr lib = haddockLibraryName pkg_descr lib <.> "haddock"
 
 -- -----------------------------------------------------------------------------

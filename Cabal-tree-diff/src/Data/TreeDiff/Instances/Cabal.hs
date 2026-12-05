@@ -60,7 +60,7 @@ instance ToExpr a => ToExpr (InstallDirs a)
 instance ToExpr GenericPackageDescription where
   toExpr
     ( GenericPackageDescription
-      { packageDescription
+      { gpdPackageHeader
       , gpdScannedVersion
       , genPackageFlags
       , condLibrary
@@ -73,7 +73,7 @@ instance ToExpr GenericPackageDescription where
     ) = Rec
           "GenericPackageDescription"
           ( OMap.fromList
-              [ ("packageDescription", toExpr packageDescription)
+              [ ("gpdPackageHeader", toExpr gpdPackageHeader)
               , ("gpdScannedVersion", toExpr gpdScannedVersion)
               , ("genPackageFlags", toExpr genPackageFlags)
               , ("condLibrary", toExpr condLibrary)
@@ -127,6 +127,7 @@ instance ToExpr OpenModule
 instance ToExpr OpenUnitId
 instance ToExpr OptimisationLevel
 instance ToExpr PackageDescription
+instance ToExpr PackageHeader
 instance ToExpr PackageFlag
 instance ToExpr PackageIdentifier
 instance ToExpr PackageName

@@ -1413,7 +1413,7 @@ planPackages
           . addDefaultSetupDependencies
             setImplicitSetupInfo
             ( mkDefaultSetupDeps comp platform
-                . PD.packageDescription
+                . PD.gpdPackageHeader
                 . srcpkgDescription
             )
           . addSetupCabalMinVersionConstraint setupMinCabalVersionConstraint
@@ -1798,7 +1798,7 @@ elaborateInstallPlan
                 4
                 (vcat (map (text . componentNameStanza) cns))
         where
-          bt = PD.buildType (elabPkgDescription elab0)
+          bt = PD.buildType (PD.packageHeader (elabPkgDescription elab0))
           -- You are eligible to per-component build if this list is empty
           why_not_per_component g =
             cuz_buildtype ++ cuz_spec ++ cuz_length ++ cuz_flag
@@ -1827,7 +1827,7 @@ elaborateInstallPlan
               -- for now it's easier to just fallback to legacy-mode when specVersion < 1.8
               -- see, https://github.com/haskell/cabal/issues/4121
               cuz_spec
-                | PD.specVersion pd >= CabalSpecV1_8 = []
+                | PD.specVersion (PD.packageHeader pd) >= CabalSpecV1_8 = []
                 | otherwise = [CuzCabalSpecVersion]
               -- In the odd corner case that a package has no components at all
               -- then keep it as a whole package, since otherwise it turns into
@@ -2360,11 +2360,11 @@ elaborateInstallPlan
             elabBuildPackageDBStack = buildAndRegisterDbs
             elabRegisterPackageDBStack = buildAndRegisterDbs
 
-            elabSetupScriptStyle = packageSetupScriptStyle elabPkgDescription
+            elabSetupScriptStyle = packageSetupScriptStyle (PD.packageHeader elabPkgDescription)
             elabSetupScriptCliVersion =
               packageSetupScriptSpecVersion
                 elabSetupScriptStyle
-                elabPkgDescription
+                (PD.packageHeader elabPkgDescription)
                 libDepGraph
                 deps0
             elabSetupPackageDBStack = buildAndRegisterDbs
@@ -4003,7 +4003,7 @@ setupHsScriptOptions
         -- version, as all that should matter is the version of Cabal-hooks,
         -- not of Cabal.
         useCabalSpecVersion =
-          if PD.buildType elabPkgDescription == PD.Hooks
+          if PD.buildType (PD.packageHeader elabPkgDescription) == PD.Hooks
             then Nothing
             else Just cliVersion
       , useCompiler = Just pkgConfigCompiler

@@ -199,7 +199,7 @@ linkOrLoadComponent
           lbi
           replFlags
           replOpts_final
-          (pkgName (PD.package pkg_descr))
+          (pkgName (PD.package (PD.packageHeader pkg_descr)))
           target
       _otherwise ->
         let
