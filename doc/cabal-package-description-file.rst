@@ -429,11 +429,23 @@ describe the package as a whole:
 
     :default: ``Custom`` or ``Simple``
 
-    The type of build used by this package. Build types are the
-    constructors of the
-    `BuildType <https://hackage.haskell.org/package/Cabal-syntax/docs/Distribution-Types-BuildType.html#t:BuildType>`__
-    type. This field is optional and when missing, its default value
-    is inferred according to the following rules:
+    The type of build used by this package. The recognized build types
+    are:
+
+     - ``Simple``: use the standard ``Distribution.Simple`` build system.
+     - ``Configure``: use ``defaultUserHooks``, including its ``configure``
+       step to generate additional build information.
+     - ``Custom``: use the package's own ``Setup.hs`` or ``Setup.lhs``.
+     - ``Hooks``: use the setup hooks interface; requires
+       :pkg-field:`cabal-version` 3.14 or later.
+     - ``Make``: legacy build type retained when parsing older package
+       descriptions; it is no longer functional.
+
+    For compatibility with :pkg-field:`cabal-version` 1.18 and earlier,
+    ``Default`` is parsed as ``Custom``.
+
+    This field is optional and when missing, its default value is inferred
+    according to the following rules:
 
      - When :pkg-field:`cabal-version` is set to ``2.2`` or higher,
        the default is ``Simple`` unless a :pkg-section:`custom-setup`
