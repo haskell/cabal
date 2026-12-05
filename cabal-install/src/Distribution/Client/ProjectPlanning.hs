@@ -760,8 +760,9 @@ rebuildInstallPlan
               [ installedUnitId pkg
               | InstallPlan.Configured pkg <- InstallPlan.toList elaboratedPlan
               ]
+          store = storeDirectory cabalStoreDirLayout (pkgConfigCompiler elaboratedShared)
       storeUnits <-
-        rerunIfChanged verbosity fileMonitorImprovedPlan planUnits $
+        rerunIfChanged verbosity fileMonitorImprovedPlan (store, planUnits) $
           phaseImprovePlan elaboratedPlan elaboratedShared planUnits
       let improvedPlan = improveInstallPlanWithInstalledPackages storeUnits elaboratedPlan
 
