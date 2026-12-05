@@ -1375,9 +1375,8 @@ git' cmd args = do
 
 -- | Make a directory, relative to the current directory of the test, a git
 -- repository with one commit of all the files in it, and return the hash of
--- that commit. A @source-repository-package@ can then take packages from it,
--- with the 'fileUri' of the directory as its @location@ and the commit as its
--- @tag@, so that the test needs no network. The git commands are not recorded.
+-- that commit. The git commands are not recorded.
+-- See Note [Local source repositories in tests].
 initGitRepo :: FilePath -> TestM String
 initGitRepo dir = recordMode DoNotRecord $ withDirectory dir $ do
   git "init" []
@@ -1393,10 +1392,8 @@ initGitRepo dir = recordMode DoNotRecord $ withDirectory dir $ do
     (commit : _) -> pure commit
     [] -> error "git rev-parse HEAD produced no output"
 
--- | The @file://@ URI of an absolute path, as the @location@ of a
--- @source-repository-package@ in a local git repository. git ignores
--- @--depth@ when it clones from a plain path, so with a URI the checkout is
--- shallow, as it is from a remote repository.
+-- | An absolute path in its @file://@ form.
+-- See Note [Local source repositories in tests].
 fileUri :: FilePath -> String
 fileUri path = "file://" ++ root ++ map toPosixSeparator path
   where
@@ -1404,6 +1401,30 @@ fileUri path = "file://" ++ root ++ map toPosixSeparator path
     toPosixSeparator c
       | c == Windows.pathSeparator = Posix.pathSeparator
       | otherwise = c
+
+{- Note [Local source repositories in tests]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+A test that takes a package from a @source-repository-package@ can make the
+repository itself, so that it needs no network. 'initGitRepo' turns a directory
+of the test into a git repository with one commit and returns that commit, for
+the stanza's @tag@, and 'fileUri' turns the directory's absolute path into the
+stanza's @location@:
+
+> commit <- initGitRepo "dep"
+> env <- getTestEnv
+> writeSourceFile "cabal.project" $
+>   unlines
+>     [ "packages: ."
+>     , "source-repository-package"
+>     , "  type: git"
+>     , "  location: " ++ fileUri (testCurrentDir env </> "dep")
+>     , "  tag: " ++ commit
+>     ]
+
+The location is a @file://@ URI rather than a plain path because git ignores
+@--depth@ when it clones from a plain path: with a URI the checkout is shallow,
+as it is from a remote repository.
+-}
 
 gcc :: [String] -> TestM ()
 gcc args = void $ gcc' args
