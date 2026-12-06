@@ -10,15 +10,13 @@ import Prelude ()
 
 import Distribution.ModuleName
 import Distribution.Types.BuildInfo
-import Distribution.Types.LibraryName
 import Distribution.Types.LibraryVisibility
 import Distribution.Types.ModuleReexport
 
 import qualified Distribution.Types.BuildInfo.Lens as L
 
 data Library = Library
-  { libName :: LibraryName
-  , exposedModules :: [ModuleName]
+  { exposedModules :: [ModuleName]
   , reexportedModules :: [ModuleReexport]
   , signatures :: [ModuleName]
   -- ^ What sigs need implementations?
@@ -40,8 +38,7 @@ instance NFData Library
 emptyLibrary :: Library
 emptyLibrary =
   Library
-    { libName = LMainLibName
-    , exposedModules = mempty
+    { exposedModules = mempty
     , reexportedModules = mempty
     , signatures = mempty
     , libExposed = True
@@ -62,8 +59,7 @@ instance Monoid Library where
 instance Semigroup Library where
   a <> b =
     Library
-      { libName = combineLibraryName (libName a) (libName b)
-      , exposedModules = combine exposedModules
+      { exposedModules = combine exposedModules
       , reexportedModules = combine reexportedModules
       , signatures = combine signatures
       , libExposed = libExposed a && libExposed b -- so False propagates
@@ -88,11 +84,3 @@ explicitLibModules lib =
 -- This are a subset of 'libModules'.
 libModulesAutogen :: Library -> [ModuleName]
 libModulesAutogen lib = autogenModules (libBuildInfo lib)
-
--- | Combine 'LibraryName'. in parsing we prefer value coming
--- from munged @name@ field over the @lib-name@.
---
--- /Should/ be irrelevant.
-combineLibraryName :: LibraryName -> LibraryName -> LibraryName
-combineLibraryName l@(LSubLibName _) _ = l
-combineLibraryName _ l = l

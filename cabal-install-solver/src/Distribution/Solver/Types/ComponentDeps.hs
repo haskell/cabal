@@ -37,7 +37,7 @@ module Distribution.Solver.Types.ComponentDeps (
   ) where
 
 import Prelude ()
-import Distribution.Types.UnqualComponentName
+import Distribution.Types.ComponentNameOf
 import Distribution.Solver.Compat.Prelude hiding (empty,toList,zip)
 
 import qualified Data.Map as Map
@@ -55,11 +55,11 @@ import qualified Text.PrettyPrint as PP
 -- | Component of a package.
 data Component =
     ComponentLib
-  | ComponentSubLib UnqualComponentName
-  | ComponentFLib   UnqualComponentName
-  | ComponentExe    UnqualComponentName
-  | ComponentTest   UnqualComponentName
-  | ComponentBench  UnqualComponentName
+  | ComponentSubLib SubLibraryName
+  | ComponentFLib   ForeignLibName
+  | ComponentExe    ExecutableName
+  | ComponentTest   TestSuiteName
+  | ComponentBench  BenchmarkName
   | ComponentSetup
   deriving (Show, Eq, Ord, Generic)
 

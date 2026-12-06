@@ -179,30 +179,37 @@ convGPD :: OS -> Arch -> CompilerInfo -> [LabeledPackageConstraint]
         -> StrongFlags -> SolveExecutables -> PN -> GenericPackageDescription
         -> PInfo
 convGPD os arch cinfo constraints strfl solveExes pn
-        (GenericPackageDescription pkg scannedVersion flags mlib sub_libs flibs exes tests benchs) =
+        gpd@(GenericPackageDescription pkg scannedVersion flags mlib sub_libs flibs exes tests benchs) =
   let
     fds  = flagInfo strfl flags
+
+    -- The tools that a component needs from other packages.
+    toolDeps bi =
+      [ dep
+      | dep <- getAllToolDependencies gpd bi
+      , not (isInternal gpd dep)
+      ]
 
 
     conv :: Monoid a => Component -> (a -> BuildInfo) -> DependencyReason PN ->
             CondTree ConfVar a -> FlaggedDeps PN
     conv comp getInfo dr =
-        convCondTree M.empty dr pkg os arch cinfo pn fds comp getInfo solveExes .
+        convCondTree M.empty dr toolDeps os arch cinfo pn fds comp getInfo solveExes .
         addBuildableCondition getInfo
 
     initDR = DependencyReason pn M.empty S.empty
 
     flagged_deps
         = concatMap (\ds ->       conv ComponentLib         libBuildInfo        initDR ds) (maybeToList mlib)
-       ++ concatMap (\(nm, ds) -> conv (ComponentSubLib nm) libBuildInfo        initDR ds) sub_libs
-       ++ concatMap (\(nm, ds) -> conv (ComponentFLib nm)   foreignLibBuildInfo initDR ds) flibs
-       ++ concatMap (\(nm, ds) -> conv (ComponentExe nm)    buildInfo           initDR ds) exes
+       ++ M.foldMapWithKey (\nm ds -> conv (ComponentSubLib nm) libBuildInfo        initDR ds) sub_libs
+       ++ M.foldMapWithKey (\nm ds -> conv (ComponentFLib nm)   foreignLibBuildInfo initDR ds) flibs
+       ++ M.foldMapWithKey (\nm ds -> conv (ComponentExe nm)    buildInfo           initDR ds) exes
        ++ prefix (Stanza (SN pn TestStanzas))
-            (L.map  (\(nm, ds) -> conv (ComponentTest nm)   testBuildInfo (addStanza TestStanzas initDR) ds)
-                    tests)
+            (M.elems (M.mapWithKey (\nm ds -> conv (ComponentTest nm) testBuildInfo (addStanza TestStanzas initDR) ds)
+                    tests))
        ++ prefix (Stanza (SN pn BenchStanzas))
-            (L.map  (\(nm, ds) -> conv (ComponentBench nm)  benchmarkBuildInfo (addStanza BenchStanzas initDR) ds)
-                    benchs)
+            (M.elems (M.mapWithKey (\nm ds -> conv (ComponentBench nm) benchmarkBuildInfo (addStanza BenchStanzas initDR) ds)
+                    benchs))
        ++ maybe []  (convSetupBuildInfo pn) (setupBuildInfo pkg)
 
     addStanza :: Stanza -> DependencyReason pn -> DependencyReason pn
@@ -216,19 +223,16 @@ convGPD os arch cinfo constraints strfl solveExes pn
         Nothing  -> Nothing
 
     components :: Map ExposedComponent ComponentInfo
-    components = M.fromList $ libComps ++ subLibComps ++ exeComps
+    components = M.unions [libComps, subLibComps, exeComps]
       where
-        libComps = [ (ExposedLib LMainLibName, libToComponentInfo lib)
-                   | lib <- maybeToList mlib ]
-        subLibComps = [ (ExposedLib (LSubLibName name), libToComponentInfo lib)
-                      | (name, lib) <- sub_libs ]
-        exeComps = [ ( ExposedExe name
-                     , ComponentInfo {
-                           compIsVisible = IsVisible True
-                         , compIsBuildable = IsBuildable $ testCondition (buildable . buildInfo) exe /= Just False
-                         }
-                     )
-                   | (name, exe) <- exes ]
+        libComps = M.fromList [ (ExposedLib LMainLibName, libToComponentInfo lib)
+                              | lib <- maybeToList mlib ]
+        subLibComps = M.mapKeysMonotonic (ExposedLib . LSubLibName) (libToComponentInfo <$> sub_libs)
+        exeComps = M.mapKeysMonotonic ExposedExe $ flip fmap exes $ \exe ->
+                     ComponentInfo {
+                         compIsVisible = IsVisible True
+                       , compIsBuildable = IsBuildable $ testCondition (buildable . buildInfo) exe /= Just False
+                       }
 
         libToComponentInfo lib =
             ComponentInfo {
@@ -328,12 +332,12 @@ flagInfo (StrongFlags strfl) =
 -- | Convert condition trees to flagged dependencies.  Mutually
 -- recursive with 'convBranch'.  See 'convBranch' for an explanation
 -- of all arguments preceding the input 'CondTree'.
-convCondTree :: Map FlagName Bool -> DependencyReason PN -> PackageDescription -> OS -> Arch -> CompilerInfo -> PN -> FlagInfo ->
+convCondTree :: Map FlagName Bool -> DependencyReason PN -> (BuildInfo -> [ExeDependency]) -> OS -> Arch -> CompilerInfo -> PN -> FlagInfo ->
                 Component ->
                 (a -> BuildInfo) ->
                 SolveExecutables ->
                 CondTree ConfVar a -> FlaggedDeps PN
-convCondTree flags dr pkg os arch cinfo pn fds comp getInfo solveExes@(SolveExecutables solveExes') (CondNode info branches) =
+convCondTree flags dr toolDeps os arch cinfo pn fds comp getInfo solveExes@(SolveExecutables solveExes') (CondNode info branches) =
              -- Merge all library and build-tool dependencies at every level in
              -- the tree of flagged dependencies. Otherwise 'extractCommon'
              -- could create duplicate dependencies, and the number of
@@ -347,7 +351,7 @@ convCondTree flags dr pkg os arch cinfo pn fds comp getInfo solveExes@(SolveExec
               ++ L.map (\e -> D.Simple (LDep dr (Ext  e)) comp) (allExtensions bi) -- unconditional extension dependencies
               ++ L.map (\l -> D.Simple (LDep dr (Lang l)) comp) (allLanguages  bi) -- unconditional language dependencies
               ++ L.map (\(PkgconfigDependency pkn vr) -> D.Simple (LDep dr (Pkg pkn vr)) comp) (pkgconfigDepends bi) -- unconditional pkg-config dependencies
-              ++ concatMap (convBranch flags dr pkg os arch cinfo pn fds comp getInfo solveExes) branches
+              ++ concatMap (convBranch flags dr toolDeps os arch cinfo pn fds comp getInfo solveExes) branches
               -- build-tools dependencies
               -- NB: Only include these dependencies if SolveExecutables
               -- is True.  It might be false in the legacy solver
@@ -355,8 +359,7 @@ convCondTree flags dr pkg os arch cinfo pn fds comp getInfo solveExes@(SolveExec
               -- an executable we need.
               ++ [ D.Simple (convExeDep dr exeDep) comp
                  | solveExes'
-                 , exeDep <- getAllToolDependencies pkg bi
-                 , not $ isInternal pkg exeDep
+                 , exeDep <- toolDeps bi
                  ]
   where
     bi = getInfo info
@@ -455,7 +458,7 @@ mergeSimpleDeps deps = L.map (uncurry toFlaggedDep) (M.toList merged) ++ unmerge
 --         dependencies, and thus not handled as dependencies.
 convBranch :: Map FlagName Bool
            -> DependencyReason PN
-           -> PackageDescription
+           -> (BuildInfo -> [ExeDependency])
            -> OS
            -> Arch
            -> CompilerInfo
@@ -466,10 +469,10 @@ convBranch :: Map FlagName Bool
            -> SolveExecutables
            -> CondBranch ConfVar a
            -> FlaggedDeps PN
-convBranch flags dr pkg os arch cinfo pn fds comp getInfo solveExes (CondBranch c' t' mf') =
+convBranch flags dr toolDeps os arch cinfo pn fds comp getInfo solveExes (CondBranch c' t' mf') =
     go c'
-       (\flags' dr' ->           convCondTree flags' dr' pkg os arch cinfo pn fds comp getInfo solveExes  t')
-       (\flags' dr' -> maybe [] (convCondTree flags' dr' pkg os arch cinfo pn fds comp getInfo solveExes) mf')
+       (\flags' dr' ->           convCondTree flags' dr' toolDeps os arch cinfo pn fds comp getInfo solveExes  t')
+       (\flags' dr' -> maybe [] (convCondTree flags' dr' toolDeps os arch cinfo pn fds comp getInfo solveExes) mf')
        flags dr
   where
     go :: Condition ConfVar

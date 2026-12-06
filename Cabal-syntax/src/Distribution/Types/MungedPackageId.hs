@@ -51,7 +51,7 @@ instance Pretty MungedPackageId where
 -- Just (MungedPackageId {mungedName = MungedPackageName (PackageName "foo-bar") LMainLibName, mungedVersion = mkVersion []})
 --
 -- >>> simpleParsec "z-foo-bar-z-baz-0" :: Maybe MungedPackageId
--- Just (MungedPackageId {mungedName = MungedPackageName (PackageName "foo-bar") (LSubLibName (UnqualComponentName "baz")), mungedVersion = mkVersion [0]})
+-- Just (MungedPackageId {mungedName = MungedPackageName (PackageName "foo-bar") (LSubLibName (ComponentNameOf (UnqualComponentName "baz"))), mungedVersion = mkVersion [0]})
 --
 -- >>> simpleParsec "foo-bar-0-0" :: Maybe MungedPackageId
 -- Nothing

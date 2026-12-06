@@ -12,7 +12,6 @@ import Prelude ()
 import Distribution.Types.BuildInfo
 import Distribution.Types.TestSuiteInterface
 import Distribution.Types.TestType
-import Distribution.Types.UnqualComponentName
 
 import Data.Text (Text)
 import Distribution.ModuleName
@@ -20,8 +19,7 @@ import qualified Distribution.Types.BuildInfo.Lens as L
 
 -- | A \"test-suite\" stanza in a cabal file.
 data TestSuite = TestSuite
-  { testName :: UnqualComponentName
-  , testInterface :: TestSuiteInterface
+  { testInterface :: TestSuiteInterface
   , testBuildInfo :: BuildInfo
   , testCodeGenerators :: [Text]
   }
@@ -38,8 +36,7 @@ instance NFData TestSuite
 instance Monoid TestSuite where
   mempty =
     TestSuite
-      { testName = mempty
-      , testInterface = mempty
+      { testInterface = mempty
       , testBuildInfo = mempty
       , testCodeGenerators = mempty
       }
@@ -47,8 +44,7 @@ instance Monoid TestSuite where
 instance Semigroup TestSuite where
   a <> b =
     TestSuite
-      { testName = combineNames a b testName "test"
-      , testInterface = combine testInterface
+      { testInterface = combine testInterface
       , testBuildInfo = combine testBuildInfo
       , testCodeGenerators = combine testCodeGenerators
       }

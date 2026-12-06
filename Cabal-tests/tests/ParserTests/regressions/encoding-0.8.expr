@@ -1,6 +1,6 @@
 GenericPackageDescription {
-  packageDescription =
-  PackageDescription {
+  gpdPackageHeader =
+  PackageHeader {
     specVersion = CabalSpecV1_12,
     package = PackageIdentifier {
       pkgName = PackageName
@@ -34,12 +34,6 @@ GenericPackageDescription {
             (OrLaterVersion (mkVersion [0]))
             mainLibSet],
         defaultSetupDepends = False},
-    library = Nothing,
-    subLibraries = [],
-    executables = [],
-    foreignLibs = [],
-    testSuites = [],
-    benchmarks = [],
     dataFiles = [],
     dataDir = SymbolicPath ".",
     extraSrcFiles = [
@@ -54,7 +48,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName "Data.Encoding"],
         reexportedModules = [],
@@ -132,8 +125,13 @@ GenericPackageDescription {
               mainLibSet],
           mixins = []}},
       condTreeComponents = []},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [],
-  condBenchmarks = []}
+  condSubLibraries = Map.fromList
+    [],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [],
+  condTestSuites = Map.fromList
+    [],
+  condBenchmarks = Map.fromList
+    []}

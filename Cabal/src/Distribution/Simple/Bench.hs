@@ -18,6 +18,9 @@ module Distribution.Simple.Bench
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
+import qualified Data.Map as Map
 import qualified Distribution.PackageDescription as PD
 import Distribution.Pretty
 import Distribution.Simple.Build (addInternalBuildTools)
@@ -35,7 +38,6 @@ import Distribution.Simple.UserHooks
 import Distribution.Simple.Utils
 import Distribution.System (Platform (Platform))
 import Distribution.Types.Benchmark (Benchmark (benchmarkBuildInfo))
-import Distribution.Types.UnqualComponentName
 import Distribution.Utils.Path
 import Distribution.Verbosity
 
@@ -63,8 +65,8 @@ bench args verbHandles pkg_descr lbi flags = do
       i = interpretSymbolicPath mbWorkDir -- See Note [Symbolic paths] in Distribution.Utils.Path
 
       -- Run the benchmark
-      doBench :: (PD.Benchmark, LBI.ComponentLocalBuildInfo) -> IO ExitCode
-      doBench (bm, clbi) = do
+      doBench :: BenchmarkName -> (PD.Benchmark, LBI.ComponentLocalBuildInfo) -> IO ExitCode
+      doBench bmName (bm, clbi) = do
         let lbiForBench =
               lbi
                 { -- Include any build-tool-depends on build tools internal to the current package.
@@ -80,7 +82,7 @@ bench args verbHandles pkg_descr lbi flags = do
           PD.BenchmarkExeV10 _ _ -> do
             let cmd = i $ LBI.buildDir lbiForBench </> makeRelativePathEx (name </> name <.> exeExtension (LBI.hostPlatform lbi))
                 options =
-                  map (benchOption pkg_descr lbiForBench bm) $
+                  map (benchOption (PD.packageHeader pkg_descr) lbiForBench bmName) $
                     benchmarkOptions flags
             -- Check that the benchmark executable exists.
             exists <- doesFileExist cmd
@@ -119,7 +121,7 @@ bench args verbHandles pkg_descr lbi flags = do
                 ++ prettyShow (PD.benchmarkType bm)
             exitFailure
         where
-          name = unUnqualComponentName $ PD.benchmarkName bm
+          name = unComponentNameOf bmName
 
   unless (PD.hasBenchmarks pkg_descr) $ do
     notice verbosity "Package has no benchmarks."
@@ -130,20 +132,17 @@ bench args verbHandles pkg_descr lbi flags = do
 
   bmsToRun <- case benchmarkNames of
     [] -> return enabledBenchmarks
-    names -> for names $ \bmName ->
-      let benchmarkMap = zip enabledNames enabledBenchmarks
-          enabledNames = map (PD.benchmarkName . fst) enabledBenchmarks
-          allNames = map PD.benchmarkName pkgBenchmarks
-       in case lookup (mkUnqualComponentName bmName) benchmarkMap of
-            Just t -> return t
-            _
-              | mkUnqualComponentName bmName `elem` allNames ->
-                  dieWithException verbosity $ BenchMarkNameDisabled bmName
-              | otherwise -> dieWithException verbosity $ NoBenchMark bmName
+    names -> fmap Map.fromList $ for names $ \bmName ->
+      case Map.lookup (mkComponentNameOf bmName) enabledBenchmarks of
+        Just t -> return (mkComponentNameOf bmName, t)
+        _
+          | mkComponentNameOf bmName `Map.member` pkgBenchmarks ->
+              dieWithException verbosity $ BenchMarkNameDisabled bmName
+          | otherwise -> dieWithException verbosity $ NoBenchMark bmName
 
   let totalBenchmarks = length bmsToRun
   notice verbosity $ "Running " ++ show totalBenchmarks ++ " benchmarks..."
-  exitcodes <- traverse doBench bmsToRun
+  exitcodes <- Map.elems <$> Map.traverseWithKey doBench bmsToRun
 
   let allOk = totalBenchmarks == length (filter (== ExitSuccess) exitcodes)
   unless allOk exitFailure
@@ -161,12 +160,12 @@ bench args verbHandles pkg_descr lbi flags = do
 -- TODO: This is abusing the notion of a 'PathTemplate'.  The result isn't
 -- necessarily a path.
 benchOption
-  :: PD.PackageDescription
+  :: PD.PackageHeader
   -> LBI.LocalBuildInfo
-  -> PD.Benchmark
+  -> BenchmarkName
   -> PathTemplate
   -> String
-benchOption pkg_descr lbi bm template =
+benchOption pkg_descr lbi bmName template =
   fromPathTemplate $ substPathTemplate env template
   where
     env =
@@ -175,4 +174,4 @@ benchOption pkg_descr lbi bm template =
         (LBI.localUnitId lbi)
         (compilerInfo $ LBI.compiler lbi)
         (LBI.hostPlatform lbi)
-        ++ [(BenchmarkNameVar, toPathTemplate $ unUnqualComponentName $ PD.benchmarkName bm)]
+        ++ [(BenchmarkNameVar, toPathTemplate $ unComponentNameOf bmName)]

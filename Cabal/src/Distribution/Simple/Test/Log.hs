@@ -43,7 +43,7 @@ data PackageLog = PackageLog
   deriving (Read, Show, Eq)
 
 -- | A 'PackageLog' with package and platform information specified.
-localPackageLog :: PD.PackageDescription -> LBI.LocalBuildInfo -> PackageLog
+localPackageLog :: PD.PackageHeader -> LBI.LocalBuildInfo -> PackageLog
 localPackageLog pkg_descr lbi =
   PackageLog
     { package = PD.package pkg_descr
@@ -114,7 +114,7 @@ resultString l
 
 testSuiteLogPath
   :: PathTemplate
-  -> PD.PackageDescription
+  -> PD.PackageHeader
   -> LBI.LocalBuildInfo
   -> String
   -- ^ test suite name

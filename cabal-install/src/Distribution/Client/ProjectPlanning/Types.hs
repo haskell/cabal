@@ -114,6 +114,7 @@ import Distribution.System
 import Distribution.Types.ComponentRequestedSpec
 import qualified Distribution.Types.LocalBuildConfig as LBC
 import Distribution.Types.PackageDescription (PackageDescription (..))
+import Distribution.Types.PackageHeader (PackageHeader (..))
 import Distribution.Types.PkgconfigVersion
 import Distribution.Utils.Path (getSymbolicPath)
 import Distribution.Version
@@ -471,7 +472,7 @@ dataDirEnvVarForPackage distDirLayout pkg =
     BuildAndInstall -> Nothing
     BuildInplaceOnly{} ->
       Just
-        ( pkgPathEnvVar (elabPkgDescription pkg) "datadir"
+        ( pkgPathEnvVar (packageHeader (elabPkgDescription pkg)) "datadir"
         , Just dataDirPath
         )
   where
@@ -486,7 +487,7 @@ dataDirEnvVarForPackage distDirLayout pkg =
         "calling dataDirEnvVarForPackage on a not-downloaded repo is an error"
     unpackedPath =
       distUnpackedSrcDirectory distDirLayout $ elabPkgSourceId pkg
-    rawDataDir = getSymbolicPath $ dataDir (elabPkgDescription pkg)
+    rawDataDir = getSymbolicPath $ dataDir (packageHeader (elabPkgDescription pkg))
     pkgDir = srcPath (elabPkgSourceLocation pkg)
     dataDirPath
       | null rawDataDir =

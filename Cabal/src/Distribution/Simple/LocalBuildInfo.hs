@@ -70,6 +70,8 @@ module Distribution.Simple.LocalBuildInfo
   ) where
 
 import Distribution.Compat.Prelude
+
+import qualified Data.Map as Map
 import Prelude ()
 
 import Distribution.Types.Component
@@ -80,7 +82,6 @@ import Distribution.Types.PackageDescription
 import Distribution.Types.PackageId
 import Distribution.Types.TargetInfo
 import Distribution.Types.UnitId
-import Distribution.Types.UnqualComponentName
 
 import qualified Distribution.Compat.Graph as Graph
 import qualified Distribution.InstalledPackageInfo as Installed
@@ -125,12 +126,12 @@ componentBuildDir lbi clbi =
             else prettyShow (componentUnitId clbi)
         CLibName (LSubLibName s) ->
           if prettyShow (componentUnitId clbi) == prettyShow (componentComponentId clbi)
-            then unUnqualComponentName s
+            then unComponentNameOf s
             else prettyShow (componentUnitId clbi)
-        CFLibName s -> unUnqualComponentName s
-        CExeName s -> unUnqualComponentName s
-        CTestName s -> unUnqualComponentName s
-        CBenchName s -> unUnqualComponentName s
+        CFLibName s -> unComponentNameOf s
+        CExeName s -> unComponentNameOf s
+        CTestName s -> unComponentNameOf s
+        CBenchName s -> unComponentNameOf s
 
 -- | Interpret a symbolic path with respect to the working directory
 -- stored in 'LocalBuildInfo'.
@@ -168,7 +169,7 @@ withLibLBI
 withLibLBI pkg lbi f =
   withAllTargetsInBuildOrder' pkg lbi $ \target ->
     case targetComponent target of
-      CLib lib -> f lib (targetCLBI target)
+      CLib _ lib -> f lib (targetCLBI target)
       _ -> return ()
 
 -- | Perform the action on each enabled 'Executable' in the package
@@ -182,7 +183,7 @@ withExeLBI
 withExeLBI pkg lbi f =
   withAllTargetsInBuildOrder' pkg lbi $ \target ->
     case targetComponent target of
-      CExe exe -> f exe (targetCLBI target)
+      CExe _ exe -> f exe (targetCLBI target)
       _ -> return ()
 
 -- | Perform the action on each enabled 'Benchmark' in the package
@@ -193,7 +194,7 @@ withBenchLBI
   -> (Benchmark -> ComponentLocalBuildInfo -> IO ())
   -> IO ()
 withBenchLBI pkg lbi f =
-  sequence_ [f bench clbi | (bench, clbi) <- enabledBenchLBIs pkg lbi]
+  traverse_ (uncurry f) (enabledBenchLBIs pkg lbi)
 
 withTestLBI
   :: PackageDescription
@@ -201,27 +202,29 @@ withTestLBI
   -> (TestSuite -> ComponentLocalBuildInfo -> IO ())
   -> IO ()
 withTestLBI pkg lbi f =
-  sequence_ [f test clbi | (test, clbi) <- enabledTestLBIs pkg lbi]
+  traverse_ (uncurry f) (enabledTestLBIs pkg lbi)
 
 enabledTestLBIs
   :: PackageDescription
   -> LocalBuildInfo
-  -> [(TestSuite, ComponentLocalBuildInfo)]
+  -> Map TestSuiteName (TestSuite, ComponentLocalBuildInfo)
 enabledTestLBIs pkg lbi =
-  [ (test, targetCLBI target)
-  | target <- allTargetsInBuildOrder' pkg lbi
-  , CTest test <- [targetComponent target]
-  ]
+  Map.fromList
+    [ (name, (test, targetCLBI target))
+    | target <- allTargetsInBuildOrder' pkg lbi
+    , CTest name test <- [targetComponent target]
+    ]
 
 enabledBenchLBIs
   :: PackageDescription
   -> LocalBuildInfo
-  -> [(Benchmark, ComponentLocalBuildInfo)]
+  -> Map BenchmarkName (Benchmark, ComponentLocalBuildInfo)
 enabledBenchLBIs pkg lbi =
-  [ (bench, targetCLBI target)
-  | target <- allTargetsInBuildOrder' pkg lbi
-  , CBench bench <- [targetComponent target]
-  ]
+  Map.fromList
+    [ (name, (bench, targetCLBI target))
+    | target <- allTargetsInBuildOrder' pkg lbi
+    , CBench name bench <- [targetComponent target]
+    ]
 
 -- | Perform the action on each buildable 'Library' or 'Executable' (Component)
 -- in the PackageDescription, subject to the build order specified by the
