@@ -2464,9 +2464,9 @@ filterHaddockArgs args cabalLibVersion
 -- some more legacy flags.
 filterHaddockFlags :: HaddockFlags -> Version -> HaddockFlags
 filterHaddockFlags flags cabalLibVersion
-  | cabalLibVersion >= mkVersion [2, 3, 0] = flags_latest
+  | cabalLibVersion >= mkVersion [3, 11, 0] = flags_latest
   | cabalLibVersion < mkVersion [2, 3, 0] = flags_2_3_0
-  | otherwise = flags_latest
+  | otherwise = flags_3_11_0
   where
     flags_latest =
       flags
@@ -2479,11 +2479,17 @@ filterHaddockFlags flags cabalLibVersion
             if cabalLibVersion >= mkVersion [3, 19] then haddockProgramPrependArgs flags else []
         }
 
-    flags_2_3_0 =
+    flags_3_11_0 =
       flags_latest
+        { -- Cabal < 3.11 doesn't know about --haddock-output-dir
+          haddockOutputDir = NoFlag
+        }
+
+    flags_2_3_0 =
+      flags_3_11_0
         { -- Cabal < 2.3 doesn't know about per-component haddock
           haddockCommonFlags =
-            (haddockCommonFlags flags_latest)
+            (haddockCommonFlags flags_3_11_0)
               { setupTargets = []
               }
         }
