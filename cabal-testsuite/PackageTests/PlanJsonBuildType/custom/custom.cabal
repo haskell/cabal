@@ -1,0 +1,12 @@
+cabal-version: 3.0
+name: custom
+version: 1.0
+build-type: Custom
+
+custom-setup
+  setup-depends: base, Cabal
+
+library
+  exposed-modules: Custom
+  build-depends: base
+  default-language: Haskell2010
