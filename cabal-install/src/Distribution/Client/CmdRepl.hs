@@ -392,7 +392,7 @@ resolveScriptTarget scriptPath scriptExecutable flags@NixStyleFlags{extraFlags =
   where
     verbosity = cfgVerbosity normal flags
 
--- If multi-repl is used, we need a Cabal recent enough to handle it.  We need
+-- If multi-repl is used, we need a Cabal recent enough to handle it. We need
 -- to do this before solving, but the compiler version is only known after
 -- solving (phaseConfigureCompiler), so instead of using multiReplDecision we
 -- just check the flag.
@@ -402,7 +402,7 @@ isMultiReplEnabled replUseMulti ctx =
     projectConfigMultiRepl (projectConfigShared $ projectConfig ctx)
       <> replUseMulti
 
--- | Bring up a REPL with the targets.  With resolved user selectors and
+-- | Bring up a REPL with the targets. With resolved user selectors and
 -- context, adjust the REPL behaviour for the target.
 targetedRepl :: NixStyleFlags ReplFlags -> TargetsAction ResolvedTargets ()
 targetedRepl
@@ -452,6 +452,13 @@ targetedRepl
             baseCtx'' = addDepsToProjectTarget (envPackages replEnvFlags) pkgId baseCtx'
 
           return (Just oci, baseCtx'')
+
+    -- Pre-write the GHCi setup script before withInstallPlan so that the
+    -- elaborated-plan file monitor captures the directory mtime after the
+    -- file exists (see writeGhciSetcwd).
+    ghciScriptFileMaybe <- case targetCtx of
+      ProjectContext -> return Nothing
+      _ -> Just <$> writeGhciSetcwd projectRoot
 
     -- Now, we run the solver again with the added packages. While the graph
     -- won't actually reflect the addition of transitive dependencies,
@@ -519,9 +526,10 @@ targetedRepl
         dir <- makeAbsolute dir'
         -- Modify the replOptions so that the ./Setup repl command will write options
         -- into the multi-out directory.
-        replOpts'' <- case targetCtx of
-          ProjectContext -> return $ replOpts'{replOptionsFlagOutput = Flag dir}
-          _ -> usingGhciScript projectRoot replOpts'
+        let replOpts'' =
+              case ghciScriptFileMaybe of
+                Nothing -> replOpts'{replOptionsFlagOutput = Flag dir}
+                Just path -> usingGhciScript path replOpts'
 
         let buildCtx' = buildCtx & lElaboratedShared . lPkgConfigReplOptions .~ replOpts''
         printPlan verbosity baseCtx'' buildCtx'
@@ -588,9 +596,10 @@ targetedRepl
         runReplProgram (flagToMaybe $ replWithRepl replOpts') tempFileOptions verbosity ghcProg' compiler platform Nothing ghc_opts
       else do
         -- single target repl
-        replOpts'' <- case targetCtx of
-          ProjectContext -> return replOpts'
-          _ -> usingGhciScript projectRoot replOpts'
+        let replOpts'' =
+              case ghciScriptFileMaybe of
+                Nothing -> replOpts'
+                Just path -> usingGhciScript path replOpts'
 
         let buildCtx' = buildCtx & lElaboratedShared . lPkgConfigReplOptions .~ replOpts''
         printPlan verbosity baseCtx'' buildCtx'
@@ -753,20 +762,37 @@ generateReplFlags includeTransitive elaboratedPlan OriginalComponentInfo{..} = f
       fmap (("-package-id " ++) . prettyShow) . (\\ exeDeps) $
         if includeTransitive then trans' else deps'
 
--- | Add repl options to ensure the repl actually starts in the current working directory.
+-- | Write a GHCi script to @setcwd.ghci@ in the given directory, instructing
+-- GHCi to change to the current working directory on startup.
 --
--- In a global or script context, when we are using a fake package, @cabal repl@
--- starts in the fake package directory instead of the directory it was called from,
--- so we need to tell ghci to change back to the correct directory.
+-- In a global or script context, when we are using a fake package, @cabal
+-- repl@ starts in the fake package directory instead of the directory it was
+-- called from, so we need to tell ghci to change back to the correct
+-- directory.
+--
+-- This is separated from 'usingGhciScript' so it can be called early (before
+-- 'withInstallPlan') to avoid invalidating the elaborated-plan file monitor.
+-- Creating a new file in the script cache directory updates that directory's
+-- mtime; if this happens after the monitor has recorded the directory state,
+-- it will trigger a spurious re-run of the solver on the next invocation. By
+-- writing the script file before 'withInstallPlan' runs, the directory mtime
+-- is already stable when the monitor records it. 'usingGhciScript', then,
+-- instead of generating the script on the fly, will reuse the script filename
+-- returned from 'writeGhciSetcwd'.
+writeGhciSetcwd :: FilePath -> IO FilePath
+writeGhciSetcwd projectRoot = do
+  cwd <- getCurrentDirectory
+  let scriptPath = projectRoot </> "setcwd.ghci"
+  writeFile scriptPath (":cd " ++ cwd)
+  return scriptPath
+
+-- | Add repl options to instruct GHCi to run a given script on startup.
 --
 -- The @-ghci-script@ flag is path to the ghci script responsible for changing to the
 -- correct directory.
-usingGhciScript :: FilePath -> ReplOptions -> IO ReplOptions
-usingGhciScript projectRoot replOpts = do
-  let ghciScriptPath = projectRoot </> "setcwd.ghci"
-  cwd <- getCurrentDirectory
-  writeFile ghciScriptPath (":cd " ++ cwd)
-  return $ replOpts & lReplOptionsFlags %~ (("-ghci-script" ++ ghciScriptPath) :)
+usingGhciScript :: FilePath -> ReplOptions -> ReplOptions
+usingGhciScript ghciScriptPath replOpts = do
+  replOpts & lReplOptionsFlags %~ (("-ghci-script" ++ ghciScriptPath) :)
 
 -- | This defines what a 'TargetSelector' means for the @repl@ command.
 -- It selects the 'AvailableTarget's that the 'TargetSelector' refers to,
