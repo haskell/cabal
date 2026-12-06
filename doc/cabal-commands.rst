@@ -165,8 +165,18 @@ Arguments and flags common to some or all commands are:
     Cabal library version used during the build, but also fine grained information,
     such as dependencies, what modules are part of the component, etc...
 
-    On build, a file ``build-info.json`` (in the ``json`` format) will be written to
-    the root of the build directory.
+    A file ``build-info.json`` (in the ``json`` format) is written to the root
+    of the build directory when the package is configured, and again when it
+    is built. So ``cabal build --only-configure --enable-build-info`` writes
+    the build information without building anything.
+
+    Each component has its build information after configure, in the
+    ``build-info`` field. It includes what configure adds to the ``.cabal``
+    file, for example the flags of the ``pkgconfig-depends``. Each field of
+    ``build-info`` is named after the field of the ``.cabal`` file. The
+    options that the project adds, such as ``ghc-options`` in
+    ``cabal.project``, aren't in ``build-info``; they are in
+    ``compiler-args``.
 
     .. note::
         The format and fields of the generated build information is currently
@@ -200,9 +210,51 @@ Arguments and flags common to some or all commands are:
                     "<source directories of this component>"
                 ],
                 "src-dir": "<root directory of this component>",
-                "cabal-file": "<cabal file location>"
+                "cabal-file": "<cabal file location>",
+                "exposed-modules": [
+                    "<of a library: the modules that it exposes>"
+                ],
+                "other-modules": [
+                    "<the modules that the component doesn't expose>"
+                ],
+                "autogen-modules": [
+                    "<the modules that are generated>"
+                ],
+                "signatures": [
+                    "<of a library: its Backpack signatures>"
+                ],
+                "reexported-modules": [
+                    {
+                    "name": "<the name that the library re-exports a module as>",
+                    "unit-id": "<the unit id of the library that the module comes from>",
+                    "module": "<the name of the module in that library>"
+                    }
+                ],
+                "depends": [
+                    "<unit ids of the libraries that the component depends on>"
+                ],
+                "exe-depends": [
+                    "<unit ids of the executables that the component needs to be built>"
+                ],
+                "build-info": {
+                    "ghc-options": [ "<the ghc-options of the .cabal file>" ],
+                    "cpp-options": [ "<...>" ],
+                    "c-sources": [ "<...>" ],
+                    "include-dirs": [ "<...>" ],
+                    "extra-libraries": [ "<...>" ],
+                    "default-language": "<...>",
+                    "...": [ "<the other fields of the build info>" ]
                 }
-            ]
+                }
+            ],
+            "package": {
+                "name": "<package name>",
+                "version": "<package version>",
+                "build-type": "<build type>",
+                "data-dir": "<data-dir>",
+                "data-files": [ "<data-files, as patterns>" ],
+                "extra-source-files": [ "<extra-source-files, as patterns>" ]
+            }
         }
 
     .. jsonschema:: ./json-schemas/build-info.schema.json
