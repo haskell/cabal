@@ -113,6 +113,8 @@ import Text.PrettyPrint
   )
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Client.Config
 import Distribution.Client.Dependency
 import Distribution.Client.DistDirLayout
@@ -1413,7 +1415,7 @@ planPackages
           . addDefaultSetupDependencies
             setImplicitSetupInfo
             ( mkDefaultSetupDeps comp platform
-                . PD.packageDescription
+                . PD.gpdPackageHeader
                 . srcpkgDescription
             )
           . addSetupCabalMinVersionConstraint setupMinCabalVersionConstraint
@@ -1798,7 +1800,7 @@ elaborateInstallPlan
                 4
                 (vcat (map (text . componentNameStanza) cns))
         where
-          bt = PD.buildType (elabPkgDescription elab0)
+          bt = PD.buildType (PD.packageHeader (elabPkgDescription elab0))
           -- You are eligible to per-component build if this list is empty
           why_not_per_component g =
             cuz_buildtype ++ cuz_spec ++ cuz_length ++ cuz_flag
@@ -1827,7 +1829,7 @@ elaborateInstallPlan
               -- for now it's easier to just fallback to legacy-mode when specVersion < 1.8
               -- see, https://github.com/haskell/cabal/issues/4121
               cuz_spec
-                | PD.specVersion pd >= CabalSpecV1_8 = []
+                | PD.specVersion (PD.packageHeader pd) >= CabalSpecV1_8 = []
                 | otherwise = [CuzCabalSpecVersion]
               -- In the odd corner case that a package has no components at all
               -- then keep it as a whole package, since otherwise it turns into
@@ -2129,8 +2131,8 @@ elaborateInstallPlan
               case elabPkgOrComp elab of
                 -- Monolithic mode: all exes of the package
                 ElabPackage _ ->
-                  unUnqualComponentName . PD.exeName
-                    <$> PD.executables (elabPkgDescription elab)
+                  unComponentNameOf
+                    <$> Map.keys (PD.executables (PD.packageComponents (elabPkgDescription elab)))
                 -- Per-component mode: just the selected exe
                 ElabComponent comp ->
                   case fmap
@@ -2317,8 +2319,8 @@ elaborateInstallPlan
               -- package needs to be rebuilt.  (It needs to be done here,
               -- because the ElaboratedConfiguredPackage is where we test
               -- whether or not there have been changes.)
-              TestStanzas -> listToMaybe [v | v <- maybeToList tests, _ <- PD.testSuites elabPkgDescription]
-              BenchStanzas -> listToMaybe [v | v <- maybeToList benchmarks, _ <- PD.benchmarks elabPkgDescription]
+              TestStanzas -> listToMaybe [v | not (null (PD.testSuites (PD.packageComponents elabPkgDescription))), v <- maybeToList tests]
+              BenchStanzas -> listToMaybe [v | not (null (PD.benchmarks (PD.packageComponents elabPkgDescription))), v <- maybeToList benchmarks]
               where
                 tests, benchmarks :: Maybe Bool
                 tests = perPkgOptionMaybe pkgid packageConfigTests
@@ -2360,11 +2362,11 @@ elaborateInstallPlan
             elabBuildPackageDBStack = buildAndRegisterDbs
             elabRegisterPackageDBStack = buildAndRegisterDbs
 
-            elabSetupScriptStyle = packageSetupScriptStyle elabPkgDescription
+            elabSetupScriptStyle = packageSetupScriptStyle (PD.packageHeader elabPkgDescription)
             elabSetupScriptCliVersion =
               packageSetupScriptSpecVersion
                 elabSetupScriptStyle
-                elabPkgDescription
+                (PD.packageHeader elabPkgDescription)
                 libDepGraph
                 deps0
             elabSetupPackageDBStack = buildAndRegisterDbs
@@ -2733,7 +2735,7 @@ matchElabPkg p elab =
       -- test is if the component in question is *buildable.*
       any
         (p . componentName)
-        (Cabal.pkgBuildableComponents (elabPkgDescription elab))
+        (Cabal.pkgBuildableComponents (PD.packageComponents (elabPkgDescription elab)))
 
 -- | Given an 'ElaboratedPlanPackage', generate the mapping from 'PackageName'
 -- and 'ComponentName' to the 'ComponentId' that should be used
@@ -2773,7 +2775,7 @@ mkCCMapping =
                 Map.fromList $
                   map
                     (\comp -> let cn = Cabal.componentName comp in (cn, mk_aid cn))
-                    (Cabal.pkgBuildableComponents (elabPkgDescription elab))
+                    (Cabal.pkgBuildableComponents (PD.packageComponents (elabPkgDescription elab)))
           )
 
 -- | Given an 'ElaboratedPlanPackage', generate the mapping from 'ComponentId'
@@ -2820,12 +2822,14 @@ binDirectories layout config package = case elabBuildStyle package of
       CD.ComponentExe n -> [prettyShow n]
       _ -> []
     ElabPackage _ ->
-      map (prettyShow . PD.exeName)
+      map prettyShow
+        . Map.keys
         . PD.executables
+        . PD.packageComponents
         . elabPkgDescription
         $ package
   where
-    noExecutables = null . PD.executables . elabPkgDescription $ package
+    noExecutables = null . PD.executables . PD.packageComponents . elabPkgDescription $ package
     root =
       distBuildDirectory layout (elabDistDirParams config package)
         </> "build"
@@ -3245,7 +3249,7 @@ availableSourceTargets elab =
   -- the normal buildable targets. (This is done above in 'availableTargets'.)
   --
   [ (packageId elab, cname, fake, target)
-  | component <- pkgComponents (elabPkgDescription elab)
+  | component <- pkgComponents (PD.packageComponents (elabPkgDescription elab))
   , let cname = componentName component
         status = componentAvailableTargetStatus component
         target =
@@ -3822,9 +3826,10 @@ pruneInstallPlanPass2 pkgs =
           -- than package name
           [ ComponentTarget
             ( Cabal.CExeName $
-                packageNameToUnqualComponentName $
-                  packageName $
-                    elabPkgSourceId elab
+                ComponentNameOf $
+                  packageNameToUnqualComponentName $
+                    packageName $
+                      elabPkgSourceId elab
             )
             WholeComponent
           | installedUnitId elab `Set.member` exeDeps
@@ -4003,7 +4008,7 @@ setupHsScriptOptions
         -- version, as all that should matter is the version of Cabal-hooks,
         -- not of Cabal.
         useCabalSpecVersion =
-          if PD.buildType elabPkgDescription == PD.Hooks
+          if PD.buildType (PD.packageHeader elabPkgDescription) == PD.Hooks
             then Nothing
             else Just cliVersion
       , useCompiler = Just pkgConfigCompiler

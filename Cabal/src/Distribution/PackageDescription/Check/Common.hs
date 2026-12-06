@@ -111,7 +111,7 @@ partitionDeps ads ns ds = do
     unqualName :: Dependency -> UnqualComponentName
     unqualName (Dependency n _ nel) =
       case head (toNonEmpty nel) of
-        (LSubLibName ln) -> ln
+        (LSubLibName ln) -> componentNameOfUnqual ln
         _ -> packageNameToUnqualComponentName n
 
 -- PVP dependency check (one warning message per dependency, usually

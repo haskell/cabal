@@ -114,6 +114,7 @@ import Distribution.System
 import Distribution.Types.ComponentRequestedSpec
 import qualified Distribution.Types.LocalBuildConfig as LBC
 import Distribution.Types.PackageDescription (PackageDescription (..))
+import Distribution.Types.PackageHeader (PackageHeader (..))
 import Distribution.Types.PkgconfigVersion
 import Distribution.Utils.Path (getSymbolicPath)
 import Distribution.Version
@@ -408,7 +409,7 @@ elabRequiresRegistration elab =
       -- target actually depends on lib:cpphs.
       build_target
         || ( elabBuildStyle elab == BuildAndInstall
-              && Cabal.hasPublicLib (elabPkgDescription elab)
+              && Cabal.hasPublicLib (Cabal.packageComponents (elabPkgDescription elab))
            )
         -- the next sub-condition below is currently redundant
         -- (see discussion in #5604 for more details), but it's
@@ -432,7 +433,7 @@ elabRequiresRegistration elab =
         else -- Empty build targets mean we build /everything/;
         -- that means we have to look more carefully to see
         -- if there is anything to register
-          Cabal.hasLibs (elabPkgDescription elab)
+          Cabal.hasLibs (Cabal.packageComponents (elabPkgDescription elab))
     -- NB: this means we DO NOT reregister if you just built a
     -- single file
     is_lib_target (ComponentTarget cn WholeComponent) = is_lib cn
@@ -471,7 +472,7 @@ dataDirEnvVarForPackage distDirLayout pkg =
     BuildAndInstall -> Nothing
     BuildInplaceOnly{} ->
       Just
-        ( pkgPathEnvVar (elabPkgDescription pkg) "datadir"
+        ( pkgPathEnvVar (packageHeader (elabPkgDescription pkg)) "datadir"
         , Just dataDirPath
         )
   where
@@ -486,7 +487,7 @@ dataDirEnvVarForPackage distDirLayout pkg =
         "calling dataDirEnvVarForPackage on a not-downloaded repo is an error"
     unpackedPath =
       distUnpackedSrcDirectory distDirLayout $ elabPkgSourceId pkg
-    rawDataDir = getSymbolicPath $ dataDir (elabPkgDescription pkg)
+    rawDataDir = getSymbolicPath $ dataDir (packageHeader (elabPkgDescription pkg))
     pkgDir = srcPath (elabPkgSourceLocation pkg)
     dataDirPath
       | null rawDataDir =

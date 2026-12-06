@@ -141,7 +141,7 @@ toLinkedComponent
         , src_reexports :: [ModuleReexport]
         ) =
           case component of
-            CLib lib ->
+            CLib _ lib ->
               ( signatures lib
               , exposedModules lib
               , reexportedModules lib
@@ -250,7 +250,7 @@ toLinkedComponent
         sig_incls <- traverse convertIncludeU sig_includes_u
         return (shape, incls, sig_incls)
 
-    let isNotLib (CLib _) = False
+    let isNotLib (CLib _ _) = False
         isNotLib _ = True
     when (not (Set.null reqs) && isNotLib component) $
       dieProgress $

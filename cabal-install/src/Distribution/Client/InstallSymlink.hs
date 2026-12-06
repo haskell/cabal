@@ -20,7 +20,11 @@ module Distribution.Client.InstallSymlink
   ) where
 
 import Distribution.Client.Compat.Prelude hiding (ioError)
+
+import qualified Data.Map as Map
 import Prelude ()
+
+import Distribution.Types.ComponentNameOf
 
 import Distribution.Client.InstallPlan (InstallPlan)
 import qualified Distribution.Client.InstallPlan as InstallPlan
@@ -65,7 +69,6 @@ import Distribution.System
 import Distribution.Types.DependencySatisfaction
   ( DependencySatisfaction (..)
   )
-import Distribution.Types.UnqualComponentName
 
 import System.Directory
   ( canonicalizePath
@@ -125,7 +128,7 @@ symlinkBinaries
   -> InstallFlags
   -> InstallPlan
   -> BuildOutcomes
-  -> IO [(PackageIdentifier, UnqualComponentName, FilePath)]
+  -> IO [(PackageIdentifier, ExecutableName, FilePath)]
 symlinkBinaries
   platform
   comp
@@ -165,25 +168,24 @@ symlinkBinaries
                             , privateBinDir </> privateExeName
                             )
                         )
-                | (rpkg, pkg, exe) <- exes
+                | (rpkg, pkg, publicExeName, _) <- exes
                 , let pkgid = packageId pkg
                       -- This is a bit dodgy; probably won't work for Backpack packages
                       ipid = installedUnitId rpkg
-                      publicExeName = PackageDescription.exeName exe
-                      privateExeName = prefix ++ unUnqualComponentName publicExeName ++ suffix
+                      privateExeName = prefix ++ unComponentNameOf publicExeName ++ suffix
                       prefix = substTemplate pkgid ipid prefixTemplate
                       suffix = substTemplate pkgid ipid suffixTemplate
                 ]
     where
       exes =
-        [ (cpkg, pkg, exe)
+        [ (cpkg, pkg, publicExeName, exe)
         | InstallPlan.Configured cpkg <- InstallPlan.toList plan
         , case InstallPlan.lookupBuildOutcome cpkg buildOutcomes of
             Just (Right _success) -> True
             _ -> False
         , let pkg :: PackageDescription
               pkg = pkgDescription cpkg
-        , exe <- PackageDescription.executables pkg
+        , (publicExeName, exe) <- Map.toList (PackageDescription.executables (PackageDescription.packageComponents pkg))
         , PackageDescription.buildable (PackageDescription.buildInfo exe)
         ]
 
@@ -213,7 +215,7 @@ symlinkBinaries
         defaultDirs <-
           InstallDirs.defaultInstallDirs
             (fromFlagOrDefault defaultUserInstall (configUserInstall configFlags))
-            (PackageDescription.hasLibs pkg)
+            (PackageDescription.hasLibs (PackageDescription.packageComponents pkg))
         let templateDirs =
               InstallDirs.combineInstallDirs
                 fromFlagOrDefault

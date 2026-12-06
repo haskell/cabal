@@ -316,104 +316,6 @@ library hasktorch-gpu
             hasktorch-indef-signed (Torch.Indef.Storage as Torch.Indef.Cuda.Short.Storage, Torch.Indef.Storage.Copy as Torch.Indef.Cuda.Short.Storage.Copy, Torch.Indef.Static.Tensor as Torch.Indef.Cuda.Short.Tensor, Torch.Indef.Static.Tensor.Copy as Torch.Indef.Cuda.Short.Tensor.Copy, Torch.Indef.Static.Tensor.Index as Torch.Indef.Cuda.Short.Tensor.Index, Torch.Indef.Static.Tensor.Masked as Torch.Indef.Cuda.Short.Tensor.Masked, Torch.Indef.Static.Tensor.Math as Torch.Indef.Cuda.Short.Tensor.Math, Torch.Indef.Static.Tensor.Math.Compare as Torch.Indef.Cuda.Short.Tensor.Math.Compare, Torch.Indef.Static.Tensor.Math.CompareT as Torch.Indef.Cuda.Short.Tensor.Math.CompareT, Torch.Indef.Static.Tensor.Math.Pairwise as Torch.Indef.Cuda.Short.Tensor.Math.Pairwise, Torch.Indef.Static.Tensor.Math.Pointwise as Torch.Indef.Cuda.Short.Tensor.Math.Pointwise, Torch.Indef.Static.Tensor.Math.Reduce as Torch.Indef.Cuda.Short.Tensor.Math.Reduce, Torch.Indef.Static.Tensor.Math.Scan as Torch.Indef.Cuda.Short.Tensor.Math.Scan, Torch.Indef.Static.Tensor.Mode as Torch.Indef.Cuda.Short.Tensor.Mode, Torch.Indef.Static.Tensor.ScatterGather as Torch.Indef.Cuda.Short.Tensor.ScatterGather, Torch.Indef.Static.Tensor.Sort as Torch.Indef.Cuda.Short.Tensor.Sort, Torch.Indef.Static.Tensor.TopK as Torch.Indef.Cuda.Short.Tensor.TopK, Torch.Indef.Dynamic.Tensor as Torch.Indef.Cuda.Short.Dynamic.Tensor, Torch.Indef.Dynamic.Tensor.Copy as Torch.Indef.Cuda.Short.Dynamic.Tensor.Copy, Torch.Indef.Dynamic.Tensor.Index as Torch.Indef.Cuda.Short.Dynamic.Tensor.Index, Torch.Indef.Dynamic.Tensor.Masked as Torch.Indef.Cuda.Short.Dynamic.Tensor.Masked, Torch.Indef.Dynamic.Tensor.Math as Torch.Indef.Cuda.Short.Dynamic.Tensor.Math, Torch.Indef.Dynamic.Tensor.Math.Compare as Torch.Indef.Cuda.Short.Dynamic.Tensor.Math.Compare, Torch.Indef.Dynamic.Tensor.Math.CompareT as Torch.Indef.Cuda.Short.Dynamic.Tensor.Math.CompareT, Torch.Indef.Dynamic.Tensor.Math.Pairwise as Torch.Indef.Cuda.Short.Dynamic.Tensor.Math.Pairwise, Torch.Indef.Dynamic.Tensor.Math.Pointwise as Torch.Indef.Cuda.Short.Dynamic.Tensor.Math.Pointwise, Torch.Indef.Dynamic.Tensor.Math.Reduce as Torch.Indef.Cuda.Short.Dynamic.Tensor.Math.Reduce, Torch.Indef.Dynamic.Tensor.Math.Scan as Torch.Indef.Cuda.Short.Dynamic.Tensor.Math.Scan, Torch.Indef.Dynamic.Tensor.Mode as Torch.Indef.Cuda.Short.Dynamic.Tensor.Mode, Torch.Indef.Dynamic.Tensor.ScatterGather as Torch.Indef.Cuda.Short.Dynamic.Tensor.ScatterGather, Torch.Indef.Dynamic.Tensor.Sort as Torch.Indef.Cuda.Short.Dynamic.Tensor.Sort, Torch.Indef.Dynamic.Tensor.TopK as Torch.Indef.Cuda.Short.Dynamic.Tensor.TopK, Torch.Indef.Types as Torch.Cuda.Short.Types, Torch.Indef.Index as Torch.Cuda.Short.Index, Torch.Indef.Mask as Torch.Cuda.Short.Mask, Torch.Indef.Static.Tensor.Math.Pointwise.Signed as Torch.Indef.Cuda.Short.Tensor.Math.Pointwise.Signed, Torch.Indef.Dynamic.Tensor.Math.Pointwise.Signed as Torch.Indef.Cuda.Short.Dynamic.Tensor.Math.Pointwise.Signed) requires (Torch.Sig.Index.Tensor as Torch.FFI.THC.Long.Tensor, Torch.Sig.Index.TensorFree as Torch.FFI.THC.Long.Tensor, Torch.Sig.Mask.Tensor as Torch.FFI.THC.Byte.Tensor, Torch.Sig.Mask.TensorFree as Torch.FFI.THC.Byte.Tensor, Torch.Sig.Mask.MathReduce as Torch.FFI.THC.Byte.TensorMathReduce, Torch.Sig.State as Torch.FFI.THC.State, Torch.Sig.Types.Global as Torch.Types.THC, Torch.Sig.Types as Torch.Types.THC.Short, Torch.Sig.Storage as Torch.FFI.THC.Short.Storage, Torch.Sig.Storage.Copy as Torch.FFI.THC.Short.StorageCopy, Torch.Sig.Storage.Memory as Torch.FFI.THC.Short.Storage, Torch.Sig.Tensor as Torch.FFI.THC.Short.Tensor, Torch.Sig.Tensor.Copy as Torch.FFI.THC.Short.TensorCopy, Torch.Sig.Tensor.Memory as Torch.FFI.THC.Short.Tensor, Torch.Sig.Tensor.Index as Torch.FFI.THC.Short.TensorIndex, Torch.Sig.Tensor.Masked as Torch.FFI.THC.Short.TensorMasked, Torch.Sig.Tensor.Math as Torch.FFI.THC.Short.TensorMath, Torch.Sig.Tensor.Math.Compare as Torch.FFI.THC.Short.TensorMathCompare, Torch.Sig.Tensor.Math.CompareT as Torch.FFI.THC.Short.TensorMathCompareT, Torch.Sig.Tensor.Math.Pairwise as Torch.FFI.THC.Short.TensorMathPairwise, Torch.Sig.Tensor.Math.Pointwise as Torch.FFI.THC.Short.TensorMathPointwise, Torch.Sig.Tensor.Math.Reduce as Torch.FFI.THC.Short.TensorMathReduce, Torch.Sig.Tensor.Math.Scan as Torch.FFI.THC.Short.TensorMathScan, Torch.Sig.Tensor.Mode as Torch.FFI.THC.Short.TensorMode, Torch.Sig.Tensor.ScatterGather as Torch.FFI.THC.Short.TensorScatterGather, Torch.Sig.Tensor.Sort as Torch.FFI.THC.Short.TensorSort, Torch.Sig.Tensor.TopK as Torch.FFI.THC.Short.TensorTopK, Torch.Sig.Tensor.Math.Pointwise.Signed as Torch.FFI.THC.Short.TensorMathPointwise),
             hasktorch-indef-signed (Torch.Indef.Storage as Torch.Indef.Cuda.Int.Storage, Torch.Indef.Storage.Copy as Torch.Indef.Cuda.Int.Storage.Copy, Torch.Indef.Static.Tensor as Torch.Indef.Cuda.Int.Tensor, Torch.Indef.Static.Tensor.Copy as Torch.Indef.Cuda.Int.Tensor.Copy, Torch.Indef.Static.Tensor.Index as Torch.Indef.Cuda.Int.Tensor.Index, Torch.Indef.Static.Tensor.Masked as Torch.Indef.Cuda.Int.Tensor.Masked, Torch.Indef.Static.Tensor.Math as Torch.Indef.Cuda.Int.Tensor.Math, Torch.Indef.Static.Tensor.Math.Compare as Torch.Indef.Cuda.Int.Tensor.Math.Compare, Torch.Indef.Static.Tensor.Math.CompareT as Torch.Indef.Cuda.Int.Tensor.Math.CompareT, Torch.Indef.Static.Tensor.Math.Pairwise as Torch.Indef.Cuda.Int.Tensor.Math.Pairwise, Torch.Indef.Static.Tensor.Math.Pointwise as Torch.Indef.Cuda.Int.Tensor.Math.Pointwise, Torch.Indef.Static.Tensor.Math.Reduce as Torch.Indef.Cuda.Int.Tensor.Math.Reduce, Torch.Indef.Static.Tensor.Math.Scan as Torch.Indef.Cuda.Int.Tensor.Math.Scan, Torch.Indef.Static.Tensor.Mode as Torch.Indef.Cuda.Int.Tensor.Mode, Torch.Indef.Static.Tensor.ScatterGather as Torch.Indef.Cuda.Int.Tensor.ScatterGather, Torch.Indef.Static.Tensor.Sort as Torch.Indef.Cuda.Int.Tensor.Sort, Torch.Indef.Static.Tensor.TopK as Torch.Indef.Cuda.Int.Tensor.TopK, Torch.Indef.Dynamic.Tensor as Torch.Indef.Cuda.Int.Dynamic.Tensor, Torch.Indef.Dynamic.Tensor.Copy as Torch.Indef.Cuda.Int.Dynamic.Tensor.Copy, Torch.Indef.Dynamic.Tensor.Index as Torch.Indef.Cuda.Int.Dynamic.Tensor.Index, Torch.Indef.Dynamic.Tensor.Masked as Torch.Indef.Cuda.Int.Dynamic.Tensor.Masked, Torch.Indef.Dynamic.Tensor.Math as Torch.Indef.Cuda.Int.Dynamic.Tensor.Math, Torch.Indef.Dynamic.Tensor.Math.Compare as Torch.Indef.Cuda.Int.Dynamic.Tensor.Math.Compare, Torch.Indef.Dynamic.Tensor.Math.CompareT as Torch.Indef.Cuda.Int.Dynamic.Tensor.Math.CompareT, Torch.Indef.Dynamic.Tensor.Math.Pairwise as Torch.Indef.Cuda.Int.Dynamic.Tensor.Math.Pairwise, Torch.Indef.Dynamic.Tensor.Math.Pointwise as Torch.Indef.Cuda.Int.Dynamic.Tensor.Math.Pointwise, Torch.Indef.Dynamic.Tensor.Math.Reduce as Torch.Indef.Cuda.Int.Dynamic.Tensor.Math.Reduce, Torch.Indef.Dynamic.Tensor.Math.Scan as Torch.Indef.Cuda.Int.Dynamic.Tensor.Math.Scan, Torch.Indef.Dynamic.Tensor.Mode as Torch.Indef.Cuda.Int.Dynamic.Tensor.Mode, Torch.Indef.Dynamic.Tensor.ScatterGather as Torch.Indef.Cuda.Int.Dynamic.Tensor.ScatterGather, Torch.Indef.Dynamic.Tensor.Sort as Torch.Indef.Cuda.Int.Dynamic.Tensor.Sort, Torch.Indef.Dynamic.Tensor.TopK as Torch.Indef.Cuda.Int.Dynamic.Tensor.TopK, Torch.Indef.Types as Torch.Cuda.Int.Types, Torch.Indef.Index as Torch.Cuda.Int.Index, Torch.Indef.Mask as Torch.Cuda.Int.Mask, Torch.Indef.Static.Tensor.Math.Pointwise.Signed as Torch.Indef.Cuda.Int.Tensor.Math.Pointwise.Signed, Torch.Indef.Dynamic.Tensor.Math.Pointwise.Signed as Torch.Indef.Cuda.Int.Dynamic.Tensor.Math.Pointwise.Signed) requires (Torch.Sig.Index.Tensor as Torch.FFI.THC.Long.Tensor, Torch.Sig.Index.TensorFree as Torch.FFI.THC.Long.Tensor, Torch.Sig.Mask.Tensor as Torch.FFI.THC.Byte.Tensor, Torch.Sig.Mask.TensorFree as Torch.FFI.THC.Byte.Tensor, Torch.Sig.Mask.MathReduce as Torch.FFI.THC.Byte.TensorMathReduce, Torch.Sig.State as Torch.FFI.THC.State, Torch.Sig.Types.Global as Torch.Types.THC, Torch.Sig.Types as Torch.Types.THC.Int, Torch.Sig.Storage as Torch.FFI.THC.Int.Storage, Torch.Sig.Storage.Copy as Torch.FFI.THC.Int.StorageCopy, Torch.Sig.Storage.Memory as Torch.FFI.THC.Int.Storage, Torch.Sig.Tensor as Torch.FFI.THC.Int.Tensor, Torch.Sig.Tensor.Copy as Torch.FFI.THC.Int.TensorCopy, Torch.Sig.Tensor.Memory as Torch.FFI.THC.Int.Tensor, Torch.Sig.Tensor.Index as Torch.FFI.THC.Int.TensorIndex, Torch.Sig.Tensor.Masked as Torch.FFI.THC.Int.TensorMasked, Torch.Sig.Tensor.Math as Torch.FFI.THC.Int.TensorMath, Torch.Sig.Tensor.Math.Compare as Torch.FFI.THC.Int.TensorMathCompare, Torch.Sig.Tensor.Math.CompareT as Torch.FFI.THC.Int.TensorMathCompareT, Torch.Sig.Tensor.Math.Pairwise as Torch.FFI.THC.Int.TensorMathPairwise, Torch.Sig.Tensor.Math.Pointwise as Torch.FFI.THC.Int.TensorMathPointwise, Torch.Sig.Tensor.Math.Reduce as Torch.FFI.THC.Int.TensorMathReduce, Torch.Sig.Tensor.Math.Scan as Torch.FFI.THC.Int.TensorMathScan, Torch.Sig.Tensor.Mode as Torch.FFI.THC.Int.TensorMode, Torch.Sig.Tensor.ScatterGather as Torch.FFI.THC.Int.TensorScatterGather, Torch.Sig.Tensor.Sort as Torch.FFI.THC.Int.TensorSort, Torch.Sig.Tensor.TopK as Torch.FFI.THC.Int.TensorTopK, Torch.Sig.Tensor.Math.Pointwise.Signed as Torch.FFI.THC.Int.TensorMathPointwise)
 
-library hasktorch-indef-unsigned
-    reexported-modules:
-        Torch.Indef.Index,
-        Torch.Indef.Mask,
-        Torch.Indef.Types,
-        Torch.Indef.Storage,
-        Torch.Indef.Storage.Copy,
-        Torch.Indef.Dynamic.Print,
-        Torch.Indef.Dynamic.Tensor,
-        Torch.Indef.Dynamic.Tensor.Copy,
-        Torch.Indef.Dynamic.Tensor.Index,
-        Torch.Indef.Dynamic.Tensor.Masked,
-        Torch.Indef.Dynamic.Tensor.Math,
-        Torch.Indef.Dynamic.Tensor.Math.Compare,
-        Torch.Indef.Dynamic.Tensor.Math.CompareT,
-        Torch.Indef.Dynamic.Tensor.Math.Pairwise,
-        Torch.Indef.Dynamic.Tensor.Math.Pointwise,
-        Torch.Indef.Dynamic.Tensor.Math.Reduce,
-        Torch.Indef.Dynamic.Tensor.Math.Scan,
-        Torch.Indef.Dynamic.Tensor.Mode,
-        Torch.Indef.Dynamic.Tensor.ScatterGather,
-        Torch.Indef.Dynamic.Tensor.Sort,
-        Torch.Indef.Dynamic.Tensor.TopK,
-        Torch.Indef.Static.Tensor,
-        Torch.Indef.Static.Tensor.Copy,
-        Torch.Indef.Static.Tensor.Index,
-        Torch.Indef.Static.Tensor.Masked,
-        Torch.Indef.Static.Tensor.Math,
-        Torch.Indef.Static.Tensor.Math.Compare,
-        Torch.Indef.Static.Tensor.Math.CompareT,
-        Torch.Indef.Static.Tensor.Math.Pairwise,
-        Torch.Indef.Static.Tensor.Math.Pointwise,
-        Torch.Indef.Static.Tensor.Math.Reduce,
-        Torch.Indef.Static.Tensor.Math.Scan,
-        Torch.Indef.Static.Tensor.Mode,
-        Torch.Indef.Static.Tensor.ScatterGather,
-        Torch.Indef.Static.Tensor.Sort,
-        Torch.Indef.Static.Tensor.TopK
-
-    default-language:   Haskell2010
-    build-depends:
-        base (==4.7 || >4.7) && <5,
-        hasktorch-signatures-partial (==0.0.1 || >0.0.1) && <0.0.2,
-        hasktorch-indef
-
-    mixins:
-        hasktorch-indef requires (Torch.Sig.NN as Torch.Undefined.NN, Torch.Sig.Types.NN as Torch.Undefined.Types.NN, Torch.Sig.Tensor.Math.Blas as Torch.Undefined.Tensor.Math.Blas, Torch.Sig.Tensor.Math.Floating as Torch.Undefined.Tensor.Math.Floating, Torch.Sig.Tensor.Math.Lapack as Torch.Undefined.Tensor.Math.Lapack, Torch.Sig.Tensor.Math.Pointwise.Signed as Torch.Undefined.Tensor.Math.Pointwise.Signed, Torch.Sig.Tensor.Math.Pointwise.Floating as Torch.Undefined.Tensor.Math.Pointwise.Floating, Torch.Sig.Tensor.Math.Reduce.Floating as Torch.Undefined.Tensor.Math.Reduce.Floating, Torch.Sig.Tensor.Math.Random.TH as Torch.Undefined.Tensor.Math.Random.TH, Torch.Sig.Tensor.Random.TH as Torch.Undefined.Tensor.Random.TH, Torch.Sig.Tensor.Random.THC as Torch.Undefined.Tensor.Random.THC)
-
-library hasktorch-indef-signed
-    reexported-modules:
-        Torch.Indef.Index,
-        Torch.Indef.Mask,
-        Torch.Indef.Types,
-        Torch.Indef.Storage,
-        Torch.Indef.Storage.Copy,
-        Torch.Indef.Dynamic.Print,
-        Torch.Indef.Dynamic.Tensor,
-        Torch.Indef.Dynamic.Tensor.Copy,
-        Torch.Indef.Dynamic.Tensor.Index,
-        Torch.Indef.Dynamic.Tensor.Masked,
-        Torch.Indef.Dynamic.Tensor.Math,
-        Torch.Indef.Dynamic.Tensor.Math.Compare,
-        Torch.Indef.Dynamic.Tensor.Math.CompareT,
-        Torch.Indef.Dynamic.Tensor.Math.Pairwise,
-        Torch.Indef.Dynamic.Tensor.Math.Pointwise,
-        Torch.Indef.Dynamic.Tensor.Math.Reduce,
-        Torch.Indef.Dynamic.Tensor.Math.Scan,
-        Torch.Indef.Dynamic.Tensor.Mode,
-        Torch.Indef.Dynamic.Tensor.ScatterGather,
-        Torch.Indef.Dynamic.Tensor.Sort,
-        Torch.Indef.Dynamic.Tensor.TopK,
-        Torch.Indef.Static.Tensor,
-        Torch.Indef.Static.Tensor.Copy,
-        Torch.Indef.Static.Tensor.Index,
-        Torch.Indef.Static.Tensor.Masked,
-        Torch.Indef.Static.Tensor.Math,
-        Torch.Indef.Static.Tensor.Math.Compare,
-        Torch.Indef.Static.Tensor.Math.CompareT,
-        Torch.Indef.Static.Tensor.Math.Pairwise,
-        Torch.Indef.Static.Tensor.Math.Pointwise,
-        Torch.Indef.Static.Tensor.Math.Reduce,
-        Torch.Indef.Static.Tensor.Math.Scan,
-        Torch.Indef.Static.Tensor.Mode,
-        Torch.Indef.Static.Tensor.ScatterGather,
-        Torch.Indef.Static.Tensor.Sort,
-        Torch.Indef.Static.Tensor.TopK,
-        Torch.Indef.Static.Tensor.Math.Pointwise.Signed,
-        Torch.Indef.Dynamic.Tensor.Math.Pointwise.Signed
-
-    default-language:   Haskell2010
-    build-depends:
-        base (==4.7 || >4.7) && <5,
-        hasktorch-signatures-partial (==0.0.1 || >0.0.1) && <0.0.2,
-        hasktorch-indef
-
-    mixins:
-        hasktorch-indef requires (Torch.Sig.NN as Torch.Undefined.NN, Torch.Sig.Types.NN as Torch.Undefined.Types.NN, Torch.Sig.Tensor.Math.Blas as Torch.Undefined.Tensor.Math.Blas, Torch.Sig.Tensor.Math.Floating as Torch.Undefined.Tensor.Math.Floating, Torch.Sig.Tensor.Math.Lapack as Torch.Undefined.Tensor.Math.Lapack, Torch.Sig.Tensor.Math.Pointwise.Floating as Torch.Undefined.Tensor.Math.Pointwise.Floating, Torch.Sig.Tensor.Math.Reduce.Floating as Torch.Undefined.Tensor.Math.Reduce.Floating, Torch.Sig.Tensor.Math.Random.TH as Torch.Undefined.Tensor.Math.Random.TH, Torch.Sig.Tensor.Random.TH as Torch.Undefined.Tensor.Random.TH, Torch.Sig.Tensor.Random.THC as Torch.Undefined.Tensor.Random.THC)
-
 library hasktorch-indef-floating
     reexported-modules:
         Torch.Indef.Index,
@@ -496,6 +398,112 @@ library hasktorch-indef-floating
         hasktorch-indef,
         hasktorch-signatures-partial (==0.0.1 || >0.0.1) && <0.0.2
 
+library hasktorch-indef-signed
+    reexported-modules:
+        Torch.Indef.Index,
+        Torch.Indef.Mask,
+        Torch.Indef.Types,
+        Torch.Indef.Storage,
+        Torch.Indef.Storage.Copy,
+        Torch.Indef.Dynamic.Print,
+        Torch.Indef.Dynamic.Tensor,
+        Torch.Indef.Dynamic.Tensor.Copy,
+        Torch.Indef.Dynamic.Tensor.Index,
+        Torch.Indef.Dynamic.Tensor.Masked,
+        Torch.Indef.Dynamic.Tensor.Math,
+        Torch.Indef.Dynamic.Tensor.Math.Compare,
+        Torch.Indef.Dynamic.Tensor.Math.CompareT,
+        Torch.Indef.Dynamic.Tensor.Math.Pairwise,
+        Torch.Indef.Dynamic.Tensor.Math.Pointwise,
+        Torch.Indef.Dynamic.Tensor.Math.Reduce,
+        Torch.Indef.Dynamic.Tensor.Math.Scan,
+        Torch.Indef.Dynamic.Tensor.Mode,
+        Torch.Indef.Dynamic.Tensor.ScatterGather,
+        Torch.Indef.Dynamic.Tensor.Sort,
+        Torch.Indef.Dynamic.Tensor.TopK,
+        Torch.Indef.Static.Tensor,
+        Torch.Indef.Static.Tensor.Copy,
+        Torch.Indef.Static.Tensor.Index,
+        Torch.Indef.Static.Tensor.Masked,
+        Torch.Indef.Static.Tensor.Math,
+        Torch.Indef.Static.Tensor.Math.Compare,
+        Torch.Indef.Static.Tensor.Math.CompareT,
+        Torch.Indef.Static.Tensor.Math.Pairwise,
+        Torch.Indef.Static.Tensor.Math.Pointwise,
+        Torch.Indef.Static.Tensor.Math.Reduce,
+        Torch.Indef.Static.Tensor.Math.Scan,
+        Torch.Indef.Static.Tensor.Mode,
+        Torch.Indef.Static.Tensor.ScatterGather,
+        Torch.Indef.Static.Tensor.Sort,
+        Torch.Indef.Static.Tensor.TopK,
+        Torch.Indef.Static.Tensor.Math.Pointwise.Signed,
+        Torch.Indef.Dynamic.Tensor.Math.Pointwise.Signed
+
+    default-language:   Haskell2010
+    build-depends:
+        base (==4.7 || >4.7) && <5,
+        hasktorch-signatures-partial (==0.0.1 || >0.0.1) && <0.0.2,
+        hasktorch-indef
+
+    mixins:
+        hasktorch-indef requires (Torch.Sig.NN as Torch.Undefined.NN, Torch.Sig.Types.NN as Torch.Undefined.Types.NN, Torch.Sig.Tensor.Math.Blas as Torch.Undefined.Tensor.Math.Blas, Torch.Sig.Tensor.Math.Floating as Torch.Undefined.Tensor.Math.Floating, Torch.Sig.Tensor.Math.Lapack as Torch.Undefined.Tensor.Math.Lapack, Torch.Sig.Tensor.Math.Pointwise.Floating as Torch.Undefined.Tensor.Math.Pointwise.Floating, Torch.Sig.Tensor.Math.Reduce.Floating as Torch.Undefined.Tensor.Math.Reduce.Floating, Torch.Sig.Tensor.Math.Random.TH as Torch.Undefined.Tensor.Math.Random.TH, Torch.Sig.Tensor.Random.TH as Torch.Undefined.Tensor.Random.TH, Torch.Sig.Tensor.Random.THC as Torch.Undefined.Tensor.Random.THC)
+
+library hasktorch-indef-unsigned
+    reexported-modules:
+        Torch.Indef.Index,
+        Torch.Indef.Mask,
+        Torch.Indef.Types,
+        Torch.Indef.Storage,
+        Torch.Indef.Storage.Copy,
+        Torch.Indef.Dynamic.Print,
+        Torch.Indef.Dynamic.Tensor,
+        Torch.Indef.Dynamic.Tensor.Copy,
+        Torch.Indef.Dynamic.Tensor.Index,
+        Torch.Indef.Dynamic.Tensor.Masked,
+        Torch.Indef.Dynamic.Tensor.Math,
+        Torch.Indef.Dynamic.Tensor.Math.Compare,
+        Torch.Indef.Dynamic.Tensor.Math.CompareT,
+        Torch.Indef.Dynamic.Tensor.Math.Pairwise,
+        Torch.Indef.Dynamic.Tensor.Math.Pointwise,
+        Torch.Indef.Dynamic.Tensor.Math.Reduce,
+        Torch.Indef.Dynamic.Tensor.Math.Scan,
+        Torch.Indef.Dynamic.Tensor.Mode,
+        Torch.Indef.Dynamic.Tensor.ScatterGather,
+        Torch.Indef.Dynamic.Tensor.Sort,
+        Torch.Indef.Dynamic.Tensor.TopK,
+        Torch.Indef.Static.Tensor,
+        Torch.Indef.Static.Tensor.Copy,
+        Torch.Indef.Static.Tensor.Index,
+        Torch.Indef.Static.Tensor.Masked,
+        Torch.Indef.Static.Tensor.Math,
+        Torch.Indef.Static.Tensor.Math.Compare,
+        Torch.Indef.Static.Tensor.Math.CompareT,
+        Torch.Indef.Static.Tensor.Math.Pairwise,
+        Torch.Indef.Static.Tensor.Math.Pointwise,
+        Torch.Indef.Static.Tensor.Math.Reduce,
+        Torch.Indef.Static.Tensor.Math.Scan,
+        Torch.Indef.Static.Tensor.Mode,
+        Torch.Indef.Static.Tensor.ScatterGather,
+        Torch.Indef.Static.Tensor.Sort,
+        Torch.Indef.Static.Tensor.TopK
+
+    default-language:   Haskell2010
+    build-depends:
+        base (==4.7 || >4.7) && <5,
+        hasktorch-signatures-partial (==0.0.1 || >0.0.1) && <0.0.2,
+        hasktorch-indef
+
+    mixins:
+        hasktorch-indef requires (Torch.Sig.NN as Torch.Undefined.NN, Torch.Sig.Types.NN as Torch.Undefined.Types.NN, Torch.Sig.Tensor.Math.Blas as Torch.Undefined.Tensor.Math.Blas, Torch.Sig.Tensor.Math.Floating as Torch.Undefined.Tensor.Math.Floating, Torch.Sig.Tensor.Math.Lapack as Torch.Undefined.Tensor.Math.Lapack, Torch.Sig.Tensor.Math.Pointwise.Signed as Torch.Undefined.Tensor.Math.Pointwise.Signed, Torch.Sig.Tensor.Math.Pointwise.Floating as Torch.Undefined.Tensor.Math.Pointwise.Floating, Torch.Sig.Tensor.Math.Reduce.Floating as Torch.Undefined.Tensor.Math.Reduce.Floating, Torch.Sig.Tensor.Math.Random.TH as Torch.Undefined.Tensor.Math.Random.TH, Torch.Sig.Tensor.Random.TH as Torch.Undefined.Tensor.Random.TH, Torch.Sig.Tensor.Random.THC as Torch.Undefined.Tensor.Random.THC)
+
+executable isdefinite
+    main-is:          Noop.hs
+    hs-source-dirs:   exe
+    default-language: Haskell2010
+    build-depends:
+        base (==4.7 || >4.7) && <5,
+        hasktorch
+
 executable isdefinite-cpu
     main-is:          Noop.hs
     hs-source-dirs:   exe
@@ -511,14 +519,6 @@ executable isdefinite-gpu
     build-depends:
         base (==4.7 || >4.7) && <5,
         hasktorch-gpu
-
-executable isdefinite
-    main-is:          Noop.hs
-    hs-source-dirs:   exe
-    default-language: Haskell2010
-    build-depends:
-        base (==4.7 || >4.7) && <5,
-        hasktorch
 
 executable memcheck
     main-is:          Memcheck.hs

@@ -129,7 +129,9 @@ library
     Distribution.Types.BuildType
     Distribution.Types.Component
     Distribution.Types.ComponentId
+    Distribution.Types.ComponentKind
     Distribution.Types.ComponentName
+    Distribution.Types.ComponentNameOf
     Distribution.Types.ComponentRequestedSpec
     Distribution.Types.CondTree
     Distribution.Types.Condition
@@ -168,8 +170,12 @@ library
     Distribution.Types.ModuleRenaming
     Distribution.Types.MungedPackageId
     Distribution.Types.MungedPackageName
+    Distribution.Types.PackageComponents
+    Distribution.Types.PackageComponents.Lens
     Distribution.Types.PackageDescription
     Distribution.Types.PackageDescription.Lens
+    Distribution.Types.PackageHeader
+    Distribution.Types.PackageHeader.Lens
     Distribution.Types.PackageId
     Distribution.Types.PackageId.Lens
     Distribution.Types.PackageName
