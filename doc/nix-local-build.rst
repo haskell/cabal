@@ -280,6 +280,17 @@ this folder (the most important two are first):
     .. todo::
 
         Document JSON schema (including version history of schema)
+``plan-targets.json`` (JSON)
+    Which units of ``plan.json`` the most recent command needed.
+    ``plan.json`` describes the plan for the whole project, and is only
+    written when the plan changes. Each command that selects targets, such as
+    ``cabal build``, ``cabal test`` or ``cabal run``, needs only part of the
+    plan, and writes ``plan-targets.json``, even with ``--dry-run``. For
+    example, after ``cabal build lib:p``, it has only ``p``'s library and the
+    units that the library depends on. It has two fields. ``targets`` lists
+    the unit ids of the command's targets, and ``units`` lists the unit ids of
+    every unit that the command needed, including the pre-existing ones. Each
+    unit id is the ``id`` of a unit in ``plan.json``.
 
 
 Note that every package also has a local cache managed by the Cabal
