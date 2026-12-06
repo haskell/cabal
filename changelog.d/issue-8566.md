@@ -1,7 +1,7 @@
 ---
 synopsis: Clearer error message for an invalid `--constraint` argument
 packages: [cabal-install]
-prs: 0000
+prs: 12706
 issues: [8566]
 ---
 
