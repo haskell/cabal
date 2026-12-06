@@ -4,7 +4,10 @@ module UnitTests.Distribution.Types.GenericPackageDescription where
 
 import Prelude ()
 import Distribution.Compat.Prelude.Internal
+import Distribution.Types.CondTree
+import Distribution.Types.ConfVar
 import Distribution.Types.GenericPackageDescription
+import Distribution.Types.PackageComponents
 
 import Test.Tasty
 import Test.Tasty.HUnit
@@ -17,15 +20,22 @@ tests =
 
 gpdFields :: [(String, GenericPackageDescription -> GenericPackageDescription)]
 gpdFields =
-  [ ("packageDescription", \gpd -> gpd { packageDescription = undefined })
+  [ ("gpdPackageHeader",   \gpd -> gpd { gpdPackageHeader   = undefined })
   , ("genPackageFlags",    \gpd -> gpd { genPackageFlags    = undefined })
-  , ("condLibrary",        \gpd -> gpd { condLibrary        = undefined })
-  , ("condSubLibraries",   \gpd -> gpd { condSubLibraries   = undefined })
-  , ("condForeignLibs",    \gpd -> gpd { condForeignLibs    = undefined })
-  , ("condExecutables",    \gpd -> gpd { condExecutables    = undefined })
-  , ("condTestSuites",     \gpd -> gpd { condTestSuites     = undefined })
-  , ("condBenchmarks",     \gpd -> gpd { condBenchmarks     = undefined })
+  , ("gpdComponents",      \gpd -> gpd { gpdComponents      = undefined })
+  , ("library",            comps $ \c -> c { library          = undefined })
+  , ("subLibraries",       comps $ \c -> c { subLibraries     = undefined })
+  , ("foreignLibs",        comps $ \c -> c { foreignLibs      = undefined })
+  , ("executables",        comps $ \c -> c { executables      = undefined })
+  , ("testSuites",         comps $ \c -> c { testSuites       = undefined })
+  , ("benchmarks",         comps $ \c -> c { benchmarks       = undefined })
   ]
+
+-- | Modify the components of a package.
+comps
+  :: (PackageComponents (CondTree ConfVar) -> PackageComponents (CondTree ConfVar))
+  -> GenericPackageDescription -> GenericPackageDescription
+comps f gpd = gpd { gpdComponents = f (gpdComponents gpd) }
 
 gpdDeepseq :: Assertion
 gpdDeepseq = sequence_

@@ -29,6 +29,7 @@ init: ## Set up git hooks and ignored revisions.
 FORMAT_DIRS := \
 	Cabal \
 	Cabal-syntax \
+	Cabal-syntax-backpack \
 	Cabal-tests/exes \
 	cabal-install \
 	cabal-testsuite/src \
