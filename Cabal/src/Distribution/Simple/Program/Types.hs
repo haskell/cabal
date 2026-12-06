@@ -17,6 +17,7 @@ module Distribution.Simple.Program.Types
     Program (..)
   , ProgramSearchPath
   , ProgramSearchPathEntry (..)
+  , ToolchainProgramNames
 
     -- * Configured program and related functions
   , ConfiguredProgram (..)
@@ -75,6 +76,14 @@ instance Show Program where
 
 type ProgArg = String
 
+-- | The names of the programs in a compiler's toolchain. These are programs
+-- associated with the compiler that must be the same for packages built
+-- together.
+--
+-- Usually, this consists of @hc@, @hc-pkg@, and a C compiler. Other tools are
+-- common as well (e.g. @ar@, @ld@).
+type ToolchainProgramNames = Set String
+
 -- | A search path to use when locating executables. This is analogous
 -- to the unix @$PATH@ or win32 @%PATH%@ but with the ability to use
 -- the system default method for finding executables ('findExecutable' which
@@ -83,9 +92,11 @@ type ProgArg = String
 --
 -- The default to use is @[ProgSearchPathDefault]@ but you can add extra dirs
 -- either before, after or instead of the default, e.g. here we add an extra
--- dir to search after the usual ones.
+-- dir to search before the usual ones.
 --
--- > ['ProgramSearchPathDefault', 'ProgramSearchPathDir' dir]
+-- > ['ProgramSearchPathDir' dir, 'ProgramSearchPathDefault']
+--
+-- See Note [Program search paths] in "Distribution.Simple.Configure".
 --
 -- We also use this path to set the environment when running child processes.
 --
