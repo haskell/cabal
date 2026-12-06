@@ -890,6 +890,13 @@ build are executed.
     Install only the dependencies necessary to build the given packages.
     Not accepted by the ``repl`` command.
 
+    A package that depends on one of the given packages is not built either,
+    even if it is also a dependency of one of them. For example, if a local
+    package ``top`` depends on a package ``middle`` from Hackage, and
+    ``middle`` depends on another local package ``bottom``, then
+    ``cabal build all --only-dependencies`` builds neither ``bottom`` nor
+    ``middle``, because ``middle`` can't be built until ``bottom`` has been.
+
 .. tip::
 
     ``--dependencies-only`` is a synonym for ``--only-dependencies`` but the
