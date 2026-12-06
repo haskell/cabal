@@ -433,13 +433,14 @@ describe the package as a whole:
     are:
 
      - ``Simple``: use the standard ``Distribution.Simple`` build system.
-     - ``Configure``: use ``defaultUserHooks``, including its ``configure``
-       step to generate additional build information.
+     - ``Configure``: like ``Simple``, but runs the package's ``configure``
+       script first, which can write a ``.buildinfo`` file; see
+       `system-dependent parameters`_.
      - ``Custom``: use the package's own ``Setup.hs`` or ``Setup.lhs``.
-     - ``Hooks``: use the setup hooks interface; requires
+     - ``Hooks``: use the :ref:`setup hooks interface <setup-hooks>`; requires
        :pkg-field:`cabal-version` 3.14 or later.
-     - ``Make``: legacy build type retained when parsing older package
-       descriptions; it is no longer functional.
+     - ``Make``: legacy build type accepted only below
+       :pkg-field:`cabal-version` 3.18; from 3.18 onward it is a parse error.
 
     For compatibility with :pkg-field:`cabal-version` 1.18 and earlier,
     ``Default`` is parsed as ``Custom``.
