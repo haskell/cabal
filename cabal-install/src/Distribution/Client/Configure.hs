@@ -100,7 +100,6 @@ import Distribution.Simple.Setup
   , ConfigFlags (..)
   , flagToMaybe
   , fromFlagOrDefault
-  , maybeToFlag
   , toFlag
   )
 import Distribution.Simple.Utils as Utils
@@ -203,7 +202,6 @@ configure
           (setupScriptOptions installedPkgIndex Nothing)
           Nothing
           configureCommand
-          configCommonFlags
           (const (return configFlags))
           (const extraArgs)
           NotInLibrary
@@ -504,7 +502,6 @@ configurePackage
       scriptOptions
       (Just pkg)
       configureCommand
-      configCommonFlags
       (return . configureFlags)
       (const extraArgs)
       NotInLibrary
@@ -518,7 +515,6 @@ configurePackage
             { configCommonFlags =
                 (configCommonFlags configFlags)
                   { setupVerbosity = toFlag $ verbosityFlags verbosity
-                  , setupWorkingDir = maybeToFlag $ useWorkingDir scriptOptions
                   }
             , configIPID =
                 if isJust (flagToMaybe (configIPID configFlags))
