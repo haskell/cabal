@@ -197,6 +197,24 @@ cabal project with the following defaults enabled:
 Manual QA is not expected to find every possible bug, but to really challenge the assumptions of the contributor, and to verify that their own testing
 of their patch is not influenced by their setup or implicit knowledge of the system.
 
+## LLM Policy
+
+If you write your PR using LLMs, you must:
+- Add the `LLM assisted` label.
+- State the scope of the LLM intervention (e.g. “tests”, “vibe coded”, “refactoring”).
+
+Additionally, please edit the pull request to remove verbosity. LLMs are
+know to be wordy, which detracts from the quality of the codebase. Good
+documentation, release notes, comments are clear and concise instead.
+
+Cabal thrives on the balance between the effort of contributors (who write PRs)
+and the one of reviewers (who examine those PRs). LLMs tilt the field and
+create more workload for reviewers. If you submit a PR with the help of LLMs,
+please consider reviewing *two* PRs to help maintaining Cabal.
+
+We acknowledge the dangers and promises of LLMs, and share the nuanced view
+and many of the practical recommendations that the Haskell community expressed
+in the [GHC Policy on LLM contributions](https://gitlab.haskell.org/ghc/ghc/-/wikis/contributing/AI).
 
 ## Code Style
 
