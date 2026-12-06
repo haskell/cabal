@@ -12,6 +12,7 @@ import Prelude ()
 
 import Distribution.ModuleName
 import Distribution.Types.BuildInfo
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.ExecutableScope
 import Distribution.Types.UnqualComponentName
 import Distribution.Utils.Path
@@ -19,7 +20,7 @@ import Distribution.Utils.Path
 import qualified Distribution.Types.BuildInfo.Lens as L
 
 data Executable = Executable
-  { exeName :: UnqualComponentName
+  { exeName :: ExecutableName
   , modulePath :: RelativePath Source File
   , exeScope :: ExecutableScope
   , buildInfo :: BuildInfo

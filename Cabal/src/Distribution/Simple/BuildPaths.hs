@@ -211,7 +211,7 @@ cppHeaderName :: String
 cppHeaderName = "cabal_macros.h"
 
 -- | The name of the auto-generated Paths_* module associated with a package
-autogenPathsModuleName :: PackageDescription -> ModuleName
+autogenPathsModuleName :: PackageHeader -> ModuleName
 autogenPathsModuleName pkg_descr =
   ModuleName.fromString $
     "Paths_" ++ map fixchar (prettyShow (packageName pkg_descr))
@@ -220,7 +220,7 @@ autogenPathsModuleName pkg_descr =
     fixchar c = c
 
 -- | The name of the auto-generated PackageInfo_* module associated with a package
-autogenPackageInfoModuleName :: PackageDescription -> ModuleName
+autogenPackageInfoModuleName :: PackageHeader -> ModuleName
 autogenPackageInfoModuleName pkg_descr =
   ModuleName.fromString $
     "PackageInfo_" ++ map fixchar (prettyShow (packageName pkg_descr))
@@ -228,7 +228,7 @@ autogenPackageInfoModuleName pkg_descr =
     fixchar '-' = '_'
     fixchar c = c
 
-haddockPath :: PackageDescription -> FilePath
+haddockPath :: PackageHeader -> FilePath
 haddockPath pkg_descr = prettyShow (packageName pkg_descr) <.> "haddock"
 
 -- | A name of a (sub)library used by haddock, in the form
@@ -236,7 +236,7 @@ haddockPath pkg_descr = prettyShow (packageName pkg_descr) <.> "haddock"
 -- main library.
 --
 -- Used by `haddock-project` and `Distribution.Simple.Haddock`.
-haddockPackageLibraryName :: PackageDescription -> Library -> String
+haddockPackageLibraryName :: PackageHeader -> Library -> String
 haddockPackageLibraryName pkg_descr lib =
   haddockPackageLibraryName' (packageName pkg_descr) (libName lib)
 
@@ -248,14 +248,14 @@ haddockPackageLibraryName' pkg_name lib_name =
     LMainLibName -> prettyShow pkg_name
 
 -- | A name of a (sub)library used by haddock.
-haddockLibraryName :: PackageDescription -> Library -> String
+haddockLibraryName :: PackageHeader -> Library -> String
 haddockLibraryName pkg_descr lib =
   case libName lib of
     LSubLibName sublib_name -> prettyShow sublib_name
     LMainLibName -> prettyShow (packageName pkg_descr)
 
 -- | File path of the ".haddock" file.
-haddockLibraryPath :: PackageDescription -> Library -> FilePath
+haddockLibraryPath :: PackageHeader -> Library -> FilePath
 haddockLibraryPath pkg_descr lib = haddockLibraryName pkg_descr lib <.> "haddock"
 
 -- -----------------------------------------------------------------------------
@@ -382,17 +382,17 @@ getSourceFiles verbosity mbWorkDir dirs modules = for modules $ \m ->
 exeBuildDir :: LocalBuildInfo -> Executable -> SymbolicPath Pkg (Dir Build)
 exeBuildDir lbi exe = buildDir lbi </> makeRelativePathEx (nm </> nm ++ "-tmp")
   where
-    nm = unUnqualComponentName $ exeName exe
+    nm = unComponentNameOf $ exeName exe
 
 -- | The directory where we put build results for a foreign library
 flibBuildDir :: LocalBuildInfo -> ForeignLib -> SymbolicPath Pkg (Dir Build)
 flibBuildDir lbi flib = buildDir lbi </> makeRelativePathEx (nm </> nm ++ "-tmp")
   where
-    nm = unUnqualComponentName $ foreignLibName flib
+    nm = unComponentNameOf $ foreignLibName flib
 
 -- | The name of the stub executable associated with a library 'TestSuite'.
 stubName :: TestSuite -> FilePath
-stubName t = unUnqualComponentName (testName t) ++ "Stub"
+stubName t = unComponentNameOf (testName t) ++ "Stub"
 
 -- | The directory where we put build results for a test suite
 testBuildDir :: LocalBuildInfo -> TestSuite -> SymbolicPath Pkg (Dir Build)
@@ -403,14 +403,14 @@ testBuildDir lbi tst =
       TestSuiteLibV09{} ->
         stubName tst </> stubName tst ++ "-tmp"
       _ -> nm </> nm ++ "-tmp"
-    nm = unUnqualComponentName $ testName tst
+    nm = unComponentNameOf $ testName tst
 
 -- | The directory where we put build results for a benchmark suite
 benchmarkBuildDir :: LocalBuildInfo -> Benchmark -> SymbolicPath Pkg (Dir Build)
 benchmarkBuildDir lbi bm =
   buildDir lbi </> makeRelativePathEx (nm </> nm ++ "-tmp")
   where
-    nm = unUnqualComponentName $ benchmarkName bm
+    nm = unComponentNameOf $ benchmarkName bm
 
 -- ---------------------------------------------------------------------------
 -- Library file names

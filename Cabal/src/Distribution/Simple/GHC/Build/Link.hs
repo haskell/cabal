@@ -199,7 +199,7 @@ linkOrLoadComponent
           lbi
           replFlags
           replOpts_final
-          (pkgName (PD.package pkg_descr))
+          (pkgName (PD.package (PD.packageHeader pkg_descr)))
           target
       _otherwise ->
         let
@@ -234,9 +234,9 @@ linkOrLoadComponent
                   let flib_way = wantedFLibWay (withDynFLib flib)
                   rpaths <- get_rpaths (Set.singleton flib_way)
                   linkFLib flib bi lbi (linkerOpts rpaths) (flib_way, buildOpts) targetDir runGhcProg
-                CExe exe -> linkExeLike (exeName exe)
-                CTest test -> linkExeLike (testName test)
-                CBench bench -> linkExeLike (benchmarkName bench)
+                CExe exe -> linkExeLike (componentNameOfUnqual (exeName exe))
+                CTest test -> linkExeLike (componentNameOfUnqual (testName test))
+                CBench bench -> linkExeLike (componentNameOfUnqual (benchmarkName bench))
 
 -- | Link a library component
 linkLibrary
