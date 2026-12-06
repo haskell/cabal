@@ -34,13 +34,14 @@ import Distribution.ModuleName
 import Distribution.PackageDescription
 import Distribution.Pretty
 import Distribution.Simple.Compiler
+import Distribution.Simple.Errors
 import Distribution.Simple.Flag
 import Distribution.Simple.GHC.ImplInfo
 import Distribution.Simple.Program.Find (getExtraPathEnv)
 import Distribution.Simple.Program.ResponseFile
 import Distribution.Simple.Program.Run
 import Distribution.Simple.Program.Types
-import Distribution.Simple.Utils (TempFileOptions, infoNoWrap)
+import Distribution.Simple.Utils (TempFileOptions, dieWithException, infoNoWrap)
 import Distribution.System
 import Distribution.Types.ComponentId
 import Distribution.Types.ParStrat
@@ -58,6 +59,7 @@ import Data.Monoid (All (..), Any (..), Endo (..))
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
+import System.FilePath (searchPathSeparator)
 import qualified System.Process as Process
 
 normaliseGhcArgs :: Maybe Version -> PackageDescription -> [String] -> [String]
@@ -757,6 +759,14 @@ ghcInvocation
   -> GhcOptions
   -> IO ProgramInvocation
 ghcInvocation verbosity ghcProg comp platform mbWorkDir opts = do
+  -- GHC splits every @-i@ flag on the search path separator, and there is no
+  -- way to escape it. So a source directory that contains the separator, like
+  -- the ones in a build directory given as @--builddir=foo:bar@, would be
+  -- split in two, and GHC would not find the modules in it (#12620).
+  for_ (fromNubListR (ghcOptSourcePath opts)) $ \dir ->
+    when (searchPathSeparator `elem` getSymbolicPath dir) $
+      dieWithException verbosity $
+        SearchPathSeparatorInSourceDir (getSymbolicPath dir)
   -- NOTE: GHC is the only program whose path we modify with more values than
   -- the standard @extra-prog-path@, namely the folders of the executables in
   -- the components, see @componentGhcOptions@.
