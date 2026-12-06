@@ -71,7 +71,7 @@ tests =
           let msg = readUserConstraintError "foo bar"
           -- All choices are in the message, not only the last one.
           mapM_
-            (\choice -> assertContains choice msg)
+            (`assertContains` msg)
             ["\"installed\"", "\"source\"", "\"test\"", "\"bench\""]
       , testCase "missing property" $ do
           let msg = readUserConstraintError "foo"
