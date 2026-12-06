@@ -49,9 +49,11 @@ import Distribution.Client.ProjectBuilding
   ( improveInstallPlanWithUpToDatePackages
   , rebuildTargetsDryRun
   )
+import Distribution.Client.ProjectBuilding.PackageFileMonitor (withReplArtifactsCheck)
 import Distribution.Client.ProjectOrchestration
 import Distribution.Client.ProjectPlanning
-  ( ElaboratedInstallPlan
+  ( ElaboratedConfiguredPackage
+  , ElaboratedInstallPlan
   , ElaboratedSharedConfig (..)
   )
 import Distribution.Client.ProjectPlanning.Types
@@ -584,8 +586,24 @@ targetedRepl
                 , ghcOptPackageDBs = [GlobalPackageDB]
                 }
 
-        -- run ghc --interactive with
-        runReplProgram (flagToMaybe $ replWithRepl replOpts') tempFileOptions verbosity ghcProg' compiler platform Nothing ghc_opts
+            -- The units loaded by the session, including those that are kept
+            -- on disk for executable build tools.
+            session_units :: [ElaboratedConfiguredPackage]
+            session_units =
+              [ pkg
+              | planPkg <- InstallPlan.toList (elaboratedPlanToExecute buildCtx')
+              , pkg <- case planPkg of
+                  InstallPlan.Configured pkg -> [pkg]
+                  InstallPlan.Installed pkg -> [pkg]
+                  InstallPlan.PreExisting _ -> []
+              , prettyShow (installedUnitId pkg) `elem` unit_files
+              ]
+
+        -- run ghc --interactive with the unit files. The build phase only
+        -- wrote the GHC arguments of the units, so check here whether the
+        -- session replaced their compilation artifacts.
+        withReplArtifactsCheck (elaboratedShared buildCtx') (distDirLayout baseCtx'') session_units $
+          runReplProgram (flagToMaybe $ replWithRepl replOpts') tempFileOptions verbosity ghcProg' compiler platform Nothing ghc_opts
       else do
         -- single target repl
         replOpts'' <- case targetCtx of
