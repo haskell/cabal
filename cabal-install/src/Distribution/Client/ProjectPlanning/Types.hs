@@ -443,17 +443,25 @@ elabRequiresRegistration elab =
 -- | Construct the environment needed for the data files to work.
 -- This consists of a separate @*_datadir@ variable for each
 -- inplace package in the plan.
+-- | Construct the environment needed for the data files to work.
+-- This consists of a separate @*_datadir@ variable for each
+-- inplace package in the plan.
+--
+-- TODO (#10072): each component should only get the `datadir` variables for
+-- its dependency closure, not for the whole plan.
 dataDirsEnvironmentForPlan
   :: DistDirLayout
   -> ElaboratedInstallPlan
   -> [(String, Maybe FilePath)]
-dataDirsEnvironmentForPlan distDirLayout =
-  mapMaybe
-    ( InstallPlan.foldPlanPackage
-        (const Nothing)
-        (dataDirEnvVarForPackage distDirLayout)
-    )
-    . InstallPlan.toList
+dataDirsEnvironmentForPlan distDirLayout plan =
+  -- Components of a package share the data directory of the package,
+  -- so de-duplicate based on package id.
+  Map.elems $
+    Map.fromList
+      [ (packageId elab, var)
+      | elab <- mapMaybe (InstallPlan.foldPlanPackage (const Nothing) Just) (InstallPlan.toList plan)
+      , var <- maybeToList (dataDirEnvVarForPackage distDirLayout elab)
+      ]
 
 -- | Construct an environment variable that points
 -- the package's datadir to its correct location.
