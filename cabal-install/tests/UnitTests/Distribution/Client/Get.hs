@@ -3,6 +3,7 @@ module UnitTests.Distribution.Client.Get (tests) where
 import Distribution.Client.Get
 
 import Distribution.Client.Types.SourceRepo (SourceRepositoryPackage (..))
+import Distribution.Simple.Utils (rawSystemExit)
 import Distribution.Types.PackageId
 import Distribution.Types.PackageName
 import Distribution.Types.SourceRepo (KnownRepoType (..), RepoKind (..), RepoType (..), SourceRepo (..), emptySourceRepo)
@@ -21,7 +22,6 @@ import System.IO.Error
 import Test.Tasty
 import Test.Tasty.HUnit
 import Test.Utils.TempTestDir (withTestDir)
-import UnitTests.Options (RunNetworkTests (..))
 
 tests :: [TestTree]
 tests =
@@ -35,17 +35,9 @@ tests =
       , testCase "correct repo kind selection" testSelectRepoKind
       , testCase "repo destination exists" testRepoDestinationExists
       , testCase "git fetch failure" testGitFetchFailed
+      , testCase "git clone" testGitClone
       ]
-  , askOption $ \(RunNetworkTests doRunNetTests) ->
-      testGroup "forkPackages, network tests" $
-        includeTestsIf
-          doRunNetTests
-          [ testCase "git clone" testNetworkGitClone
-          ]
   ]
-  where
-    includeTestsIf True xs = xs
-    includeTestsIf False _ = []
 
 verbosity :: Verbosity
 verbosity = Verbosity.mkVerbosity Verbosity.defaultVerbosityHandles Verbosity.silent -- for debugging try verbose
@@ -201,13 +193,49 @@ testGitFetchFailed =
         clonePackagesFromSourceRepo verbosity tmpdir Nothing [] pkgrepos
     e1 @?= ClonePackageFailedWithExitCode pkgidfoo repo' "git" (ExitFailure 128)
 
-testNetworkGitClone :: Assertion
-testNetworkGitClone =
+-- | Make a git repository in the given directory. The test clones it, so that
+-- it needs no network. A GitHub repository made the test fail when GitHub
+-- refused the connection of the CI runner.
+--
+-- The repository has two commits:
+--
+-- * The tag @0.5.0.0@ has the package @zlib@ in the top directory.
+-- * The head has the package in the directory @zlib@.
+createZlibRepo :: FilePath -> IO ()
+createZlibRepo dir = do
+  createDirectoryIfMissing True dir
+  git ["-c", "init.defaultBranch=main", "init", "--quiet"]
+  git ["config", "user.email", "test@example.invalid"]
+  git ["config", "user.name", "Cabal unit tests"]
+  -- A global git configuration can ask for signed commits and tags.
+  -- The test has no key for this.
+  git ["config", "commit.gpgsign", "false"]
+  git ["config", "tag.gpgsign", "false"]
+
+  writeFile (dir </> "zlib.cabal") (zlibCabal "0.5.0.0")
+  git ["add", "--all"]
+  git ["commit", "--quiet", "--message=Version 0.5.0.0"]
+  git ["tag", "0.5.0.0"]
+
+  git ["rm", "--quiet", "zlib.cabal"]
+  createDirectoryIfMissing True (dir </> "zlib")
+  writeFile (dir </> "zlib" </> "zlib.cabal") (zlibCabal "0.7.0.0")
+  git ["add", "--all"]
+  git ["commit", "--quiet", "--message=Move the package to a subdirectory"]
+  where
+    git args = rawSystemExit verbosity Nothing "git" (["-C", dir] ++ args)
+    zlibCabal version = unlines ["name: zlib", "version: " ++ version]
+
+testGitClone :: Assertion
+testGitClone =
   withTestDir verbosity "repos" $ \tmpdir -> do
+    let origin = tmpdir </> "origin"
+    createZlibRepo origin
+
     let repo1 =
           (emptySourceRepo RepoHead)
             { repoType = Just (KnownRepoType Git)
-            , repoLocation = Just (T.pack "https://github.com/haskell/zlib.git")
+            , repoLocation = Just (T.pack origin)
             }
     clonePackagesFromSourceRepo
       verbosity
