@@ -111,6 +111,16 @@
             "version": "3.19.0.0"
         },
         {
+            "cabal_sha256": null,
+            "component": "lib:Cabal-syntax-backpack",
+            "flags": [],
+            "package": "Cabal-syntax-backpack",
+            "revision": null,
+            "source": "local",
+            "src_sha256": null,
+            "version": "3.19.0.0"
+        },
+        {
             "cabal_sha256": "b74eed77eb3237c4ab6a39f08bcce4712b4486b091712ee20e92c8864f1e80a0",
             "component": "lib:process",
             "flags": [
@@ -203,11 +213,11 @@
             "version": "4000.5.0"
         },
         {
-            "cabal_sha256": "c0663f5f428108680f4aae0f67b7b357c1bb5954281c7fbe941c50c58cd79f18",
+            "cabal_sha256": "145faf9d57c4e3dc799708ffc5880f3592010e024209dc7aca78466c56487656",
             "component": "lib:os-string",
             "flags": [],
             "package": "os-string",
-            "revision": 0,
+            "revision": 1,
             "source": "hackage",
             "src_sha256": "54807410e65e0e97c71ee37eaa89ade9a656b5e27f435c214f1dd6eaad18d714",
             "version": "2.0.11"
@@ -296,11 +306,11 @@
             "version": "0.1.3.2"
         },
         {
-            "cabal_sha256": "0b4f649c3e78713b2ccad1535251ee34b148237fb2229d7058c2b1d9ccc324b8",
+            "cabal_sha256": "f64d1dbe08731d1b34fa604d6581f82d3b950b96be407b94fb542b166200ab28",
             "component": "lib:random",
             "flags": [],
             "package": "random",
-            "revision": 0,
+            "revision": 1,
             "source": "hackage",
             "src_sha256": "d840ac83f265b0cfa2a678f8ec78627eb50cf9be2f067c52c8a4239c29b71a35",
             "version": "1.3.1"
@@ -414,7 +424,7 @@
             "version": "0.7.1.0"
         },
         {
-            "cabal_sha256": "cf2f8f91b10b635bdaa2c3010f40a5562a06ede24b92d819758e7f1b7d04f9f2",
+            "cabal_sha256": "56d8bb3f9656059ff24b705d59cc65f6f37e3ea92b6b5f5bb202bd607738bb6f",
             "component": "lib:zlib",
             "flags": [
                 "-bundled-c-zlib",
@@ -422,7 +432,7 @@
                 "+pkg-config"
             ],
             "package": "zlib",
-            "revision": 0,
+            "revision": 1,
             "source": "hackage",
             "src_sha256": "bf95ab01ed924be800addea195fba5ca97ec69f378368f6ff466bdc29666c1c1",
             "version": "0.7.1.1"

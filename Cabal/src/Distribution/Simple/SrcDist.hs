@@ -43,6 +43,10 @@ module Distribution.Simple.SrcDist
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Compat.Lens (over)
+import qualified Distribution.Types.BuildInfo.Lens as L
+import qualified Distribution.Types.Library.Lens as L
+
 import Distribution.ModuleName
 import Distribution.Package
 import Distribution.PackageDescription
@@ -116,7 +120,7 @@ sdist verbHandles pkg flags mkTmpDir pps = do
       setupMessage verbosity "Building source dist for" (packageId pkg')
       prepareTree verbosity mbWorkDir pkg' targetDir pps
       when snapshot $
-        overwriteSnapshotPackageDesc verbosity pkg' targetDir
+        overwriteSnapshotPackageDesc verbosity (packageHeader pkg') targetDir
 
     common = sDistCommonFlags flags
     verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity common)
@@ -241,32 +245,32 @@ listPackageSources' verbosity rip mbWorkDir pkg_descr pps =
               rip verbosity $ UnsupportedBenchMark (show tp)
     , -- Data files.
       fmap concat
-        . for (dataFiles pkg_descr)
+        . for (dataFiles (packageHeader pkg_descr))
         $ \filename ->
           do
-            let srcDataDirRaw = dataDir pkg_descr
+            let srcDataDirRaw = dataDir (packageHeader pkg_descr)
                 srcDataFile :: SymbolicPath Pkg File
                 srcDataFile
                   | null (getSymbolicPath srcDataDirRaw) = sameDirectory </> filename
                   | otherwise = srcDataDirRaw </> filename
             fmap coerceSymbolicPath
-              <$> matchDirFileGlobWithDie verbosity rip (specVersion pkg_descr) mbWorkDir srcDataFile
+              <$> matchDirFileGlobWithDie verbosity rip (specVersion (packageHeader pkg_descr)) mbWorkDir srcDataFile
     , -- Extra source files.
-      fmap concat . for (extraSrcFiles pkg_descr) $ \fpath ->
+      fmap concat . for (extraSrcFiles (packageHeader pkg_descr)) $ \fpath ->
         fmap relativeSymbolicPath
-          <$> matchDirFileGlobWithDie verbosity rip (specVersion pkg_descr) mbWorkDir fpath
+          <$> matchDirFileGlobWithDie verbosity rip (specVersion (packageHeader pkg_descr)) mbWorkDir fpath
     , -- Extra doc files.
       fmap concat
-        . for (extraDocFiles pkg_descr)
+        . for (extraDocFiles (packageHeader pkg_descr))
         $ \filename ->
           fmap (coerceSymbolicPath . relativeSymbolicPath)
-            <$> matchDirFileGlobWithDie verbosity rip (specVersion pkg_descr) mbWorkDir filename
+            <$> matchDirFileGlobWithDie verbosity rip (specVersion (packageHeader pkg_descr)) mbWorkDir filename
     , -- Extra files.
-      fmap concat . for (extraFiles pkg_descr) $ \fpath ->
+      fmap concat . for (extraFiles (packageHeader pkg_descr)) $ \fpath ->
         fmap relativeSymbolicPath
-          <$> matchDirFileGlobWithDie verbosity rip (specVersion pkg_descr) mbWorkDir fpath
+          <$> matchDirFileGlobWithDie verbosity rip (specVersion (packageHeader pkg_descr)) mbWorkDir fpath
     , -- License file(s).
-      return (map (relativeSymbolicPath . coerceSymbolicPath) $ licenseFiles pkg_descr)
+      return (map (relativeSymbolicPath . coerceSymbolicPath) $ licenseFiles (packageHeader pkg_descr))
     , -- Install-include files, without autogen-include files
       fmap concat
         . withAllLib
@@ -289,11 +293,11 @@ listPackageSources' verbosity rip mbWorkDir pkg_descr pps =
     cwd = maybe "." getSymbolicPath mbWorkDir
     -- We have to deal with all libs and executables, so we have local
     -- versions of these functions that ignore the 'buildable' attribute:
-    withAllLib action = traverse action (allLibraries pkg_descr)
-    withAllFLib action = traverse action (foreignLibs pkg_descr)
-    withAllExe action = traverse action (executables pkg_descr)
-    withAllTest action = traverse action (testSuites pkg_descr)
-    withAllBenchmark action = traverse action (benchmarks pkg_descr)
+    withAllLib action = traverse action (allLibraries (packageComponents pkg_descr))
+    withAllFLib action = traverse action (foreignLibs (packageComponents pkg_descr))
+    withAllExe action = traverse action (executables (packageComponents pkg_descr))
+    withAllTest action = traverse action (testSuites (packageComponents pkg_descr))
+    withAllBenchmark action = traverse action (benchmarks (packageComponents pkg_descr))
 
 -- | Prepare a directory tree of source files.
 prepareTree
@@ -411,11 +415,7 @@ filterAutogenModules pkg_descr0 =
   mapLib filterAutogenModuleLib $
     mapAllBuildInfo filterAutogenModuleBI pkg_descr0
   where
-    mapLib f pkg =
-      pkg
-        { library = fmap f (library pkg)
-        , subLibraries = map f (subLibraries pkg)
-        }
+    mapLib = over L.traverseLibraries
     filterAutogenModuleLib lib =
       lib
         { exposedModules = filter (filterFunction (libBuildInfo lib)) (exposedModules lib)
@@ -424,8 +424,8 @@ filterAutogenModules pkg_descr0 =
       bi
         { otherModules = filter (filterFunction bi) (otherModules bi)
         }
-    pathsModule = autogenPathsModuleName pkg_descr0
-    packageInfoModule = autogenPackageInfoModuleName pkg_descr0
+    pathsModule = autogenPathsModuleName (packageHeader pkg_descr0)
+    packageInfoModule = autogenPackageInfoModuleName (packageHeader pkg_descr0)
     filterFunction bi mn =
       mn /= pathsModule
         && mn /= packageInfoModule
@@ -448,12 +448,12 @@ prepareSnapshotTree
   -> IO ()
 prepareSnapshotTree verbosity mbWorkDir pkg targetDir pps = do
   prepareTree verbosity mbWorkDir pkg targetDir pps
-  overwriteSnapshotPackageDesc verbosity pkg targetDir
+  overwriteSnapshotPackageDesc verbosity (packageHeader pkg) targetDir
 
 overwriteSnapshotPackageDesc
   :: Verbosity
   -- ^ verbosity
-  -> PackageDescription
+  -> PackageHeader
   -- ^ info from the cabal file
   -> FilePath
   -- ^ source tree
@@ -479,7 +479,10 @@ overwriteSnapshotPackageDesc verbosity pkg targetDir = do
 snapshotPackage :: UTCTime -> PackageDescription -> PackageDescription
 snapshotPackage date pkg =
   pkg
-    { package = pkgid{pkgVersion = snapshotVersion date (pkgVersion pkgid)}
+    { packageHeader =
+        (packageHeader pkg)
+          { package = pkgid{pkgVersion = snapshotVersion date (pkgVersion pkgid)}
+          }
     }
   where
     pkgid = packageId pkg
@@ -609,18 +612,4 @@ tarBallName = prettyShow . packageId
 mapAllBuildInfo
   :: (BuildInfo -> BuildInfo)
   -> (PackageDescription -> PackageDescription)
-mapAllBuildInfo f pkg =
-  pkg
-    { library = fmap mapLibBi (library pkg)
-    , subLibraries = fmap mapLibBi (subLibraries pkg)
-    , foreignLibs = fmap mapFLibBi (foreignLibs pkg)
-    , executables = fmap mapExeBi (executables pkg)
-    , testSuites = fmap mapTestBi (testSuites pkg)
-    , benchmarks = fmap mapBenchBi (benchmarks pkg)
-    }
-  where
-    mapLibBi lib = lib{libBuildInfo = f (libBuildInfo lib)}
-    mapFLibBi flib = flib{foreignLibBuildInfo = f (foreignLibBuildInfo flib)}
-    mapExeBi exe = exe{buildInfo = f (buildInfo exe)}
-    mapTestBi tst = tst{testBuildInfo = f (testBuildInfo tst)}
-    mapBenchBi bm = bm{benchmarkBuildInfo = f (benchmarkBuildInfo bm)}
+mapAllBuildInfo = over L.traverseBuildInfos

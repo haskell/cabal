@@ -61,7 +61,7 @@ import qualified Data.Text as Text
 import qualified System.Process as Process
 
 normaliseGhcArgs :: Maybe Version -> PackageDescription -> [String] -> [String]
-normaliseGhcArgs (Just ghcVersion) PackageDescription{..} ghcArgs
+normaliseGhcArgs (Just ghcVersion) PackageDescription{packageComponents = PackageComponents{..}} ghcArgs
   | ghcVersion `withinRange` supportedGHCVersions =
       argumentFilters . filter simpleFilters . filterRtsArgs $ ghcArgs
   where
@@ -90,9 +90,9 @@ normaliseGhcArgs (Just ghcVersion) PackageDescription{..} ghcArgs
         , checkComponentFlags benchmarkBuildInfo benchmarks
         ]
       where
-        pkgLibs = maybeToList library ++ subLibraries
+        pkgLibs = maybeToList library ++ toList subLibraries
 
-        checkComponentFlags :: (a -> BuildInfo) -> [a] -> m
+        checkComponentFlags :: Foldable t => (a -> BuildInfo) -> t a -> m
         checkComponentFlags getInfo = foldMap (checkComponent . getInfo)
           where
             checkComponent :: BuildInfo -> m

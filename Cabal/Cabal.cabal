@@ -42,6 +42,7 @@ library
 
   build-depends:
     , Cabal-syntax ^>= 3.19
+    , Cabal-syntax-backpack ^>= 3.19
     , array      >= 0.4.0.1  && < 0.6
     , base       >= 4.18     && < 5
     , bytestring >= 0.10.8   && < 0.13
@@ -86,13 +87,7 @@ library
   exposed-modules:
     Distribution.Backpack.Configure
     Distribution.Backpack.ComponentsGraph
-    Distribution.Backpack.ConfiguredComponent
     Distribution.Backpack.DescribeUnitId
-    Distribution.Backpack.FullUnitId
-    Distribution.Backpack.LinkedComponent
-    Distribution.Backpack.ModSubst
-    Distribution.Backpack.ModuleShape
-    Distribution.Backpack.PreModuleShape
     Distribution.Utils.IOData
     Distribution.Utils.LogProgress
     Distribution.Compat.CreatePipe
@@ -167,8 +162,6 @@ library
     Distribution.Simple.SetupHooks.Rule
     Distribution.Simple.Utils
     Distribution.TestSuite
-    Distribution.Types.AnnotatedId
-    Distribution.Types.ComponentInclude
     Distribution.Types.DumpBuildInfo
     Distribution.Types.PackageName.Magic
     Distribution.Types.ComponentLocalBuildInfo
@@ -188,6 +181,15 @@ library
   -- See haskell/Cabal#7974.
   reexported-modules:
     Distribution.Backpack,
+    Distribution.Backpack.ConfiguredComponent,
+    Distribution.Backpack.FullUnitId,
+    Distribution.Backpack.LinkedComponent,
+    Distribution.Backpack.ModSubst,
+    Distribution.Backpack.ModuleShape,
+    Distribution.Backpack.PreExistingComponent,
+    Distribution.Backpack.PreModuleShape,
+    Distribution.Types.AnnotatedId,
+    Distribution.Types.ComponentInclude,
     Distribution.CabalSpecVersion,
     Distribution.Compat.Binary,
     Distribution.Compat.CharParsing,
@@ -218,6 +220,7 @@ library
     Distribution.ModuleName,
     Distribution.Package,
     Distribution.PackageDescription,
+    Distribution.PackageDescription.BuildToolDepends,
     Distribution.PackageDescription.Configuration,
     Distribution.PackageDescription.FieldGrammar,
     Distribution.PackageDescription.Parsec,
@@ -291,6 +294,8 @@ library
     Distribution.Types.MungedPackageName,
     Distribution.Types.PackageDescription,
     Distribution.Types.PackageDescription.Lens,
+    Distribution.Types.PackageHeader,
+    Distribution.Types.PackageHeader.Lens,
     Distribution.Types.PackageId,
     Distribution.Types.PackageId.Lens,
     Distribution.Types.PackageName,
@@ -330,13 +335,8 @@ library
     , parsec        >= 3.1.13.0 && < 3.2
 
   other-modules:
-    Distribution.Backpack.PreExistingComponent
     Distribution.Backpack.ReadyComponent
-    Distribution.Backpack.MixLink
-    Distribution.Backpack.ModuleScope
-    Distribution.Backpack.UnifyM
     Distribution.Backpack.Id
-    Distribution.Utils.UnionFind
     Distribution.Compat.Async
     Distribution.Compat.CopyFile
     Distribution.Compat.GetShortPathName

@@ -94,6 +94,8 @@ module Distribution.Client.Setup
 import Distribution.Client.Compat.Prelude hiding (get)
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Client.Types.AllowNewer (AllowNewer (..), AllowOlder (..), RelaxDeps (..))
 import Distribution.Client.Types.Credentials (Password (..), Token (..), Username (..))
 import Distribution.Client.Types.Repo (LocalRepo (..), RemoteRepo (..))
@@ -186,7 +188,6 @@ import Distribution.Simple.InstallDirs
 import Distribution.Simple.Program (ProgramDb, defaultProgramDb)
 import Distribution.Simple.Setup
   ( BenchmarkFlags (benchmarkCommonFlags)
-  , BooleanFlag (..)
   , BuildFlags (..)
   , CleanFlags (..)
   , CommonSetupFlags (..)
@@ -773,7 +774,7 @@ filterConfigureFlags' flags cabalLibVersion
             let convertToLegacyInternalDep (GivenComponent _ (LSubLibName cn) cid) =
                   Just $
                     GivenComponent
-                      (unqualComponentNameToPackageName cn)
+                      (unqualComponentNameToPackageName (componentNameOfUnqual cn))
                       LMainLibName
                       cid
                 convertToLegacyInternalDep (GivenComponent pn LMainLibName cid) =
