@@ -1,3 +1,5 @@
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE UndecidableInstances #-}
 {-# LANGUAGE CPP                 #-}
 #if !(__GLASGOW_HASKELL__ >= 806 && defined(MIN_VERSION_nothunks))
 module Main (main) where
@@ -89,6 +91,7 @@ instance NoThunks ModuleName
 instance NoThunks OS
 instance NoThunks PackageDescription
 instance NoThunks PackageFlag
+instance NoThunks PackageHeader
 instance NoThunks PackageIdentifier
 instance NoThunks PackageName
 instance NoThunks LegacyExeDependency
@@ -112,6 +115,8 @@ instance NoThunks TestSuite
 instance NoThunks TestSuiteInterface
 instance NoThunks TestType
 instance NoThunks UnqualComponentName
+instance (Typeable f, ForAllComponents NoThunks f) => NoThunks (PackageComponents f)
+instance NoThunks (ComponentNameOf k)
 instance NoThunks Version
 instance NoThunks VersionRange
 

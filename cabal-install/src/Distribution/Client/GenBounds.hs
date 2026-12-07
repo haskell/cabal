@@ -36,7 +36,8 @@ import Distribution.Package
   , unPackageName
   )
 import Distribution.PackageDescription
-  ( enabledBuildDepends
+  ( PackageDescription (packageComponents)
+  , enabledBuildDepends
   )
 import Distribution.PackageDescription.Configuration
   ( finalizePD
@@ -144,7 +145,7 @@ genBounds verbosity packageDBs repoCtxt comp platform progdb globalFlags freezeF
       let needBounds =
             map depName $
               filter (not . hasUpperBound . depVersion) $
-                enabledBuildDepends pd defaultComponentRequestedSpec
+                enabledBuildDepends (packageComponents pd) defaultComponentRequestedSpec
 
       pkgs <-
         getFreezePkgs

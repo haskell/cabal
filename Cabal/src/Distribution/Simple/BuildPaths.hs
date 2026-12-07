@@ -114,10 +114,10 @@ haddockDirName ForHackage = (++ "-docs") . prettyShow . packageId
 haddockLibraryDirPath
   :: HaddockTarget
   -> PackageDescription
-  -> Library
+  -> LibraryName
   -> FilePath
-haddockLibraryDirPath haddockTarget pkg_descr lib =
-  case libName lib of
+haddockLibraryDirPath haddockTarget pkg_descr lib_name =
+  case lib_name of
     LSubLibName sublib_name ->
       haddockDirName haddockTarget pkg_descr </> prettyShow sublib_name
     _ -> haddockDirName haddockTarget pkg_descr
@@ -125,18 +125,18 @@ haddockLibraryDirPath haddockTarget pkg_descr lib =
 haddockTestDirPath
   :: HaddockTarget
   -> PackageDescription
-  -> TestSuite
+  -> TestSuiteName
   -> FilePath
-haddockTestDirPath haddockTarget pkg_descr test =
-  haddockDirName haddockTarget pkg_descr </> prettyShow (testName test)
+haddockTestDirPath haddockTarget pkg_descr test_name =
+  haddockDirName haddockTarget pkg_descr </> prettyShow test_name
 
 haddockBenchmarkDirPath
   :: HaddockTarget
   -> PackageDescription
-  -> Benchmark
+  -> BenchmarkName
   -> FilePath
-haddockBenchmarkDirPath haddockTarget pkg_descr bench =
-  haddockDirName haddockTarget pkg_descr </> prettyShow (benchmarkName bench)
+haddockBenchmarkDirPath haddockTarget pkg_descr bench_name =
+  haddockDirName haddockTarget pkg_descr </> prettyShow bench_name
 
 -- | The directory to which generated haddock documentation should be written.
 haddockPref
@@ -211,7 +211,7 @@ cppHeaderName :: String
 cppHeaderName = "cabal_macros.h"
 
 -- | The name of the auto-generated Paths_* module associated with a package
-autogenPathsModuleName :: PackageDescription -> ModuleName
+autogenPathsModuleName :: PackageHeader -> ModuleName
 autogenPathsModuleName pkg_descr =
   ModuleName.fromString $
     "Paths_" ++ map fixchar (prettyShow (packageName pkg_descr))
@@ -220,7 +220,7 @@ autogenPathsModuleName pkg_descr =
     fixchar c = c
 
 -- | The name of the auto-generated PackageInfo_* module associated with a package
-autogenPackageInfoModuleName :: PackageDescription -> ModuleName
+autogenPackageInfoModuleName :: PackageHeader -> ModuleName
 autogenPackageInfoModuleName pkg_descr =
   ModuleName.fromString $
     "PackageInfo_" ++ map fixchar (prettyShow (packageName pkg_descr))
@@ -228,7 +228,7 @@ autogenPackageInfoModuleName pkg_descr =
     fixchar '-' = '_'
     fixchar c = c
 
-haddockPath :: PackageDescription -> FilePath
+haddockPath :: PackageHeader -> FilePath
 haddockPath pkg_descr = prettyShow (packageName pkg_descr) <.> "haddock"
 
 -- | A name of a (sub)library used by haddock, in the form
@@ -236,9 +236,9 @@ haddockPath pkg_descr = prettyShow (packageName pkg_descr) <.> "haddock"
 -- main library.
 --
 -- Used by `haddock-project` and `Distribution.Simple.Haddock`.
-haddockPackageLibraryName :: PackageDescription -> Library -> String
-haddockPackageLibraryName pkg_descr lib =
-  haddockPackageLibraryName' (packageName pkg_descr) (libName lib)
+haddockPackageLibraryName :: PackageHeader -> LibraryName -> String
+haddockPackageLibraryName pkg_descr =
+  haddockPackageLibraryName' (packageName pkg_descr)
 
 haddockPackageLibraryName' :: PackageName -> LibraryName -> String
 haddockPackageLibraryName' pkg_name lib_name =
@@ -248,15 +248,15 @@ haddockPackageLibraryName' pkg_name lib_name =
     LMainLibName -> prettyShow pkg_name
 
 -- | A name of a (sub)library used by haddock.
-haddockLibraryName :: PackageDescription -> Library -> String
-haddockLibraryName pkg_descr lib =
-  case libName lib of
+haddockLibraryName :: PackageHeader -> LibraryName -> String
+haddockLibraryName pkg_descr lib_name =
+  case lib_name of
     LSubLibName sublib_name -> prettyShow sublib_name
     LMainLibName -> prettyShow (packageName pkg_descr)
 
 -- | File path of the ".haddock" file.
-haddockLibraryPath :: PackageDescription -> Library -> FilePath
-haddockLibraryPath pkg_descr lib = haddockLibraryName pkg_descr lib <.> "haddock"
+haddockLibraryPath :: PackageHeader -> LibraryName -> FilePath
+haddockLibraryPath pkg_descr lib_name = haddockLibraryName pkg_descr lib_name <.> "haddock"
 
 -- -----------------------------------------------------------------------------
 -- Source File helper
@@ -283,10 +283,11 @@ getLibSourceFiles verbosity lbi lib clbi =
 getExeSourceFiles
   :: Verbosity
   -> LocalBuildInfo
+  -> ExecutableName
   -> Executable
   -> ComponentLocalBuildInfo
   -> IO [(ModuleName.ModuleName, SymbolicPath Pkg 'File)]
-getExeSourceFiles verbosity lbi exe clbi = do
+getExeSourceFiles verbosity lbi exeName exe clbi = do
   moduleFiles <- getSourceFiles verbosity mbWorkDir searchpaths modules
   srcMainPath <- findFileCwd verbosity FindHaskellSourceFile mbWorkDir (hsSourceDirs bi) (modulePath exe)
   return ((ModuleName.main, srcMainPath) : moduleFiles)
@@ -297,16 +298,17 @@ getExeSourceFiles verbosity lbi exe clbi = do
     searchpaths =
       autogenComponentModulesDir lbi clbi
         : autogenPackageModulesDir lbi
-        : coerceSymbolicPath (exeBuildDir lbi exe)
+        : coerceSymbolicPath (exeBuildDir lbi exeName)
         : hsSourceDirs bi
 
 getTestSourceFiles
   :: Verbosity
   -> LocalBuildInfo
+  -> TestSuiteName
   -> TestSuite
   -> ComponentLocalBuildInfo
   -> IO [(ModuleName.ModuleName, SymbolicPath Pkg 'File)]
-getTestSourceFiles verbosity lbi test@TestSuite{testInterface = TestSuiteExeV10 _ path} clbi = do
+getTestSourceFiles verbosity lbi testName test@TestSuite{testInterface = TestSuiteExeV10 _ path} clbi = do
   moduleFiles <- getSourceFiles verbosity mbWorkDir searchpaths modules
   srcMainPath <- findFileCwd verbosity FindHaskellSourceFile mbWorkDir (hsSourceDirs bi) path
   return ((ModuleName.main, srcMainPath) : moduleFiles)
@@ -317,17 +319,18 @@ getTestSourceFiles verbosity lbi test@TestSuite{testInterface = TestSuiteExeV10 
     searchpaths =
       autogenComponentModulesDir lbi clbi
         : autogenPackageModulesDir lbi
-        : coerceSymbolicPath (testBuildDir lbi test)
+        : coerceSymbolicPath (testBuildDir lbi testName test)
         : hsSourceDirs bi
-getTestSourceFiles _ _ _ _ = return []
+getTestSourceFiles _ _ _ _ _ = return []
 
 getBenchmarkSourceFiles
   :: Verbosity
   -> LocalBuildInfo
+  -> BenchmarkName
   -> Benchmark
   -> ComponentLocalBuildInfo
   -> IO [(ModuleName.ModuleName, SymbolicPath Pkg 'File)]
-getBenchmarkSourceFiles verbosity lbi bench@Benchmark{benchmarkInterface = BenchmarkExeV10 _ path} clbi = do
+getBenchmarkSourceFiles verbosity lbi benchName bench@Benchmark{benchmarkInterface = BenchmarkExeV10 _ path} clbi = do
   moduleFiles <- getSourceFiles verbosity mbWorkDir searchpaths modules
   srcMainPath <- findFileCwd verbosity FindHaskellSourceFile mbWorkDir (hsSourceDirs bi) path
   return ((ModuleName.main, srcMainPath) : moduleFiles)
@@ -338,17 +341,18 @@ getBenchmarkSourceFiles verbosity lbi bench@Benchmark{benchmarkInterface = Bench
     searchpaths =
       autogenComponentModulesDir lbi clbi
         : autogenPackageModulesDir lbi
-        : coerceSymbolicPath (benchmarkBuildDir lbi bench)
+        : coerceSymbolicPath (benchmarkBuildDir lbi benchName)
         : hsSourceDirs bi
-getBenchmarkSourceFiles _ _ _ _ = return []
+getBenchmarkSourceFiles _ _ _ _ _ = return []
 
 getFLibSourceFiles
   :: Verbosity
   -> LocalBuildInfo
+  -> ForeignLibName
   -> ForeignLib
   -> ComponentLocalBuildInfo
   -> IO [(ModuleName.ModuleName, SymbolicPath Pkg File)]
-getFLibSourceFiles verbosity lbi flib clbi =
+getFLibSourceFiles verbosity lbi flibName flib clbi =
   getSourceFiles verbosity mbWorkDir searchpaths modules
   where
     bi = foreignLibBuildInfo flib
@@ -357,7 +361,7 @@ getFLibSourceFiles verbosity lbi flib clbi =
     searchpaths =
       autogenComponentModulesDir lbi clbi
         : autogenPackageModulesDir lbi
-        : coerceSymbolicPath (flibBuildDir lbi flib)
+        : coerceSymbolicPath (flibBuildDir lbi flibName)
         : hsSourceDirs bi
 
 getSourceFiles
@@ -379,38 +383,38 @@ getSourceFiles verbosity mbWorkDir dirs modules = for modules $ \m ->
       dieWithException verbosity $ CantFindSourceModule module_
 
 -- | The directory where we put build results for an executable
-exeBuildDir :: LocalBuildInfo -> Executable -> SymbolicPath Pkg (Dir Build)
-exeBuildDir lbi exe = buildDir lbi </> makeRelativePathEx (nm </> nm ++ "-tmp")
+exeBuildDir :: LocalBuildInfo -> ExecutableName -> SymbolicPath Pkg (Dir Build)
+exeBuildDir lbi exe_name = buildDir lbi </> makeRelativePathEx (nm </> nm ++ "-tmp")
   where
-    nm = unUnqualComponentName $ exeName exe
+    nm = unComponentNameOf exe_name
 
 -- | The directory where we put build results for a foreign library
-flibBuildDir :: LocalBuildInfo -> ForeignLib -> SymbolicPath Pkg (Dir Build)
-flibBuildDir lbi flib = buildDir lbi </> makeRelativePathEx (nm </> nm ++ "-tmp")
+flibBuildDir :: LocalBuildInfo -> ForeignLibName -> SymbolicPath Pkg (Dir Build)
+flibBuildDir lbi flib_name = buildDir lbi </> makeRelativePathEx (nm </> nm ++ "-tmp")
   where
-    nm = unUnqualComponentName $ foreignLibName flib
+    nm = unComponentNameOf flib_name
 
 -- | The name of the stub executable associated with a library 'TestSuite'.
-stubName :: TestSuite -> FilePath
-stubName t = unUnqualComponentName (testName t) ++ "Stub"
+stubName :: TestSuiteName -> FilePath
+stubName test_name = unComponentNameOf test_name ++ "Stub"
 
 -- | The directory where we put build results for a test suite
-testBuildDir :: LocalBuildInfo -> TestSuite -> SymbolicPath Pkg (Dir Build)
-testBuildDir lbi tst =
+testBuildDir :: LocalBuildInfo -> TestSuiteName -> TestSuite -> SymbolicPath Pkg (Dir Build)
+testBuildDir lbi test_name tst =
   buildDir lbi </> makeRelativePathEx testDir
   where
     testDir = case testInterface tst of
       TestSuiteLibV09{} ->
-        stubName tst </> stubName tst ++ "-tmp"
+        stubName test_name </> stubName test_name ++ "-tmp"
       _ -> nm </> nm ++ "-tmp"
-    nm = unUnqualComponentName $ testName tst
+    nm = unComponentNameOf test_name
 
 -- | The directory where we put build results for a benchmark suite
-benchmarkBuildDir :: LocalBuildInfo -> Benchmark -> SymbolicPath Pkg (Dir Build)
-benchmarkBuildDir lbi bm =
+benchmarkBuildDir :: LocalBuildInfo -> BenchmarkName -> SymbolicPath Pkg (Dir Build)
+benchmarkBuildDir lbi bench_name =
   buildDir lbi </> makeRelativePathEx (nm </> nm ++ "-tmp")
   where
-    nm = unUnqualComponentName $ benchmarkName bm
+    nm = unComponentNameOf bench_name
 
 -- ---------------------------------------------------------------------------
 -- Library file names

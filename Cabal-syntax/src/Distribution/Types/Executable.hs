@@ -19,8 +19,7 @@ import Distribution.Utils.Path
 import qualified Distribution.Types.BuildInfo.Lens as L
 
 data Executable = Executable
-  { exeName :: UnqualComponentName
-  , modulePath :: RelativePath Source File
+  { modulePath :: RelativePath Source File
   , exeScope :: ExecutableScope
   , buildInfo :: BuildInfo
   }
@@ -36,8 +35,7 @@ instance NFData Executable
 instance Monoid Executable where
   mempty =
     Executable
-      { exeName = mempty
-      , modulePath = unsafeMakeSymbolicPath ""
+      { modulePath = unsafeMakeSymbolicPath ""
       , exeScope = mempty
       , buildInfo = mempty
       }
@@ -45,8 +43,7 @@ instance Monoid Executable where
 instance Semigroup Executable where
   a <> b =
     Executable
-      { exeName = combineNames a b exeName "executable"
-      , modulePath = unsafeMakeSymbolicPath $ combineNames a b (getSymbolicPath . modulePath) "modulePath"
+      { modulePath = unsafeMakeSymbolicPath $ combineNames a b (getSymbolicPath . modulePath) "modulePath"
       , exeScope = combine exeScope
       , buildInfo = combine buildInfo
       }

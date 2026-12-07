@@ -12,8 +12,12 @@ module Distribution.Simple.Test.LibV09
   ) where
 
 import Distribution.Compat.Prelude
+
+import qualified Data.Map as Map
 import Distribution.Types.UnqualComponentName
 import Prelude ()
+
+import Distribution.Types.ComponentNameOf
 
 import Distribution.Compat.Internal.TempFile
 import Distribution.Compat.Process (proc)
@@ -59,9 +63,10 @@ runTest
   -> LBI.ComponentLocalBuildInfo
   -> HPCMarkupInfo
   -> TestFlags
+  -> TestSuiteName
   -> PD.TestSuite
   -> IO TestSuiteLog
-runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
+runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suiteName suite = do
   let isCoverageEnabled = LBI.testCoverage lbi
       way = guessWay lbi
 
@@ -69,8 +74,8 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
 
   let cmd =
         interpretSymbolicPath mbWorkDir (LBI.buildDir lbi)
-          </> stubName suite
-          </> stubName suite <.> exeExtension (LBI.hostPlatform lbi)
+          </> stubName suiteName
+          </> stubName suiteName <.> exeExtension (LBI.hostPlatform lbi)
       tDir = i $ tixDir distPref way
   -- Check that the test executable exists.
   exists <- doesFileExist cmd
@@ -96,7 +101,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
     newPath <- programSearchPathAsPATHVar pathVar
 
     -- Run test executable
-    let opts = map (testOption pkg_descr lbi suite) $ testOptions flags
+    let opts = map (testOption (PD.packageHeader pkg_descr) lbi suiteName) $ testOptions flags
         tixFile = i $ tixFilePath distPref way testName'
 
     shellEnv <-
@@ -131,7 +136,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
         }
       $ \mIn _ _ -> do
         let wIn = fromCreatePipe mIn
-        hPutStr wIn $ show (tempLog, PD.testName suite)
+        hPutStr wIn $ show (tempLog, PD.componentNameOfUnqual suiteName)
         hClose wIn
 
         -- Append contents of temporary log file to the final human-
@@ -149,7 +154,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
           interpretSymbolicPath mbWorkDir testLogDir
             </> testSuiteLogPath
               (fromFlag $ testHumanLog flags)
-              pkg_descr
+              (PD.packageHeader pkg_descr)
               lbi
               (unUnqualComponentName $ testSuiteName l)
               (testLogs l)
@@ -194,16 +199,16 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
     -- testsuite.  When it is fixed, we can remove this predicate and allow a
     -- testsuite without a library to cover libraries in other packages of the
     -- same project
-    when (null $ PD.allLibraries pkg_descr) $
+    when (null $ PD.allLibraries (PD.packageComponents pkg_descr)) $
       dieWithException verbosity TestCoverageSupport
 
-    markupPackage verbosity hpcMarkupInfo lbi distPref pkg_descr [suite]
+    markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) (Map.singleton suiteName suite)
 
   return suiteLog
   where
     i = LBI.interpretSymbolicPathLBI lbi
     common = testCommonFlags flags
-    testName' = unUnqualComponentName $ PD.testName suite
+    testName' = unComponentNameOf suiteName
 
     testLogDir = distPref </> makeRelativePathEx "test"
     openCabalTemp = do
@@ -216,12 +221,12 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
 -- TODO: This is abusing the notion of a 'PathTemplate'.  The result isn't
 -- necessarily a path.
 testOption
-  :: PD.PackageDescription
+  :: PD.PackageHeader
   -> LBI.LocalBuildInfo
-  -> PD.TestSuite
+  -> TestSuiteName
   -> PathTemplate
   -> String
-testOption pkg_descr lbi suite template =
+testOption pkg_descr lbi suiteName template =
   fromPathTemplate $ substPathTemplate env template
   where
     env =
@@ -230,27 +235,29 @@ testOption pkg_descr lbi suite template =
         (LBI.localUnitId lbi)
         (compilerInfo $ LBI.compiler lbi)
         (LBI.hostPlatform lbi)
-        ++ [(TestSuiteNameVar, toPathTemplate $ unUnqualComponentName $ PD.testName suite)]
+        ++ [(TestSuiteNameVar, toPathTemplate $ unComponentNameOf suiteName)]
 
 -- Test stub ----------
 
 -- | The filename of the source file for the stub executable associated with a
 -- library 'TestSuite'.
-stubFilePath :: PD.TestSuite -> FilePath
-stubFilePath t = stubName t <.> "hs"
+stubFilePath :: TestSuiteName -> FilePath
+stubFilePath name = stubName name <.> "hs"
 
 -- | Write the source file for a library 'TestSuite' stub executable.
 writeSimpleTestStub
-  :: PD.TestSuite
+  :: TestSuiteName
+  -- ^ name of the library 'TestSuite'
+  -> PD.TestSuite
   -- ^ library 'TestSuite' for which a stub
   -- is being created
   -> FilePath
   -- ^ path to directory where stub source
   -- should be located
   -> IO ()
-writeSimpleTestStub t dir = do
+writeSimpleTestStub name t dir = do
   createDirectoryIfMissing True dir
-  let filename = dir </> stubFilePath t
+  let filename = dir </> stubFilePath name
       m = case PD.testInterface t of
         PD.TestSuiteLibV09 _ m' -> m'
         _ -> error "writeSimpleTestStub: invalid TestSuite passed"

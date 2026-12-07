@@ -32,6 +32,8 @@ module Distribution.PackageDescription.PrettyPrint
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import qualified Data.Map as Map
+
 import Distribution.CabalSpecVersion
 import Distribution.Compat.Lens
 import Distribution.FieldGrammar (PrettyFieldGrammar', prettyFieldGrammar)
@@ -46,7 +48,7 @@ import Distribution.PackageDescription.FieldGrammar
   , flagFieldGrammar
   , foreignLibFieldGrammar
   , libraryFieldGrammar
-  , packageDescriptionFieldGrammar
+  , packageHeaderFieldGrammar
   , setupBInfoFieldGrammar
   , sourceRepoFieldGrammar
   , testSuiteFieldGrammar
@@ -71,14 +73,14 @@ writeGenericPackageDescription fpath pkg = writeUTF8File fpath (showGenericPacka
 showGenericPackageDescription :: GenericPackageDescription -> String
 showGenericPackageDescription gpd = showFields (const NoComment) $ ppGenericPackageDescription v gpd
   where
-    v = specVersion $ packageDescription gpd
+    v = specVersion $ gpdPackageHeader gpd
 
 -- | Convert a generic package description to 'PrettyField's.
 ppGenericPackageDescription :: CabalSpecVersion -> GenericPackageDescription -> [PrettyField ()]
 ppGenericPackageDescription v gpd0 =
   concat
-    [ ppPackageDescription v (packageDescription gpd)
-    , ppSetupBInfo v (setupBuildInfo (packageDescription gpd))
+    [ ppPackageHeader v (gpdPackageHeader gpd)
+    , ppSetupBInfo v (setupBuildInfo (gpdPackageHeader gpd))
     , ppGenPackageFlags v (genPackageFlags gpd)
     , ppCondLibrary v (condLibrary gpd)
     , ppCondSubLibraries v (condSubLibraries gpd)
@@ -88,11 +90,11 @@ ppGenericPackageDescription v gpd0 =
     , ppCondBenchmarks v (condBenchmarks gpd)
     ]
   where
-    gpd = preProcessInternalDeps (specVersion (packageDescription gpd0)) gpd0
+    gpd = preProcessInternalDeps (specVersion (gpdPackageHeader gpd0)) gpd0
 
-ppPackageDescription :: CabalSpecVersion -> PackageDescription -> [PrettyField ()]
-ppPackageDescription v pd =
-  prettyFieldGrammar v packageDescriptionFieldGrammar pd
+ppPackageHeader :: CabalSpecVersion -> PackageHeader -> [PrettyField ()]
+ppPackageHeader v pd =
+  prettyFieldGrammar v packageHeaderFieldGrammar pd
     ++ ppSourceRepos v (sourceRepos pd)
 
 ppSourceRepos :: CabalSpecVersion -> [SourceRepo] -> [PrettyField ()]
@@ -148,39 +150,39 @@ ppCondLibrary v (Just condTree) =
     PrettySection () "library" [] $
       ppCondTree2 v (libraryFieldGrammar LMainLibName) condTree
 
-ppCondSubLibraries :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar Library)] -> [PrettyField ()]
+ppCondSubLibraries :: CabalSpecVersion -> Map SubLibraryName (CondTree ConfVar Library) -> [PrettyField ()]
 ppCondSubLibraries v libs =
   [ PrettySection () "library" [pretty n] $
     ppCondTree2 v (libraryFieldGrammar $ LSubLibName n) condTree
-  | (n, condTree) <- libs
+  | (n, condTree) <- Map.toList libs
   ]
 
-ppCondForeignLibs :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar ForeignLib)] -> [PrettyField ()]
+ppCondForeignLibs :: CabalSpecVersion -> Map ForeignLibName (CondTree ConfVar ForeignLib) -> [PrettyField ()]
 ppCondForeignLibs v flibs =
   [ PrettySection () "foreign-library" [pretty n] $
-    ppCondTree2 v (foreignLibFieldGrammar n) condTree
-  | (n, condTree) <- flibs
+    ppCondTree2 v foreignLibFieldGrammar condTree
+  | (n, condTree) <- Map.toList flibs
   ]
 
-ppCondExecutables :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar Executable)] -> [PrettyField ()]
+ppCondExecutables :: CabalSpecVersion -> Map ExecutableName (CondTree ConfVar Executable) -> [PrettyField ()]
 ppCondExecutables v exes =
   [ PrettySection () "executable" [pretty n] $
-    ppCondTree2 v (executableFieldGrammar n) condTree
-  | (n, condTree) <- exes
+    ppCondTree2 v executableFieldGrammar condTree
+  | (n, condTree) <- Map.toList exes
   ]
 
-ppCondTestSuites :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar TestSuite)] -> [PrettyField ()]
+ppCondTestSuites :: CabalSpecVersion -> Map TestSuiteName (CondTree ConfVar TestSuite) -> [PrettyField ()]
 ppCondTestSuites v suites =
   [ PrettySection () "test-suite" [pretty n] $
     ppCondTree2 v testSuiteFieldGrammar (fmap FG.unvalidateTestSuite condTree)
-  | (n, condTree) <- suites
+  | (n, condTree) <- Map.toList suites
   ]
 
-ppCondBenchmarks :: CabalSpecVersion -> [(UnqualComponentName, CondTree ConfVar Benchmark)] -> [PrettyField ()]
+ppCondBenchmarks :: CabalSpecVersion -> Map BenchmarkName (CondTree ConfVar Benchmark) -> [PrettyField ()]
 ppCondBenchmarks v suites =
   [ PrettySection () "benchmark" [pretty n] $
     ppCondTree2 v benchmarkFieldGrammar (fmap FG.unvalidateBenchmark condTree)
-  | (n, condTree) <- suites
+  | (n, condTree) <- Map.toList suites
   ]
 
 ppCondition :: Condition ConfVar -> Doc
@@ -229,27 +231,11 @@ showPackageDescription = showGenericPackageDescription . pdToGpd
 pdToGpd :: PackageDescription -> GenericPackageDescription
 pdToGpd pd =
   GenericPackageDescription
-    { packageDescription = pd
+    { gpdPackageHeader = packageHeader pd
     , gpdScannedVersion = Nothing
     , genPackageFlags = []
-    , condLibrary = mkCondTree <$> library pd
-    , condSubLibraries = mkCondTreeL <$> subLibraries pd
-    , condForeignLibs = mkCondTree' foreignLibName <$> foreignLibs pd
-    , condExecutables = mkCondTree' exeName <$> executables pd
-    , condTestSuites = mkCondTree' testName <$> testSuites pd
-    , condBenchmarks = mkCondTree' benchmarkName <$> benchmarks pd
+    , gpdComponents = unconditionalComponents (packageComponents pd)
     }
-  where
-    -- We set CondTree's [Dependency] to an empty list, as it
-    -- is not pretty printed anyway.
-    mkCondTree x = CondNode x []
-    mkCondTreeL l = (fromMaybe (mkUnqualComponentName "") (libraryNameString (libName l)), CondNode l [])
-
-    mkCondTree'
-      :: (a -> UnqualComponentName)
-      -> a
-      -> (UnqualComponentName, CondTree ConfVar a)
-    mkCondTree' f x = (f x, CondNode x [])
 
 -------------------------------------------------------------------------------
 -- Internal libs
@@ -278,7 +264,7 @@ preProcessInternalDeps specVer gpd
             else sublibs
       where
         sublibs =
-          [ Dependency (unqualComponentNameToPackageName uqn) vr mainLibSet
+          [ Dependency (unqualComponentNameToPackageName (componentNameOfUnqual uqn)) vr mainLibSet
           | LSubLibName uqn <- NES.toList ln
           ]
     transformD d = [d]
@@ -289,11 +275,11 @@ preProcessInternalDeps specVer gpd
     transformM :: Mixin -> Mixin
     transformM (Mixin pn (LSubLibName uqn) inc)
       | pn == thisPn && specVer < CabalSpecV3_4 =
-          mkMixin (unqualComponentNameToPackageName uqn) LMainLibName inc
+          mkMixin (unqualComponentNameToPackageName (componentNameOfUnqual uqn)) LMainLibName inc
     transformM m = m
 
     thisPn :: PackageName
-    thisPn = pkgName (package (packageDescription gpd))
+    thisPn = pkgName (package (gpdPackageHeader gpd))
 
 -------------------------------------------------------------------------------
 -- HookedBuildInfo
