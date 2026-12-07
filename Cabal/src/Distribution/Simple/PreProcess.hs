@@ -528,7 +528,7 @@ ppHsc2hs bi lbi clbi =
               [ osxFrameworkDirs
               , [ arg
                 | isOSX
-                , opt <- ordNub $ map getSymbolicPath (PD.frameworks bi) ++ concatMap (map T.unpack . Installed.frameworks) pkgs
+                , opt <- ordNub $ map getSymbolicPath (PD.frameworks bi) ++ concatMap Installed.frameworks pkgs
                 , arg <- ["-framework", opt]
                 ]
               , ordNub $
@@ -553,8 +553,8 @@ ppHsc2hs bi lbi clbi =
                             then PD.extraLibDirsStatic bi
                             else PD.extraLibDirs bi
                       ]
-                    , ["-l" ++ T.unpack opt | opt <- PD.extraLibs bi]
-                    , map T.unpack (PD.ldOptions bi)
+                    , ["-l" ++ opt | opt <- PD.extraLibs bi]
+                    , PD.ldOptions bi
                     , -- Options from dependent packages
                       [ opt
                       | pkg <- pkgs
@@ -562,13 +562,13 @@ ppHsc2hs bi lbi clbi =
                           ["-L" ++ opt | opt <- Installed.libraryDirs pkg]
                             ++ [ "-Wl,-R," ++ opt | isELF, opt <- Installed.libraryDirs pkg
                                ]
-                            ++ [ "-l" ++ T.unpack opt
+                            ++ [ "-l" ++ opt
                                | opt <-
                                   if withFullyStaticExe lbi
                                     then Installed.extraLibrariesStatic pkg
                                     else Installed.extraLibraries pkg
                                ]
-                            ++ map T.unpack (Installed.ldOptions pkg)
+                            ++ Installed.ldOptions pkg
                       ]
                     ]
               ]
