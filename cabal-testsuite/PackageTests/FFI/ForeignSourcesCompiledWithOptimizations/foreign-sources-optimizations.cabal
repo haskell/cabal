@@ -1,0 +1,17 @@
+cabal-version:  3.0
+name:           foreign-sources-optimizations
+version:        0.1
+license:        BSD-3-Clause
+build-type:     Simple
+
+executable foo
+  default-language: Haskell2010
+  main-is:          Main.hs
+  build-depends:    base
+  extra-libraries:  stdc++
+  include-dirs:     cbits cxxbits
+  c-sources:        cbits/foo.c
+  cxx-sources:      cxxbits/foo.cxx
+  ghc-options:      -pgmc scripts/custom-cc.sh
+  if impl(ghc >= 9.6)
+    ghc-options: -pgmcxx scripts/custom-c++.sh
