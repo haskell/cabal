@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE FlexibleContexts #-}
 
 -----------------------------------------------------------------------------
@@ -19,6 +20,7 @@ module Distribution.Client.JobControl
   , newSerialJobControl
   , newParallelJobControl
   , newSemaphoreJobControl
+  , isJsemCompatible
   , spawnJob
   , collectJob
   , remainingJobs
@@ -45,7 +47,7 @@ import Control.Concurrent (forkIO, forkIOWithUnmask, threadDelay)
 import Control.Concurrent.MVar
 import Control.Concurrent.STM (STM, TVar, atomically, modifyTVar', newTVarIO, readTVar)
 import Control.Concurrent.STM.TChan
-import Control.Exception (bracket, bracket_, mask_, try)
+import Control.Exception (bracket, bracket_, finally, mask_, try)
 import Control.Monad (forever, replicateM_)
 import Distribution.Client.Compat.Semaphore
 import Distribution.Client.Utils (numberOfProcessors)
@@ -54,6 +56,8 @@ import Distribution.Simple.Compiler
 import Distribution.Simple.Utils
 import Distribution.Types.ParStrat
 import System.Semaphore
+
+import qualified Data.Map as Map
 
 -- | A simple concurrency abstraction. Jobs can be spawned and can complete
 -- in any order. This allows both serial and parallel implementations.
@@ -183,28 +187,38 @@ newSemaphoreJobControl _ n
   | n < 1 || n > 1000 =
       error $ "newParallelJobControl: not a sensible number of jobs: " ++ show n
 newSemaphoreJobControl verbosity maxJobLimit = do
-  sem <- freshSemaphore "cabal_semaphore" maxJobLimit
-  info verbosity $
-    "Created semaphore called "
-      ++ getSemaphoreName (semaphoreName sem)
-      ++ " with "
-      ++ show maxJobLimit
-      ++ " slots."
-  outqVar <- newTChanIO
-  inqVar <- newTChanIO
-  countVar <- newTVarIO 0
-  void (forkIO (worker sem inqVar outqVar))
-  return
-    JobControl
-      { spawnJob = spawn inqVar countVar
-      , collectJob = collect outqVar countVar
-      , remainingJobs = remaining countVar
-      , cancelJobs = cancel inqVar countVar
-      , cleanupJobControl = destroySemaphore sem
-      , jobControlSemaphore = Just (semaphoreName sem)
-      }
+  mbSem <- newJobSemaphore maxJobLimit
+  case mbSem of
+    Left err -> do
+      warn verbosity $
+        "Failed to create semaphore: "
+          ++ err
+          ++ "; falling back to -j"
+          ++ show maxJobLimit
+          ++ "."
+      newParallelJobControl maxJobLimit
+    Right sem -> do
+      notice verbosity $
+        "Created semaphore called "
+          ++ jobSemaphoreIdentifier sem
+          ++ " with "
+          ++ show maxJobLimit
+          ++ " slots."
+      outqVar <- newTChanIO
+      inqVar <- newTChanIO
+      countVar <- newTVarIO 0
+      void (forkIO (worker sem inqVar outqVar))
+      return
+        JobControl
+          { spawnJob = spawn inqVar countVar
+          , collectJob = collect outqVar countVar
+          , remainingJobs = remaining countVar
+          , cancelJobs = cancel inqVar countVar
+          , cleanupJobControl = destroyJobSemaphore sem
+          , jobControlSemaphore = Just (jobSemaphoreName sem)
+          }
   where
-    worker :: Semaphore -> TChan (IO a) -> TChan (Either SomeException a) -> IO ()
+    worker :: JobSemaphore -> TChan (IO a) -> TChan (Either SomeException a) -> IO ()
     worker sem inqVar outqVar =
       forever $ do
         job <- atomically $ readTChan inqVar
@@ -213,10 +227,9 @@ newSemaphoreJobControl verbosity maxJobLimit = do
         -- async exception is thrown between the semaphore being taken and the
         -- thread being spawned.
         mask_ $ do
-          waitOnSemaphore sem
+          release <- acquireJobSlot sem
           void $ forkIOWithUnmask $ \unmask -> do
-            res <- try (unmask job)
-            releaseSemaphore sem 1
+            res <- try (unmask job) `finally` release
             atomically $ writeTChan outqVar res
         -- Try to give GHC enough time to compute the module graph and then
         -- request some additional capabilities if it can make use of them. The
@@ -248,6 +261,61 @@ newSemaphoreJobControl verbosity maxJobLimit = do
       atomically $ do
         xs <- readAllTChan inqVar
         modifyTVar' countVar (subtract (length xs))
+
+-- | What the job control needs of a semaphore, whichever version of
+-- semaphore-compat provides it.
+data JobSemaphore = JobSemaphore
+  { jobSemaphoreName :: SemaphoreName
+  , jobSemaphoreIdentifier :: String
+  -- ^ The name as it is passed to @ghc -jsem@.
+  , acquireJobSlot :: IO (IO ())
+  -- ^ Wait for a slot; the result gives the slot back.
+  , destroyJobSemaphore :: IO ()
+  }
+
+-- | Whether the compiler speaks the version of the semaphore protocol that
+-- the semaphore-compat we are built with does. GHC reports its version in
+-- @ghc --info@ since it moved to version 2; without the field, it is 1.
+isJsemCompatible :: Compiler -> Bool
+isJsemCompatible compiler = ghcVersion == cabalJsemVersion
+  where
+    ghcVersion :: Int
+    ghcVersion = fromMaybe 1 (Map.lookup "Semaphore version" (compilerProperties compiler) >>= readMaybe)
+
+#if MIN_VERSION_semaphore_compat(2,0,0)
+cabalJsemVersion :: Int
+cabalJsemVersion = 2
+
+newJobSemaphore :: Int -> IO (Either String JobSemaphore)
+newJobSemaphore slots = do
+  mbServer <- freshSemaphore "cabal_semaphore" slots
+  return $ case mbServer of
+    Left err -> Left (show err)
+    Right server ->
+      let sem = serverClientSemaphore server
+       in Right
+            JobSemaphore
+              { jobSemaphoreName = clientSemaphoreName sem
+              , jobSemaphoreIdentifier = semaphoreIdentifier (clientSemaphoreName sem)
+              , acquireJobSlot = releaseSemaphoreToken <$> waitOnSemaphore sem
+              , destroyJobSemaphore = destroyServerSemaphore server
+              }
+#else
+cabalJsemVersion :: Int
+cabalJsemVersion = 1
+
+newJobSemaphore :: Int -> IO (Either String JobSemaphore)
+newJobSemaphore slots = do
+  sem <- freshSemaphore "cabal_semaphore" slots
+  return $
+    Right
+      JobSemaphore
+        { jobSemaphoreName = semaphoreName sem
+        , jobSemaphoreIdentifier = getSemaphoreName (semaphoreName sem)
+        , acquireJobSlot = releaseSemaphore sem 1 <$ waitOnSemaphore sem
+        , destroyJobSemaphore = destroySemaphore sem
+        }
+#endif
 
 -------------------------
 -- Job limits and locks
@@ -291,12 +359,15 @@ newJobControlFromParStrat verbosity mcompiler parStrat numJobsCap = case parStra
   UseSem n ->
     case mcompiler of
       Just compiler
-        | jsemSupported compiler ->
-            newSemaphoreJobControl verbosity (capJobs n)
-        | otherwise ->
+        | not (jsemSupported compiler) ->
             do
               warn verbosity "-jsem is not supported by the selected compiler, falling back to normal parallelism control."
               newParallelJobControl (capJobs n)
+        | not (isJsemCompatible compiler) ->
+            do
+              warn verbosity "The selected compiler and this cabal-install use different versions of the semaphore protocol; not using -jsem, falling back to normal parallelism control."
+              newParallelJobControl (capJobs n)
+        | otherwise -> newSemaphoreJobControl verbosity (capJobs n)
       Nothing ->
         -- Don't warn in the Nothing case, as there isn't really a "selected" compiler.
         newParallelJobControl (capJobs n)
