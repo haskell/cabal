@@ -89,7 +89,7 @@ import Data.Either (isLeft)
 import qualified Distribution.Client.IndexUtils as IndexUtils
 import Distribution.Simple.PackageIndex (InstalledPackageIndex)
 import System.Directory (doesDirectoryExist, doesFileExist, renameDirectory)
-import System.FilePath (makeRelative, normalise, takeDirectory, takeFileName, (<.>), (</>))
+import System.FilePath (makeRelative, normalise, takeDirectory, (<.>), (</>))
 import System.Semaphore (SemaphoreIdentifier)
 
 import Distribution.Client.Errors
@@ -581,14 +581,6 @@ createPackageDBIfMissing
         unless exists' $
           Cabal.createPackageDB verbosity compiler progdb dbPath
 createPackageDBIfMissing _ _ _ _ = return ()
-
--- | Hold an exclusive cross-process lock while initialising a package DB.
-withPackageDBLock :: Verbosity -> FilePath -> IO a -> IO a
-withPackageDBLock verbosity dbPath =
-  withFileLock verbosity lockPath waitMsg
-  where
-    lockPath = takeDirectory dbPath </> ('.' : takeFileName dbPath) <.> "lock"
-    waitMsg = "Waiting for file lock on package database " ++ dbPath
 
 -- | Given all the context and resources, (re)build an individual package.
 rebuildTarget

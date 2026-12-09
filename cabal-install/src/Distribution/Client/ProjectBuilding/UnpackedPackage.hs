@@ -76,7 +76,9 @@ import Distribution.Simple.BuildPaths (haddockDirName)
 import Distribution.Simple.Command (CommandUI)
 import Distribution.Simple.Compiler
   ( PackageDBStackCWD
+  , PackageDBX (SpecificPackageDB)
   , coercePackageDBStack
+  , registrationPackageDB
   )
 import qualified Distribution.Simple.Configure as Cabal
 import qualified Distribution.Simple.InstallDirs as InstallDirs
@@ -257,15 +259,18 @@ buildAndRegisterUnpackedPackage
             annotateFailure mlogFile InstallFailed $ do
               -- We register ourselves, rather than via Setup.hs.
               ipkg <- getIpkg
+              -- The lock of the package db is taken inside the lock of this
+              -- process, never the other way round: see 'withPackageDBLock'.
               criticalSection registerLock $
-                Cabal.registerPackage
-                  verbosity
-                  compiler
-                  progdb
-                  Nothing
-                  (coercePackageDBStack pkgDBStack)
-                  ipkg
-                  registerOpts
+                withRegistrationLock verbosity pkgDBStack registerOpts $
+                  Cabal.registerPackage
+                    verbosity
+                    compiler
+                    progdb
+                    Nothing
+                    (coercePackageDBStack pkgDBStack)
+                    ipkg
+                    registerOpts
               return ipkg
         , getInstalledPackageInfo = getIpkg
         }
@@ -1053,6 +1058,26 @@ buildPhaseName PBReplPhase{} = "repl"
 buildPhaseName PBInstallPhase{} = "install"
 buildPhaseName PBTestPhase{} = "test"
 buildPhaseName PBBenchPhase{} = "bench"
+
+-- | Hold the lock of the package db during a multi-instance registration,
+-- which is how a unit is registered in the store. Such a registration is two
+-- steps, writing the registration file and running @ghc-pkg recache@, and
+-- other cabal processes that use the same store must not register a unit
+-- between the two. See the concurrency strategy in "Distribution.Client.Store".
+--
+-- Any other registration is a single run of @ghc-pkg@, which has a lock of
+-- its own for that.
+withRegistrationLock
+  :: Verbosity
+  -> PackageDBStackCWD
+  -> Cabal.RegisterOptions
+  -> IO a
+  -> IO a
+withRegistrationLock verbosity pkgDBStack registerOpts
+  | Cabal.registerMultiInstance registerOpts
+  , SpecificPackageDB dbPath <- registrationPackageDB pkgDBStack =
+      withPackageDBLock verbosity dbPath
+  | otherwise = id
 
 hasValidHaddockTargets :: ElaboratedConfiguredPackage -> Bool
 hasValidHaddockTargets ElaboratedConfiguredPackage{..}
