@@ -1,6 +1,6 @@
 -- | 'Async', yet using 'MVar's.
 --
--- Adopted from @async@ library
+-- Adapted from the @async@ library
 -- Copyright (c) 2012, Simon Marlow
 -- Licensed under BSD-3-Clause
 --
