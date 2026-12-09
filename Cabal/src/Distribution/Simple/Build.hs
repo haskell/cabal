@@ -452,10 +452,10 @@ buildComponent
   -> ComponentLocalBuildInfo
   -> SymbolicPath Pkg (Dir Dist)
   -> IO (Maybe InstalledPackageInfo)
-buildComponent verbHandles flags _ _ _ _ (CTest TestSuite{testInterface = TestSuiteUnsupported tt}) _ _ =
+buildComponent verbHandles flags _ _ _ _ (CTest _ TestSuite{testInterface = TestSuiteUnsupported tt}) _ _ =
   dieWithException (mkVerbosity verbHandles $ fromFlag $ buildVerbosity flags) $
     NoSupportBuildingTestSuite tt
-buildComponent verbHandles flags _ _ _ _ (CBench Benchmark{benchmarkInterface = BenchmarkUnsupported tt}) _ _ =
+buildComponent verbHandles flags _ _ _ _ (CBench _ Benchmark{benchmarkInterface = BenchmarkUnsupported tt}) _ _ =
   dieWithException (mkVerbosity verbHandles $ fromFlag $ buildVerbosity flags) $
     NoSupportBuildingBenchMark tt
 buildComponent
@@ -466,6 +466,7 @@ buildComponent
   lbi0
   suffixHandlers
   comp@( CTest
+          testName
           test@TestSuite{testInterface = TestSuiteLibV09{}}
         )
   clbi -- This ComponentLocalBuildInfo corresponds to a detailed
@@ -478,10 +479,10 @@ buildComponent
       inplaceDir <- absoluteWorkingDirLBI lbi0
       let verbosity = mkVerbosity verbHandles $ fromFlag $ buildVerbosity flags
       let (pkg, lib, libClbi, lbi, ipi, exe, exeClbi) =
-            testSuiteLibV09AsLibAndExe pkg_descr test clbi lbi0 inplaceDir distPref
-      preprocessComponent pkg_descr comp lbi clbi False verbosity suffixHandlers
+            testSuiteLibV09AsLibAndExe pkg_descr testName test clbi lbi0 inplaceDir distPref
+      preprocessComponent (packageHeader pkg_descr) comp lbi clbi False verbosity suffixHandlers
       extras <- preprocessExtras verbosity comp lbi -- TODO find cpphs processed files
-      (genDir, generatedExtras) <- generateCode (map Text.unpack $ testCodeGenerators test) (testName test) pkg_descr (testBuildInfo test) lbi clbi verbosity
+      (genDir, generatedExtras) <- generateCode (map Text.unpack $ testCodeGenerators test) testName pkg_descr (testBuildInfo test) lbi clbi verbosity
       setupMessage'
         verbosity
         "Building"
@@ -490,7 +491,7 @@ buildComponent
         (maybeComponentInstantiatedWith clbi)
       let libbi = libBuildInfo lib
           lib' = lib{libBuildInfo = addSrcDir (addExtraOtherModules libbi generatedExtras) genDir}
-      buildLib verbHandles flags numJobs pkg lbi lib' libClbi
+      buildLib verbHandles flags numJobs pkg lbi LMainLibName lib' libClbi
       -- NB: need to enable multiple instances here, because on 7.10+
       -- the package name is the same as the library, and we still
       -- want the registration to go through.
@@ -509,7 +510,7 @@ buildComponent
           --     which already contains all `other-modules`, so we need
           --     to remove those from the stub-exe's build-info
           exe' = exe{buildInfo = (addExtraCSources ebi extras){otherModules = []}}
-      buildExe verbosity numJobs pkg_descr lbi exe' exeClbi
+      buildExe verbosity numJobs pkg_descr lbi (mkComponentNameOf $ stubName testName) exe' exeClbi
       return Nothing -- Can't depend on test suite
 buildComponent
   verbHandles
@@ -523,7 +524,7 @@ buildComponent
   distPref =
     do
       let verbosity = mkVerbosity verbHandles $ fromFlag $ buildVerbosity flags
-      preprocessComponent pkg_descr comp lbi clbi False verbosity suffixHandlers
+      preprocessComponent (packageHeader pkg_descr) comp lbi clbi False verbosity suffixHandlers
       extras <- preprocessExtras verbosity comp lbi
       setupMessage'
         verbosity
@@ -532,7 +533,7 @@ buildComponent
         (componentLocalName clbi)
         (maybeComponentInstantiatedWith clbi)
       case comp of
-        CLib lib -> do
+        CLib name lib -> do
           let libbi = libBuildInfo lib
               lib' =
                 lib
@@ -544,7 +545,7 @@ buildComponent
                               addExtraJsSources libbi extras
                   }
 
-          buildLib verbHandles flags numJobs pkg_descr lbi lib' clbi
+          buildLib verbHandles flags numJobs pkg_descr lbi name lib' clbi
 
           let oneComponentRequested (OneComponentRequestedSpec _) = True
               oneComponentRequested _ = False
@@ -567,6 +568,7 @@ buildComponent
                     -- NB: Use a fake ABI hash to avoid
                     -- needing to recompute it every build.
                     (mkAbiHash "inplace")
+                    name
                     lib'
                     lbi
                     clbi
@@ -583,31 +585,31 @@ buildComponent
                   }
               return (Just installedPkgInfo)
             else return Nothing
-        CFLib flib -> do
-          buildFLib verbosity numJobs pkg_descr lbi flib clbi
+        CFLib name flib -> do
+          buildFLib verbosity numJobs pkg_descr lbi name flib clbi
           return Nothing
-        CExe exe -> do
+        CExe name exe -> do
           let ebi = buildInfo exe
               exe' = exe{buildInfo = addExtraCSources ebi extras}
-          buildExe verbosity numJobs pkg_descr lbi exe' clbi
+          buildExe verbosity numJobs pkg_descr lbi name exe' clbi
           return Nothing
-        CTest test@TestSuite{testInterface = TestSuiteExeV10{}} -> do
+        CTest name test@TestSuite{testInterface = TestSuiteExeV10{}} -> do
           let exe = testSuiteExeV10AsExe test
-          (genDir, generatedExtras) <- generateCode (map Text.unpack $ testCodeGenerators test) (testName test) pkg_descr (testBuildInfo test) lbi clbi verbosity
+          (genDir, generatedExtras) <- generateCode (map Text.unpack $ testCodeGenerators test) name pkg_descr (testBuildInfo test) lbi clbi verbosity
           let ebi = buildInfo exe
               exe' = exe{buildInfo = addSrcDir (addExtraOtherModules (addExtraCSources ebi extras) generatedExtras) genDir} -- todo extend hssrcdirs
-          buildExe verbosity numJobs pkg_descr lbi exe' clbi
+          buildExe verbosity numJobs pkg_descr lbi (castComponentNameOf name) exe' clbi
           return Nothing
-        CBench bm@Benchmark{benchmarkInterface = BenchmarkExeV10{}} -> do
+        CBench name bm@Benchmark{benchmarkInterface = BenchmarkExeV10{}} -> do
           let exe = benchmarkExeV10asExe bm
           let ebi = buildInfo exe
               exe' = exe{buildInfo = addExtraCSources ebi extras}
-          buildExe verbosity numJobs pkg_descr lbi exe' clbi
+          buildExe verbosity numJobs pkg_descr lbi (castComponentNameOf name) exe' clbi
           return Nothing
 
 generateCode
   :: [String]
-  -> UnqualComponentName
+  -> TestSuiteName
   -> PackageDescription
   -> BuildInfo
   -> LocalBuildInfo
@@ -618,10 +620,10 @@ generateCode codeGens nm pdesc bi lbi clbi verbosity = do
   unless (null codeGens) $ createDirectoryIfMissingVerbose verbosity True $ i tgtDir
   (tgtDir,) . concat <$> mapM go codeGens
   where
-    allLibs = (maybe id (:) $ library pdesc) (subLibraries pdesc)
+    allLibs = toList (library pdesc) ++ Map.elems (subLibraries pdesc)
     dependencyLibs = filter (const True) allLibs -- intersect with componentPackageDeps of clbi
     srcDirs = concatMap (hsSourceDirs . libBuildInfo) dependencyLibs
-    nm' = unUnqualComponentName nm
+    nm' = unComponentNameOf nm
     mbWorkDir = mbWorkDirLBI lbi
     i = interpretSymbolicPath mbWorkDir -- See Note [Symbolic paths] in Distribution.Utils.Path
     tgtDir = buildDir lbi </> makeRelativePathEx (nm' </> nm' ++ "-gen")
@@ -704,9 +706,9 @@ replComponent
   -> ComponentLocalBuildInfo
   -> SymbolicPath Pkg (Dir Dist)
   -> IO ()
-replComponent _ verbosity _ _ _ (CTest TestSuite{testInterface = TestSuiteUnsupported tt}) _ _ =
+replComponent _ verbosity _ _ _ (CTest _ TestSuite{testInterface = TestSuiteUnsupported tt}) _ _ =
   dieWithException verbosity $ NoSupportBuildingTestSuite tt
-replComponent _ verbosity _ _ _ (CBench Benchmark{benchmarkInterface = BenchmarkUnsupported tt}) _ _ =
+replComponent _ verbosity _ _ _ (CBench _ Benchmark{benchmarkInterface = BenchmarkUnsupported tt}) _ _ =
   dieWithException verbosity $ NoSupportBuildingBenchMark tt
 replComponent
   replFlags
@@ -715,18 +717,19 @@ replComponent
   lbi0
   suffixHandlers
   comp@( CTest
+          testName
           test@TestSuite{testInterface = TestSuiteLibV09{}}
         )
   clbi
   distPref = do
     inplaceDir <- absoluteWorkingDirLBI lbi0
     let (pkg, lib, libClbi, lbi, _, _, _) =
-          testSuiteLibV09AsLibAndExe pkg_descr test clbi lbi0 inplaceDir distPref
-    preprocessComponent pkg_descr comp lbi clbi False verbosity suffixHandlers
+          testSuiteLibV09AsLibAndExe pkg_descr testName test clbi lbi0 inplaceDir distPref
+    preprocessComponent (packageHeader pkg_descr) comp lbi clbi False verbosity suffixHandlers
     extras <- preprocessExtras verbosity comp lbi
     let libbi = libBuildInfo lib
         lib' = lib{libBuildInfo = libbi{cSources = cSources libbi ++ extras}}
-    replLib (verbosityHandles verbosity) replFlags pkg lbi lib' libClbi
+    replLib (verbosityHandles verbosity) replFlags pkg lbi LMainLibName lib' libClbi
 replComponent
   replFlags
   verbosity
@@ -738,29 +741,29 @@ replComponent
   _ =
     do
       let verbHandles = verbosityHandles verbosity
-      preprocessComponent pkg_descr comp lbi clbi False verbosity suffixHandlers
+      preprocessComponent (packageHeader pkg_descr) comp lbi clbi False verbosity suffixHandlers
       extras <- preprocessExtras verbosity comp lbi
       case comp of
-        CLib lib -> do
+        CLib name lib -> do
           let libbi = libBuildInfo lib
               lib' = lib{libBuildInfo = libbi{cSources = cSources libbi ++ extras}}
-          replLib verbHandles replFlags pkg_descr lbi lib' clbi
-        CFLib flib ->
-          replFLib verbHandles replFlags pkg_descr lbi flib clbi
-        CExe exe -> do
+          replLib verbHandles replFlags pkg_descr lbi name lib' clbi
+        CFLib name flib ->
+          replFLib verbHandles replFlags pkg_descr lbi name flib clbi
+        CExe name exe -> do
           let ebi = buildInfo exe
               exe' = exe{buildInfo = ebi{cSources = cSources ebi ++ extras}}
-          replExe verbHandles replFlags pkg_descr lbi exe' clbi
-        CTest test@TestSuite{testInterface = TestSuiteExeV10{}} -> do
+          replExe verbHandles replFlags pkg_descr lbi name exe' clbi
+        CTest name test@TestSuite{testInterface = TestSuiteExeV10{}} -> do
           let exe = testSuiteExeV10AsExe test
           let ebi = buildInfo exe
               exe' = exe{buildInfo = ebi{cSources = cSources ebi ++ extras}}
-          replExe verbHandles replFlags pkg_descr lbi exe' clbi
-        CBench bm@Benchmark{benchmarkInterface = BenchmarkExeV10{}} -> do
+          replExe verbHandles replFlags pkg_descr lbi (castComponentNameOf name) exe' clbi
+        CBench name bm@Benchmark{benchmarkInterface = BenchmarkExeV10{}} -> do
           let exe = benchmarkExeV10asExe bm
           let ebi = buildInfo exe
               exe' = exe{buildInfo = ebi{cSources = cSources ebi ++ extras}}
-          replExe verbHandles replFlags pkg_descr lbi exe' clbi
+          replExe verbHandles replFlags pkg_descr lbi (castComponentNameOf name) exe' clbi
 
 ----------------------------------------------------
 -- Shared code for buildComponent and replComponent
@@ -770,8 +773,7 @@ replComponent
 testSuiteExeV10AsExe :: TestSuite -> Executable
 testSuiteExeV10AsExe test@TestSuite{testInterface = TestSuiteExeV10 _ mainFile} =
   Executable
-    { exeName = testName test
-    , modulePath = mainFile
+    { modulePath = mainFile
     , exeScope = ExecutablePublic
     , buildInfo = testBuildInfo test
     }
@@ -781,8 +783,7 @@ testSuiteExeV10AsExe TestSuite{} = error "testSuiteExeV10AsExe: wrong kind"
 benchmarkExeV10asExe :: Benchmark -> Executable
 benchmarkExeV10asExe bm@Benchmark{benchmarkInterface = BenchmarkExeV10 _ mainFile} =
   Executable
-    { exeName = benchmarkName bm
-    , modulePath = mainFile
+    { modulePath = mainFile
     , exeScope = ExecutablePublic
     , buildInfo = benchmarkBuildInfo bm
     }
@@ -791,6 +792,7 @@ benchmarkExeV10asExe Benchmark{} = error "benchmarkExeV10asExe: wrong kind"
 -- | Translate a lib-style 'TestSuite' component into a lib + exe for building
 testSuiteLibV09AsLibAndExe
   :: PackageDescription
+  -> TestSuiteName
   -> TestSuite
   -> ComponentLocalBuildInfo
   -> LocalBuildInfo
@@ -807,6 +809,7 @@ testSuiteLibV09AsLibAndExe
      )
 testSuiteLibV09AsLibAndExe
   pkg_descr
+  testName
   test@TestSuite{testInterface = TestSuiteLibV09 _ m}
   clbi
   lbi
@@ -817,8 +820,7 @@ testSuiteLibV09AsLibAndExe
       bi = testBuildInfo test
       lib =
         Library
-          { libName = LMainLibName
-          , exposedModules = [m]
+          { exposedModules = [m]
           , reexportedModules = []
           , signatures = []
           , libExposed = True
@@ -827,9 +829,9 @@ testSuiteLibV09AsLibAndExe
           }
       -- This is, like, the one place where we use a CTestName for a library.
       -- Should NOT use library name, since that could conflict!
-      PackageIdentifier pkg_name pkg_ver = package pkg_descr
+      PackageIdentifier pkg_name pkg_ver = package (packageHeader pkg_descr)
       -- Note: we do make internal library from the test!
-      compat_name = MungedPackageName pkg_name (LSubLibName (testName test))
+      compat_name = MungedPackageName pkg_name (LSubLibName (castComponentNameOf testName))
       compat_key = computeCompatPackageKey (compiler lbi) compat_name pkg_ver (componentUnitId clbi)
       libClbi =
         LibComponentLocalBuildInfo
@@ -837,7 +839,7 @@ testSuiteLibV09AsLibAndExe
           , componentInternalDeps = componentInternalDeps clbi
           , componentIsIndefinite_ = False
           , componentExeDeps = componentExeDeps clbi
-          , componentLocalName = CLibName $ LSubLibName $ testName test
+          , componentLocalName = CLibName $ LSubLibName (castComponentNameOf testName)
           , componentIsPublic = False
           , componentIncludes = componentIncludes clbi
           , componentUnitId = componentUnitId clbi
@@ -850,25 +852,28 @@ testSuiteLibV09AsLibAndExe
       pkgName' = mkPackageName $ prettyShow compat_name
       pkg =
         pkg_descr
-          { package = (package pkg_descr){pkgName = pkgName'}
-          , executables = []
-          , testSuites = []
-          , subLibraries = [lib]
+          { packageHeader =
+              (packageHeader pkg_descr)
+                { package = (package (packageHeader pkg_descr)){pkgName = pkgName'}
+                }
+          , executables = mempty
+          , testSuites = mempty
+          , library = Just lib
+          , subLibraries = mempty
           }
-      ipi = inplaceInstalledPackageInfo ForDevelopment inplaceDir distPref pkg (mkAbiHash "") lib lbi libClbi
+      ipi = inplaceInstalledPackageInfo ForDevelopment inplaceDir distPref pkg (mkAbiHash "") LMainLibName lib lbi libClbi
       testLibDep =
         Dependency
           pkgName'
-          (thisVersion $ pkgVersion $ package pkg_descr)
+          (thisVersion $ pkgVersion $ package (packageHeader pkg_descr))
           mainLibSet
       exe =
         Executable
-          { exeName = mkUnqualComponentName $ stubName test
-          , modulePath = makeRelativePathEx $ stubFilePath test
+          { modulePath = makeRelativePathEx $ stubFilePath testName
           , exeScope = ExecutablePublic
           , buildInfo =
               (testBuildInfo test)
-                { hsSourceDirs = [coerceSymbolicPath $ testBuildDir lbi test]
+                { hsSourceDirs = [coerceSymbolicPath $ testBuildDir lbi testName test]
                 , targetBuildDepends =
                     testLibDep
                       : targetBuildDepends (testBuildInfo test)
@@ -888,11 +893,11 @@ testSuiteLibV09AsLibAndExe
         ExeComponentLocalBuildInfo
           { -- TODO: this is a hack, but as long as this is unique
             -- (doesn't clobber something) we won't run into trouble
-            componentUnitId = mkUnitId (stubName test)
-          , componentComponentId = mkComponentId (stubName test)
+            componentUnitId = mkUnitId (stubName testName)
+          , componentComponentId = mkComponentId (stubName testName)
           , componentInternalDeps = [componentUnitId clbi]
           , componentExeDeps = []
-          , componentLocalName = CExeName $ mkUnqualComponentName $ stubName test
+          , componentLocalName = CExeName $ mkComponentNameOf $ stubName testName
           , componentPackageDeps = deps
           , -- Assert DefUnitId invariant!
             -- Executable can't be indefinite, so dependencies must
@@ -900,7 +905,7 @@ testSuiteLibV09AsLibAndExe
             componentIncludes =
               map ((,defaultRenaming) . DefiniteUnitId . unsafeMkDefUnitId . fst) deps
           }
-testSuiteLibV09AsLibAndExe _ TestSuite{} _ _ _ _ = error "testSuiteLibV09AsLibAndExe: wrong kind"
+testSuiteLibV09AsLibAndExe _ _ TestSuite{} _ _ _ _ = error "testSuiteLibV09AsLibAndExe: wrong kind"
 
 -- | Initialize a new package db file for libraries defined
 -- internally to the package.
@@ -943,13 +948,13 @@ addInternalBuildTools pwd pkg lbi bi progs =
     $ foldr updateProgram progs internalBuildTools
   where
     internalToolPaths = map (takeDirectory . programPath) internalBuildTools
-    pkgDataDirVar = (pkgPathEnvVar pkg "datadir", Just dataDirPath)
+    pkgDataDirVar = (pkgPathEnvVar (packageHeader pkg) "datadir", Just dataDirPath)
     internalBuildTools =
       [ (simpleConfiguredProgram toolName' (FoundOnSystem toolLocation))
         { programOverrideEnv = [pkgDataDirVar]
         }
       | toolName <- getAllInternalToolDependencies pkg bi
-      , let toolName' = unUnqualComponentName toolName
+      , let toolName' = unComponentNameOf toolName
       , let toolLocation =
               interpretSymbolicPathLBI lbi $
                 buildDir lbi
@@ -959,7 +964,7 @@ addInternalBuildTools pwd pkg lbi bi progs =
     -- This is an absolute path, so if a process changes directory, it can still
     -- find the datadir (#10717)
     dataDirPath :: FilePath
-    dataDirPath = interpretSymbolicPathAbsolute pwd (dataDir pkg)
+    dataDirPath = interpretSymbolicPathAbsolute pwd (dataDir (packageHeader pkg))
 
 -- TODO: build separate libs in separate dirs so that we can build
 -- multiple libs, e.g. for 'LibTest' library-style test suites
@@ -969,13 +974,14 @@ buildLib
   -> Flag ParStrat
   -> PackageDescription
   -> LocalBuildInfo
+  -> LibraryName
   -> Library
   -> ComponentLocalBuildInfo
   -> IO ()
-buildLib verbHandles flags numJobs pkg_descr lbi lib clbi =
+buildLib verbHandles flags numJobs pkg_descr lbi name lib clbi =
   let verbosity = mkVerbosity verbHandles $ fromFlag $ buildVerbosity flags
    in case compilerFlavor (compiler lbi) of
-        GHC -> GHC.buildLib verbHandles flags numJobs pkg_descr lbi lib clbi
+        GHC -> GHC.buildLib verbHandles flags numJobs pkg_descr lbi name lib clbi
         _ -> dieWithException verbosity BuildingNotSupportedWithCompiler
 
 -- | Build a foreign library
@@ -987,12 +993,13 @@ buildFLib
   -> Flag ParStrat
   -> PackageDescription
   -> LocalBuildInfo
+  -> ForeignLibName
   -> ForeignLib
   -> ComponentLocalBuildInfo
   -> IO ()
-buildFLib verbosity numJobs pkg_descr lbi flib clbi =
+buildFLib verbosity numJobs pkg_descr lbi name flib clbi =
   case compilerFlavor (compiler lbi) of
-    GHC -> GHC.buildFLib verbosity numJobs pkg_descr lbi flib clbi
+    GHC -> GHC.buildFLib verbosity numJobs pkg_descr lbi name flib clbi
     _ -> dieWithException verbosity BuildingNotSupportedWithCompiler
 
 buildExe
@@ -1000,12 +1007,13 @@ buildExe
   -> Flag ParStrat
   -> PackageDescription
   -> LocalBuildInfo
+  -> ExecutableName
   -> Executable
   -> ComponentLocalBuildInfo
   -> IO ()
-buildExe verbosity numJobs pkg_descr lbi exe clbi =
+buildExe verbosity numJobs pkg_descr lbi name exe clbi =
   case compilerFlavor (compiler lbi) of
-    GHC -> GHC.buildExe verbosity numJobs pkg_descr lbi exe clbi
+    GHC -> GHC.buildExe verbosity numJobs pkg_descr lbi name exe clbi
     _ -> dieWithException verbosity BuildingNotSupportedWithCompiler
 
 replLib
@@ -1013,15 +1021,16 @@ replLib
   -> ReplFlags
   -> PackageDescription
   -> LocalBuildInfo
+  -> LibraryName
   -> Library
   -> ComponentLocalBuildInfo
   -> IO ()
-replLib verbHandles replFlags pkg_descr lbi lib clbi =
+replLib verbHandles replFlags pkg_descr lbi name lib clbi =
   let verbosity = mkVerbosity verbHandles (fromFlag $ replVerbosity replFlags)
    in case compilerFlavor (compiler lbi) of
         -- 'cabal repl' doesn't need to support 'ghc --make -j', so we just pass
         -- NoFlag as the numJobs parameter.
-        GHC -> GHC.replLib verbHandles replFlags NoFlag pkg_descr lbi lib clbi
+        GHC -> GHC.replLib verbHandles replFlags NoFlag pkg_descr lbi name lib clbi
         _ -> dieWithException verbosity REPLNotSupported
 
 replExe
@@ -1029,13 +1038,14 @@ replExe
   -> ReplFlags
   -> PackageDescription
   -> LocalBuildInfo
+  -> ExecutableName
   -> Executable
   -> ComponentLocalBuildInfo
   -> IO ()
-replExe verbHandles flags pkg_descr lbi exe clbi =
+replExe verbHandles flags pkg_descr lbi name exe clbi =
   let verbosity = mkVerbosity verbHandles $ fromFlag $ replVerbosity flags
    in case compilerFlavor (compiler lbi) of
-        GHC -> GHC.replExe verbHandles flags NoFlag pkg_descr lbi exe clbi
+        GHC -> GHC.replExe verbHandles flags NoFlag pkg_descr lbi name exe clbi
         _ -> dieWithException verbosity REPLNotSupported
 
 replFLib
@@ -1043,13 +1053,14 @@ replFLib
   -> ReplFlags
   -> PackageDescription
   -> LocalBuildInfo
+  -> ForeignLibName
   -> ForeignLib
   -> ComponentLocalBuildInfo
   -> IO ()
-replFLib verbHandles flags pkg_descr lbi exe clbi =
+replFLib verbHandles flags pkg_descr lbi name exe clbi =
   let verbosity = mkVerbosity verbHandles (fromFlag $ replVerbosity flags)
    in case compilerFlavor (compiler lbi) of
-        GHC -> GHC.replFLib verbHandles flags NoFlag pkg_descr lbi exe clbi
+        GHC -> GHC.replFLib verbHandles flags NoFlag pkg_descr lbi name exe clbi
         _ -> dieWithException verbosity REPLNotSupported
 
 -- | Runs 'componentInitialBuildSteps' on every configured component.
@@ -1195,12 +1206,12 @@ builtinAutogenFiles pkg lbi clbi =
       Map.insert cppHeaderFile cppHeaderContents $
         emptySignatureModules clbi
   where
-    pathsFile = AutogenModule (autogenPathsModuleName pkg) (Suffix "hs")
+    pathsFile = AutogenModule (autogenPathsModuleName (packageHeader pkg)) (Suffix "hs")
     pathsContents = toUTF8LBS $ generatePathsModule pkg lbi clbi
-    packageInfoFile = AutogenModule (autogenPackageInfoModuleName pkg) (Suffix "hs")
-    packageInfoContents = toUTF8LBS $ generatePackageInfoModule pkg
+    packageInfoFile = AutogenModule (autogenPackageInfoModuleName (packageHeader pkg)) (Suffix "hs")
+    packageInfoContents = toUTF8LBS $ generatePackageInfoModule (packageHeader pkg)
     cppHeaderFile = AutogenFile $ Text.pack cppHeaderName
-    cppHeaderContents = toUTF8LBS $ generateCabalMacrosHeader pkg lbi clbi
+    cppHeaderContents = toUTF8LBS $ generateCabalMacrosHeader (packageHeader pkg) lbi clbi
 
 -- | An empty @".hsig"@ Backpack signature module for each requirement, so that
 -- GHC has a source file to look at it when it needs to typecheck

@@ -673,7 +673,7 @@ buildInplaceUnpackedPackage
             ifNullThen m m' = do
               xs <- m
               if null xs then m' else return xs
-        monitors <- case PD.buildType (elabPkgDescription pkg) of
+        monitors <- case PD.buildType (PD.packageHeader (elabPkgDescription pkg)) of
           Simple -> listSimple
           Hooks -> listSdist `ifNullThen` listSimple
           _

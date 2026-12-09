@@ -6,11 +6,11 @@ import Control.Monad.Trans.Reader
 import Data.Aeson
 import Distribution.Compat.Stack
 import Distribution.Package
+import Distribution.PackageDescription (mkComponentNameOf)
 import Distribution.Pretty (prettyShow)
 import Distribution.Text (display)
 import Distribution.Types.ComponentName
 import Distribution.Types.LibraryName
-import Distribution.Types.UnqualComponentName
 import GHC.Generics
 import System.Exit
 import Test.Cabal.Plan
@@ -179,19 +179,19 @@ assertComponent pkgName cname assert = do
 
 -- | Helper function to create an executable component name.
 exe :: String -> ComponentName
-exe = CExeName . mkUnqualComponentName
+exe = CExeName . mkComponentNameOf
 
 -- | Helper function to create a named sub-library component name.
 lib :: String -> ComponentName
-lib = CLibName . LSubLibName . mkUnqualComponentName
+lib = CLibName . LSubLibName . mkComponentNameOf
 
 -- | Helper function to create an test component name.
 test :: String -> ComponentName
-test = CTestName . mkUnqualComponentName
+test = CTestName . mkComponentNameOf
 
 -- | Helper function to create an benchmark component name.
 bench :: String -> ComponentName
-bench = CBenchName . mkUnqualComponentName
+bench = CBenchName . mkComponentNameOf
 
 -- | Helper function to create a main library component name.
 mainLib :: ComponentName
