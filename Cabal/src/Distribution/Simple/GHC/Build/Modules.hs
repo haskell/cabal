@@ -404,7 +404,7 @@ componentInputs
   -- ^ Target build dir
   -> VerbosityHandles
   -- ^ Logging handles
-  -> PD.PackageDescription
+  -> PD.PackageHeader
   -> PreBuildComponentInputs
   -- ^ The context and component being built in it.
   -> IO (Maybe (SymbolicPath Pkg File), [ModuleName])

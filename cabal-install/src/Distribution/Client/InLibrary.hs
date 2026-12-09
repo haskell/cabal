@@ -174,7 +174,7 @@ configure
             ExternalHooksExe.buildTypeSetupHooks verbosity mbWorkDir distPref bt
 
     let pkgId :: PD.PackageIdentifier
-        pkgId = PD.package pkgDescr
+        pkgId = PD.package (PD.packageHeader pkgDescr)
 
     -- cabal-install uses paths relative to the current working directory,
     -- while the Cabal library expects symbolic paths. Perform the conversion here
@@ -263,7 +263,7 @@ build verbHandles flags lbi _args =
       | otherwise =
           const $ return ()
     pkgDescr = localPkgDescr lbi
-    bt = PD.buildType pkgDescr
+    bt = PD.buildType (PD.packageHeader pkgDescr)
     mbWorkDir = mbWorkDirLBI lbi
     distPref = Cabal.fromFlag $ Cabal.buildDistPref flags
 
@@ -281,7 +281,7 @@ haddock verbHandles flags lbi _args =
   where
     preBuildHook = ExternalHooksExe.buildTypePreBuildHooks verbHandles mbWorkDir distPref bt
     pkgDescr = localPkgDescr lbi
-    bt = PD.buildType pkgDescr
+    bt = PD.buildType (PD.packageHeader pkgDescr)
     mbWorkDir = mbWorkDirLBI lbi
     distPref = Cabal.fromFlag $ Cabal.haddockDistPref flags
 
@@ -299,7 +299,7 @@ repl verbHandles flags lbi _args =
   where
     preBuildHook = ExternalHooksExe.buildTypePreBuildHooks verbHandles mbWorkDir distPref bt
     pkgDescr = localPkgDescr lbi
-    bt = PD.buildType pkgDescr
+    bt = PD.buildType (PD.packageHeader pkgDescr)
     mbWorkDir = mbWorkDirLBI lbi
     distPref = Cabal.fromFlag $ Cabal.replDistPref flags
 
@@ -318,7 +318,7 @@ copy verbHandles flags lbi _args =
     verb = mkVerbosity verbHandles $ Cabal.fromFlag $ Cabal.copyVerbosity flags
     hooks = installHooks $ ExternalHooksExe.buildTypeSetupHooks verb mbWorkDir distPref bt
     pkgDescr = localPkgDescr lbi
-    bt = PD.buildType pkgDescr
+    bt = PD.buildType (PD.packageHeader pkgDescr)
     mbWorkDir = mbWorkDirLBI lbi
     distPref = Cabal.fromFlag $ Cabal.copyDistPref flags
 

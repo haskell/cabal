@@ -41,8 +41,7 @@ import Prelude ()
 -- lens
 import qualified Distribution.Compat.Lens as L
 import qualified Distribution.Types.BuildInfo.Lens as L
-import qualified Distribution.Types.GenericPackageDescription.Lens as L
-import qualified Distribution.Types.PackageDescription.Lens as L
+import qualified Distribution.Types.PackageHeader.Lens as L
 import qualified Distribution.Types.SetupBuildInfo.Lens as L
 
 import Distribution.Compat.CharParsing hiding (char)
@@ -52,7 +51,6 @@ import Distribution.Compiler
 import Distribution.PackageDescription
 import Distribution.PackageDescription.Utils
 import Distribution.Parsec
-import Distribution.Pretty
 import Distribution.System
 import Distribution.Types.Component
 import Distribution.Types.ComponentRequestedSpec
@@ -294,12 +292,12 @@ addBuildableConditionPDTagged t =
     c -> CondNode mempty [condIfThenElse c t (mapTreeData deleteConstraints t)]
   where
     deleteConstraints (Lib lib) = Lib (L.set L.targetBuildDepends mempty lib)
-    deleteConstraints (SubComp unqualName comp) = SubComp unqualName (L.set L.targetBuildDepends mempty comp)
+    deleteConstraints (SubComp comp) = SubComp (L.set L.targetBuildDepends mempty comp)
     deleteConstraints PDNull = PDNull
 
     getInfo :: PDTagged -> BuildInfo
     getInfo (Lib l) = libBuildInfo l
-    getInfo (SubComp _ c) = componentBuildInfo c
+    getInfo (SubComp c) = componentBuildInfo c
     getInfo PDNull = mempty
 
 -- Note: extracting buildable conditions.
@@ -354,36 +352,29 @@ overallDependencies enabled (TargetSet targets) = mconcat depss
   where
     (depss, _) = unzip $ filter (removeDisabledSections . snd) targets
     removeDisabledSections :: PDTagged -> Bool
-    -- UGH. The embedded componentName in the 'Component's here is
-    -- BLANK.  I don't know whose fault this is but I'll use the tag
-    -- instead. -- ezyang
     removeDisabledSections (Lib _) =
       componentNameRequested
         enabled
         (CLibName LMainLibName)
-    removeDisabledSections (SubComp t c) =
-      -- Do NOT use componentName
-      componentNameRequested enabled $
-        case c of
-          CLib _ -> CLibName (LSubLibName t)
-          CFLib _ -> CFLibName t
-          CExe _ -> CExeName t
-          CTest _ -> CTestName t
-          CBench _ -> CBenchName t
+    removeDisabledSections (SubComp c) =
+      componentNameRequested enabled (componentName c)
     removeDisabledSections PDNull = True
 
 -- | Collect up the targets in a TargetSet of tagged targets, storing the
 -- dependencies as we go.
-flattenTaggedTargets :: TargetSet PDTagged -> (Maybe Library, [(UnqualComponentName, Component)])
+flattenTaggedTargets :: TargetSet PDTagged -> (Maybe Library, [Component])
 flattenTaggedTargets (TargetSet targets) = foldr untag (Nothing, []) targets
   where
     untag (depMap, pdTagged) accum = case (pdTagged, accum) of
       (Lib _, (Just _, _)) -> userBug "Only one library expected"
       (Lib l, (Nothing, comps)) -> (Just $ redoBD l, comps)
-      (SubComp n c, (mb_lib, comps))
-        | any ((== n) . fst) comps ->
-            userBug $ "There exist several components with the same name: '" ++ prettyShow n ++ "'"
-        | otherwise -> (mb_lib, (n, redoBD c) : comps)
+      (SubComp c, (mb_lib, comps))
+        -- Components of different kinds can't share a name either.
+        | any ((== n) . componentNameString . componentName) comps ->
+            userBug $ "There exist several components with the same name: '" ++ componentNameRaw (componentName c) ++ "'"
+        | otherwise -> (mb_lib, redoBD c : comps)
+        where
+          n = componentNameString (componentName c)
       (PDNull, x) -> x -- actually this should not happen, but let's be liberal
       where
         redoBD :: L.HasBuildInfo a => a -> a
@@ -395,7 +386,7 @@ flattenTaggedTargets (TargetSet targets) = foldr untag (Nothing, []) targets
 
 data PDTagged
   = Lib Library
-  | SubComp UnqualComponentName Component
+  | SubComp Component
   | PDNull
   deriving (Show)
 
@@ -406,13 +397,13 @@ instance Semigroup PDTagged where
   PDNull <> x = x
   x <> PDNull = x
   Lib l <> Lib l' = Lib (l <> l')
-  SubComp n x <> SubComp n' x' | n == n' = SubComp n (x <> x')
+  SubComp x <> SubComp x' = SubComp (x <> x')
   _ <> _ = cabalBug "Cannot combine incompatible tags"
 
 instance L.HasBuildInfo PDTagged where
   buildInfo f x = case x of
     Lib lib -> Lib <$> L.buildInfo f lib
-    SubComp name comp -> SubComp name <$> L.buildInfo f comp
+    SubComp comp -> SubComp <$> L.buildInfo f comp
     PDNull -> PDNull <$ f mempty
 
 -- | Create a package description with all configurations resolved.
@@ -473,24 +464,19 @@ finalizePD
     let
       (mb_lib, comps) = flattenTaggedTargets targetSet
       mb_lib' = fmap libFillInDefaults mb_lib
-      comps' = flip map comps $ \(n, c) ->
-        foldComponent
-          ( \l ->
-              CLib
-                (libFillInDefaults l)
-                  { libName = LSubLibName n
-                  , libExposed = False
-                  }
-          )
-          (\l -> CFLib (flibFillInDefaults l){foreignLibName = n})
-          (\e -> CExe (exeFillInDefaults e){exeName = n})
-          (\t -> CTest (testFillInDefaults t){testName = n})
-          (\b -> CBench (benchFillInDefaults b){benchmarkName = n})
-          c
+      comps' =
+        flip map comps $
+          foldComponent
+            (\l -> CLib (libFillInDefaults l){libExposed = False})
+            (CFLib . flibFillInDefaults)
+            (CExe . exeFillInDefaults)
+            (CTest . testFillInDefaults)
+            (CBench . benchFillInDefaults)
       (sub_libs', flibs', exes', tests', bms') = partitionComponents comps'
     return
-      ( pkg
-          { library = mb_lib'
+      ( PackageDescription
+          { packageHeader = pkg
+          , library = mb_lib'
           , subLibraries = sub_libs'
           , foreignLibs = flibs'
           , executables = exes'
@@ -503,11 +489,11 @@ finalizePD
       -- Combine lib, exes, and tests into one list of @CondTree@s with tagged data
       condTrees =
         maybeToList (fmap (mapTreeData Lib) mb_lib0)
-          ++ map (\(name, tree) -> mapTreeData (SubComp name . CLib) tree) sub_libs0
-          ++ map (\(name, tree) -> mapTreeData (SubComp name . CFLib) tree) flibs0
-          ++ map (\(name, tree) -> mapTreeData (SubComp name . CExe) tree) exes0
-          ++ map (\(name, tree) -> mapTreeData (SubComp name . CTest) tree) tests0
-          ++ map (\(name, tree) -> mapTreeData (SubComp name . CBench) tree) bms0
+          ++ map (\(name, tree) -> mapTreeData (\l -> SubComp (CLib l{libName = LSubLibName name})) tree) sub_libs0
+          ++ map (\(name, tree) -> mapTreeData (\l -> SubComp (CFLib l{foreignLibName = name})) tree) flibs0
+          ++ map (\(name, tree) -> mapTreeData (\e -> SubComp (CExe e{exeName = name})) tree) exes0
+          ++ map (\(name, tree) -> mapTreeData (\t -> SubComp (CTest t{testName = name})) tree) tests0
+          ++ map (\(name, tree) -> mapTreeData (\b -> SubComp (CBench b{benchmarkName = name})) tree) bms0
 
       flagChoices = map (\(MkPackageFlag n _ d manual) -> (n, d2c manual n d)) flags
       d2c manual n b = case lookupFlagAssignment n userflags of
@@ -552,8 +538,9 @@ resolveWithFlags [] Distribution.System.Linux Distribution.System.I386 (Distribu
 flattenPackageDescription :: GenericPackageDescription -> PackageDescription
 flattenPackageDescription
   (GenericPackageDescription pkg _ _ mlib0 sub_libs0 flibs0 exes0 tests0 bms0) =
-    pkg
-      { library = mlib
+    PackageDescription
+      { packageHeader = pkg
+      , library = mlib
       , subLibraries = reverse sub_libs
       , foreignLibs = reverse flibs
       , executables = reverse exes
@@ -571,7 +558,7 @@ flattenPackageDescription
       tests = flattenTst <$> tests0
       bms = flattenBm <$> bms0
 
-      flattenLib :: (UnqualComponentName, CondTree ConfVar Library) -> Library
+      flattenLib :: (SubLibraryName, CondTree ConfVar Library) -> Library
       flattenLib (n, t) =
         libFillInDefaults $
           (ignoreConditions t)
@@ -579,28 +566,28 @@ flattenPackageDescription
             , libExposed = False
             }
 
-      flattenFLib :: (UnqualComponentName, CondTree ConfVar ForeignLib) -> ForeignLib
+      flattenFLib :: (ForeignLibName, CondTree ConfVar ForeignLib) -> ForeignLib
       flattenFLib (n, t) =
         flibFillInDefaults $
           (ignoreConditions t)
             { foreignLibName = n
             }
 
-      flattenExe :: (UnqualComponentName, CondTree ConfVar Executable) -> Executable
+      flattenExe :: (ExecutableName, CondTree ConfVar Executable) -> Executable
       flattenExe (n, t) =
         exeFillInDefaults $
           (ignoreConditions t)
             { exeName = n
             }
 
-      flattenTst :: (UnqualComponentName, CondTree ConfVar TestSuite) -> TestSuite
+      flattenTst :: (TestSuiteName, CondTree ConfVar TestSuite) -> TestSuite
       flattenTst (n, t) =
         testFillInDefaults $
           (ignoreConditions t)
             { testName = n
             }
 
-      flattenBm :: (UnqualComponentName, CondTree ConfVar Benchmark) -> Benchmark
+      flattenBm :: (BenchmarkName, CondTree ConfVar Benchmark) -> Benchmark
       flattenBm (n, t) =
         benchFillInDefaults $
           (ignoreConditions t)
@@ -649,7 +636,7 @@ transformAllBuildInfos
   -> GenericPackageDescription
 transformAllBuildInfos onBuildInfo onSetupBuildInfo =
   over L.traverseBuildInfos onBuildInfo
-    . over (L.packageDescription . L.setupBuildInfo . traverse) onSetupBuildInfo
+    . over (L.packageHeader . L.setupBuildInfo . traverse) onSetupBuildInfo
 
 -- | Walk a 'GenericPackageDescription' and apply @f@ to all nested
 -- @build-depends@ fields.
@@ -659,7 +646,7 @@ transformAllBuildDepends
   -> GenericPackageDescription
 transformAllBuildDepends f =
   over (L.traverseBuildInfos . L.targetBuildDepends . traverse) f
-    . over (L.packageDescription . L.setupBuildInfo . traverse . L.setupDepends . traverse) f
+    . over (L.packageHeader . L.setupBuildInfo . traverse . L.setupDepends . traverse) f
 
 -- | Walk a 'GenericPackageDescription' and apply @f@ to all nested
 -- @build-depends@ fields.
@@ -669,4 +656,4 @@ transformAllBuildDependsN
   -> GenericPackageDescription
 transformAllBuildDependsN f =
   over (L.traverseBuildInfos . L.targetBuildDepends) f
-    . over (L.packageDescription . L.setupBuildInfo . traverse . L.setupDepends) f
+    . over (L.packageHeader . L.setupBuildInfo . traverse . L.setupDepends) f

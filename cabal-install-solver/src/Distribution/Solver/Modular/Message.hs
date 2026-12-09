@@ -4,6 +4,7 @@ module Distribution.Solver.Modular.Message (
     renderSummarizedMessage,
   ) where
 
+import Distribution.Types.ComponentNameOf
 import qualified Data.List as L
 import Data.Map (Map)
 import qualified Data.Map as M
@@ -50,8 +51,6 @@ import Distribution.Solver.Types.SummarizedMessage
     ( Entry(..), EntryAtLevel(..), SummarizedMessage(..) )
 import Distribution.Types.LibraryName
     ( LibraryName(LSubLibName, LMainLibName) )
-import Distribution.Types.UnqualComponentName
-    ( unUnqualComponentName )
 
 import Text.PrettyPrint ( nest, render )
 
@@ -334,8 +333,8 @@ showFR _ EmptyGoalChoice                  = " (INTERNAL ERROR: EMPTY GOAL CHOICE
 
 showExposedComponent :: ExposedComponent -> String
 showExposedComponent (ExposedLib LMainLibName)       = "library"
-showExposedComponent (ExposedLib (LSubLibName name)) = "library '" ++ unUnqualComponentName name ++ "'"
-showExposedComponent (ExposedExe name)               = "executable '" ++ unUnqualComponentName name ++ "'"
+showExposedComponent (ExposedLib (LSubLibName name)) = "library '" ++ unComponentNameOf name ++ "'"
+showExposedComponent (ExposedExe name)               = "executable '" ++ unComponentNameOf name ++ "'"
 
 constraintSource :: ConstraintSource -> String
 constraintSource src = "constraint from " ++ showConstraintSource src
@@ -344,9 +343,9 @@ showConflictingDep :: ConflictingDep -> String
 showConflictingDep (ConflictingDep dr (PkgComponent qpn comp) ci) =
   let DependencyReason qpn' _ _ = dr
       componentStr = case comp of
-                       ExposedExe exe               -> " (exe " ++ unUnqualComponentName exe ++ ")"
+                       ExposedExe exe               -> " (exe " ++ unComponentNameOf exe ++ ")"
                        ExposedLib LMainLibName      -> ""
-                       ExposedLib (LSubLibName lib) -> " (lib " ++ unUnqualComponentName lib ++ ")"
+                       ExposedLib (LSubLibName lib) -> " (lib " ++ unComponentNameOf lib ++ ")"
   in case ci of
        Fixed i        -> (if qpn /= qpn' then showDependencyReason dr ++ " => " else "") ++
                          showQPN qpn ++ componentStr ++ "==" ++ showI i

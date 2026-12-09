@@ -39,8 +39,8 @@ import Control.Monad
 -- to be spoonfed (otherwise name appears as "").
 initTargetAnnotation
   :: Monoid a
-  => (UnqualComponentName -> a -> a) -- Naming function for targets.
-  -> UnqualComponentName
+  => (n -> a -> a) -- Naming function for targets.
+  -> n
   -> TargetAnnotation a
 initTargetAnnotation nf n = TargetAnnotation (nf n mempty) False
 
@@ -161,15 +161,15 @@ crossAnnotateBranches fs bs = zipWith crossAnnBranch bs
 -- in a CondTree. Traversing method: we render the branches, pass a
 -- relevant context, collect checks.
 checkCondTarget
-  :: forall m a
+  :: forall m n a
    . (Monad m, Eq a, Monoid a)
   => [PackageFlag] -- User flags.
   -> (a -> CheckM m ()) -- Check function (a = target).
-  -> (UnqualComponentName -> a -> a)
+  -> (n -> a -> a)
   -- Naming function (some targets
   -- need to have their name
   -- spoonfed to them.
-  -> (UnqualComponentName, CondTree ConfVar a)
+  -> (n, CondTree ConfVar a)
   -- Target name/condtree.
   -> CheckM m ()
 checkCondTarget fs cf nf (unqualName, ct) =
