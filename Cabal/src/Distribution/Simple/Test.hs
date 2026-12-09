@@ -173,22 +173,22 @@ test args verbHandles pkg_descr lbi0 flags = do
   let totalSuites = length testsToRun
   notice verbosity $ "Running " ++ show totalSuites ++ " test suites..."
   suites <- traverse (doTest hpcMarkupInfo) testsToRun
-  let packageLog = (localPackageLog pkg_descr lbi){testSuites = suites}
+  let packageLog = (localPackageLog (PD.packageHeader pkg_descr) lbi){testSuites = suites}
       packageLogFile =
         i testLogDir
-          </> packageLogPath machineTemplate pkg_descr lbi
+          </> packageLogPath machineTemplate (PD.packageHeader pkg_descr) lbi
   allOk <- summarizePackage verbosity packageLog
   writeFile packageLogFile $ show packageLog
 
   when (LBI.testCoverage lbi) $
-    markupPackage verbosity hpcMarkupInfo lbi distPref pkg_descr $
+    markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) $
       map (fst . fst) testsToRun
 
   unless allOk exitFailure
 
 packageLogPath
   :: PathTemplate
-  -> PD.PackageDescription
+  -> PD.PackageHeader
   -> LBI.LocalBuildInfo
   -> FilePath
 packageLogPath template pkg_descr lbi =
