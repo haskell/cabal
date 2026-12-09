@@ -57,10 +57,11 @@ directory of the package, and, depending on the package's
     ``.cabal`` file. In most cases it will be trivial, calling on the Cabal
     library to do most of the work.
 
-    This file is optional if the :pkg-field:`build-type` is ``Simple``:
+    This file is optional if the :pkg-field:`build-type` is ``Simple`` or
+    ``Hooks`` (a ``Hooks`` package provides ``SetupHooks.hs`` instead):
     ``cabal`` does not need it to build such a package, and ``cabal check``
-    does not require it. It is required for the other build types, and
-    for any use of the package that relies on the ``Setup`` interface
+    does not require it. It is required for ``Configure`` and ``Custom``,
+    and for any use of the package that relies on the ``Setup`` interface
     directly, such as ``runhaskell Setup.hs``.
 
 Once you have these, you can create a source bundle of this directory
@@ -456,8 +457,8 @@ describe the package as a whole:
     package management, such as ``runhaskell Setup.hs [CMD]``, still
     rely on the ``Setup.hs`` file.
 
-    A ``Setup.hs`` file is optional for build type ``Simple``, but
-    required for build types ``Hooks``, ``Configure`` and ``Custom``.
+    A ``Setup.hs`` file is optional for build types ``Simple`` and
+    ``Hooks``, but required for build types ``Configure`` and ``Custom``.
 
     For build type ``Simple``, the contents of ``Setup.hs``, if present, must be:
 
