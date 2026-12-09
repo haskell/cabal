@@ -27,11 +27,9 @@ import Distribution.Client.NixStyleOptions
 import Distribution.Client.ProjectConfig.Types
   ( PackageConfig (..)
   , ProjectConfig (..)
+  , ProjectConfigs (..)
   )
 import Distribution.Client.ProjectOrchestration
-import Distribution.Client.ProjectPlanning
-  ( ElaboratedSharedConfig (..)
-  )
 import Distribution.Client.Setup
   ( GlobalFlags
   , InstallFlags (..)
@@ -48,13 +46,6 @@ import Distribution.Simple.Command
   , usageAlternatives
   )
 import Distribution.Simple.Flag (Flag, pattern Flag)
-import Distribution.Simple.Program.Builtin
-  ( haddockProgram
-  )
-import Distribution.Simple.Program.Db
-  ( addKnownProgram
-  , reconfigurePrograms
-  )
 import Distribution.Simple.Setup
   ( HaddockFlags (..)
   , fromFlagOrDefault
@@ -119,18 +110,19 @@ haddockOptions _ =
       trueArg
   ]
 
-mkConfigAbsolute :: ProjectConfig -> IO ProjectConfig
-mkConfigAbsolute relConfig = do
-  let relPackageConfig = projectConfigLocalPackages relConfig
-  absHaddockOutputDir <- traverse makeAbsolute (packageConfigHaddockOutputDir relPackageConfig)
-  return
-    ( relConfig
-        { projectConfigLocalPackages =
-            relPackageConfig
-              { packageConfigHaddockOutputDir = absHaddockOutputDir
-              }
-        }
-    )
+mkConfigAbsolute :: ProjectConfigs -> IO ProjectConfigs
+mkConfigAbsolute (ProjectConfigs relSources) =
+  ProjectConfigs <$> traverse absLocalHaddockOutputDir relSources
+  where
+    absLocalHaddockOutputDir relSource@ProjectConfig{projectConfigLocalPackages = relPackageConfig} = do
+      absHaddockOutputDir <- traverse makeAbsolute (packageConfigHaddockOutputDir relPackageConfig)
+      return
+        relSource
+          { projectConfigLocalPackages =
+              relPackageConfig
+                { packageConfigHaddockOutputDir = absHaddockOutputDir
+                }
+          }
 
 mkFlagsAbsolute :: NixStyleFlags ClientHaddockFlags -> IO (NixStyleFlags ClientHaddockFlags)
 mkFlagsAbsolute relFlags = do
@@ -155,11 +147,15 @@ haddockAction relFlags targetStrings globalFlags = do
     cliConfig = commandLineFlagsToProjectConfig globalFlags flags' mempty -- ClientInstallFlags, not needed here
   projCtx <- establishProjectBaseContext verbosity cliConfig HaddockCommand
 
-  let relBaseCtx@ProjectBaseContext{projectConfig = relProjectConfig}
-        | fromFlagOrDefault False (openInBrowser extraFlags) =
-            projCtx{buildSettings = (buildSettings projCtx){buildSettingHaddockOpen = True}}
-        | otherwise =
-            projCtx
+  let relBaseCtx@ProjectBaseContext{projectConfig = relProjectConfig} =
+        projCtx
+          { buildSettings =
+              (buildSettings projCtx)
+                { buildSettingHaddockOpen = fromFlagOrDefault False (openInBrowser extraFlags)
+                , buildSettingHaddockProgramPaths = haddockProgramPaths haddockFlags
+                , buildSettingHaddockProgramArgs = haddockProgramArgs haddockFlags
+                }
+          }
   absProjectConfig <- mkConfigAbsolute relProjectConfig
   let baseCtx = relBaseCtx{projectConfig = absProjectConfig}
 
@@ -192,27 +188,8 @@ haddockAction relFlags targetStrings globalFlags = do
 
   printPlan verbosity baseCtx buildCtx
 
-  progs <-
-    reconfigurePrograms
-      verbosity
-      (haddockProgramPaths haddockFlags)
-      (haddockProgramArgs haddockFlags)
-      -- we need to insert 'haddockProgram' before we reconfigure it,
-      -- otherwise 'set
-      . addKnownProgram haddockProgram
-      . pkgConfigCompilerProgs
-      . elaboratedShared
-      $ buildCtx
-  let buildCtx' =
-        buildCtx
-          { elaboratedShared =
-              (elaboratedShared buildCtx)
-                { pkgConfigCompilerProgs = progs
-                }
-          }
-
-  buildOutcomes <- runProjectBuildPhase verbosity baseCtx buildCtx'
-  runProjectPostBuildPhase verbosity baseCtx buildCtx' buildOutcomes
+  buildOutcomes <- runProjectBuildPhase verbosity baseCtx buildCtx
+  runProjectPostBuildPhase verbosity baseCtx buildCtx buildOutcomes
 
 -- | This defines what a 'TargetSelector' means for the @haddock@ command.
 -- It selects the 'AvailableTarget's that the 'TargetSelector' refers to,
