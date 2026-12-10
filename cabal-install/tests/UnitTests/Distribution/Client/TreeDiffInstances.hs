@@ -29,6 +29,7 @@ import Network.URI
 
 instance (ToExpr k, ToExpr v) => ToExpr (MapMappend k v)
 instance (ToExpr k, ToExpr v) => ToExpr (MapLast k v)
+instance ToExpr dirs => ToExpr (SearchDirs dirs)
 
 instance ToExpr (f FilePath) => ToExpr (SourceRepositoryPackage f)
 

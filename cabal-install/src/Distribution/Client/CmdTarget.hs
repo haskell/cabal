@@ -154,6 +154,7 @@ targetAction flags@NixStyleFlags{..} ts globalFlags = do
     , cabalDirLayout
     , projectConfig
     , localPackages
+    , localConfigPackages
     } <-
     establishProjectBaseContext verbosity cliConfig OtherCommand
 
@@ -164,6 +165,7 @@ targetAction flags@NixStyleFlags{..} ts globalFlags = do
       cabalDirLayout
       projectConfig
       localPackages
+      localConfigPackages
       Nothing
 
   targetSelectors <-
