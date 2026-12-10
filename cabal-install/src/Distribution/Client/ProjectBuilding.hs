@@ -326,7 +326,7 @@ improveInstallPlanWithUpToDatePackages pkgsBuildStatus =
 -- It requires the 'BuildStatusMap' gathered by 'rebuildTargetsDryRun'.
 rebuildTargets
   :: Verbosity
-  -> ProjectConfig
+  -> ProjectConfigs
   -> DistDirLayout
   -> StoreDirLayout
   -> ElaboratedInstallPlan
@@ -336,9 +336,7 @@ rebuildTargets
   -> IO BuildOutcomes
 rebuildTargets
   verbosity
-  ProjectConfig
-    { projectConfigBuildOnly = config
-    }
+  projectConfig
   distDirLayout@DistDirLayout{..}
   storeDirLayout
   installPlan
@@ -421,6 +419,8 @@ rebuildTargets
         -- See Note [Running benchmarks]
         runDeferredBenchmarks keepGoing installPlan buildOutcomes
     where
+      config = projectBuildOnlyConfig projectConfig
+
       keepGoing = buildSettingKeepGoing
       withRepoCtx =
         projectConfigWithBuilderRepoContext

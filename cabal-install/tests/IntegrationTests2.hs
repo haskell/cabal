@@ -2167,7 +2167,7 @@ dirActions testdir =
 type ProjDetails =
   ( DistDirLayout
   , CabalDirLayout
-  , ProjectConfig
+  , ProjectConfigs
   , [PackageSpecifier UnresolvedSourcePackage]
   , BuildTimeSettings
   )
@@ -2234,6 +2234,7 @@ planProject testdir cliConfig = do
       cabalDirLayout
       projectConfig
       localPackages
+      mempty
       Nothing
 
   return
@@ -2719,7 +2720,6 @@ testConfigOptionComments = do
   "  -- runghc-location" `assertHasCommentLine` "runghc-location"
   "  -- strip-location" `assertHasCommentLine` "strip-location"
   "  -- tar-location" `assertHasCommentLine` "tar-location"
-  "  -- uhc-location" `assertHasCommentLine` "uhc-location"
 
   "  -- alex-options" `assertHasCommentLine` "alex-options"
   "  -- ar-options" `assertHasCommentLine` "ar-options"
@@ -2740,18 +2740,17 @@ testConfigOptionComments = do
   "  -- runghc-options" `assertHasCommentLine` "runghc-options"
   "  -- strip-options" `assertHasCommentLine` "strip-options"
   "  -- tar-options" `assertHasCommentLine` "tar-options"
-  "  -- uhc-options" `assertHasCommentLine` "uhc-options"
 
 testIgnoreProjectFlag :: Assertion
 testIgnoreProjectFlag = do
   -- Coverage flag should be false globally by default.
   -- This should be covered by the vanilla config file created in `main`.
   (_, _, prjConfigGlobal, _, _) <- configureProject testdir ignoreSetConfig
-  let globalCoverageFlag = packageConfigCoverage . projectConfigLocalPackages $ prjConfigGlobal
+  let globalCoverageFlag = resolvePackageOption prjConfigGlobal AnyLocalPackage packageConfigCoverage
   False @=? Flag.fromFlagOrDefault False globalCoverageFlag
   -- It is set to true in the cabal.project file
   (_, _, prjConfigLocal, _, _) <- configureProject testdir emptyConfig
-  let localCoverageFlag = packageConfigCoverage . projectConfigLocalPackages $ prjConfigLocal
+  let localCoverageFlag = resolvePackageOption prjConfigLocal AnyLocalPackage packageConfigCoverage
   True @=? Flag.fromFlagOrDefault False localCoverageFlag
   where
     testdir = "build/ignore-project"

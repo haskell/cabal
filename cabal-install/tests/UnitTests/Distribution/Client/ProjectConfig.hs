@@ -12,6 +12,7 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map (Map)
 import qualified Data.Map as Map
 import Data.Maybe (fromMaybe)
+import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Network.URI (URI)
 import System.Directory (canonicalizePath, withCurrentDirectory)
@@ -23,6 +24,7 @@ import qualified Distribution.Deprecated.ReadP as Parse
 
 import Distribution.Package
 import Distribution.PackageDescription
+import Distribution.Simple.Flag (toFlag)
 import qualified Distribution.Simple.InstallDirs as InstallDirs
 import Distribution.Simple.Program.Db
 import Distribution.Simple.Program.Types
@@ -88,7 +90,72 @@ tests =
       ]
   , testGetProjectRootUsability
   , testFindProjectRoot
+  , testPackageConfigPrecedence
   ]
+
+-- | The precedence of per-package configuration: a later source over an
+-- earlier one, and within one source the most specific stanza.
+testPackageConfigPrecedence :: TestTree
+testPackageConfigPrecedence =
+  testGroup
+    "per-package configuration precedence"
+    [ testCase "search path: highest precedence first" $
+        SearchDirs (toNubList ["cli", "specific", "local", "all"])
+          @=? resolvePackageOption
+            (singletonProjectConfigs project <> singletonProjectConfigs cli)
+            (LocalPackage foo)
+            packageConfigProgramPathExtra
+    , testCase "search path: local scope only for local packages" $
+        SearchDirs (toNubList ["specific", "all"])
+          @=? resolvePackageOption
+            (singletonProjectConfigs project <> singletonProjectConfigs cli)
+            (NonLocalPackage foo)
+            packageConfigProgramPathExtra
+    , testCase "flags: stanza over top level in one source" $
+        Just (mkFlagAssignment [(x, True)])
+          @=? flagsOfFoo
+            ( singletonProjectConfigs
+                mempty
+                  { projectConfigLocalPackages = flags False
+                  , projectConfigSpecificPackage = forFoo (flags True)
+                  }
+            )
+    , testCase "flags: command line over stanza" $
+        Just (mkFlagAssignment [(x, False)])
+          @=? flagsOfFoo
+            ( singletonProjectConfigs mempty{projectConfigSpecificPackage = forFoo (flags True)}
+                <> singletonProjectConfigs mempty{projectConfigLocalPackages = flags False}
+            )
+    , testCase "prof+dyn: package *" $
+        True
+          @=? profDyn (singletonProjectConfigs mempty{projectConfigAllPackages = profShared True})
+    , testCase "prof+dyn: command line over stanza" $
+        False
+          @=? profDyn
+            ( singletonProjectConfigs mempty{projectConfigSpecificPackage = forFoo (profShared True)}
+                <> singletonProjectConfigs mempty{projectConfigLocalPackages = profShared False}
+            )
+    ]
+  where
+    foo = mkPackageName "foo"
+    x = mkFlagName "x"
+    forFoo = MapMappend . Map.singleton foo
+    extraPath dir = mempty{packageConfigProgramPathExtra = SearchDirs (toNubList [dir])}
+    project =
+      mempty
+        { projectConfigAllPackages = extraPath "all"
+        , projectConfigLocalPackages = extraPath "local"
+        , projectConfigSpecificPackage = forFoo (extraPath "specific")
+        }
+    cli = mempty{projectConfigLocalPackages = extraPath "cli"}
+    flags b = mempty{packageConfigFlagAssignment = mkFlagAssignment [(x, b)]}
+    profShared b = mempty{packageConfigProfShared = toFlag b}
+    solverSettings = resolveSolverSettings (Set.singleton foo)
+    flagsOfFoo = Map.lookup foo . solverSettingFlagAssignments . solverSettings
+    profDyn =
+      any ((== ConstraintSourceProfiledDynamic) . snd)
+        . solverSettingConstraints
+        . solverSettings
 
 testGetProjectRootUsability :: TestTree
 testGetProjectRootUsability =
@@ -700,7 +767,7 @@ instance Arbitrary PackageConfig where
                     <*> listOf arbitraryShortToken
                 )
           )
-      <*> (toNubList <$> listOf arbitraryShortToken)
+      <*> (SearchDirs . toNubList <$> listOf arbitraryShortToken)
       <*> arbitrary
       <*> arbitrary
       <*> arbitrary
@@ -718,10 +785,10 @@ instance Arbitrary PackageConfig where
       <*> arbitrary
       <*> arbitrary
       <*> arbitrary
-      <*> shortListOf 5 arbitraryShortToken
-      <*> shortListOf 5 arbitraryShortToken
-      <*> shortListOf 5 arbitraryShortToken
-      <*> shortListOf 5 arbitraryShortToken
+      <*> (SearchDirs <$> shortListOf 5 arbitraryShortToken)
+      <*> (SearchDirs <$> shortListOf 5 arbitraryShortToken)
+      <*> (SearchDirs <$> shortListOf 5 arbitraryShortToken)
+      <*> (SearchDirs <$> shortListOf 5 arbitraryShortToken)
       <*> arbitrary
       <*> arbitrary
       <*> arbitrary
@@ -774,7 +841,7 @@ instance Arbitrary PackageConfig where
     PackageConfig
       { packageConfigProgramPaths = x00
       , packageConfigProgramArgs = x01
-      , packageConfigProgramPathExtra = x02
+      , packageConfigProgramPathExtra = SearchDirs x02
       , packageConfigFlagAssignment = x03
       , packageConfigVanillaLib = x04
       , packageConfigSharedLib = x05
@@ -792,10 +859,10 @@ instance Arbitrary PackageConfig where
       , packageConfigOptimization = x13
       , packageConfigProgPrefix = x14
       , packageConfigProgSuffix = x15
-      , packageConfigExtraLibDirs = x16
-      , packageConfigExtraLibDirsStatic = x53
-      , packageConfigExtraFrameworkDirs = x17
-      , packageConfigExtraIncludeDirs = x18
+      , packageConfigExtraLibDirs = SearchDirs x16
+      , packageConfigExtraLibDirsStatic = SearchDirs x53
+      , packageConfigExtraFrameworkDirs = SearchDirs x17
+      , packageConfigExtraIncludeDirs = SearchDirs x18
       , packageConfigGHCiLib = x19
       , packageConfigSplitSections = x20
       , packageConfigSplitObjs = x20_1
@@ -840,7 +907,7 @@ instance Arbitrary PackageConfig where
       [ PackageConfig
         { packageConfigProgramPaths = postShrink_Paths x00'
         , packageConfigProgramArgs = postShrink_Args x01'
-        , packageConfigProgramPathExtra = x02'
+        , packageConfigProgramPathExtra = SearchDirs x02'
         , packageConfigFlagAssignment = x03'
         , packageConfigVanillaLib = x04'
         , packageConfigSharedLib = x05'
@@ -858,10 +925,10 @@ instance Arbitrary PackageConfig where
         , packageConfigOptimization = x13'
         , packageConfigProgPrefix = x14'
         , packageConfigProgSuffix = x15'
-        , packageConfigExtraLibDirs = map getNonEmpty x16'
-        , packageConfigExtraLibDirsStatic = map getNonEmpty x53'
-        , packageConfigExtraFrameworkDirs = map getNonEmpty x17'
-        , packageConfigExtraIncludeDirs = map getNonEmpty x18'
+        , packageConfigExtraLibDirs = SearchDirs (map getNonEmpty x16')
+        , packageConfigExtraLibDirsStatic = SearchDirs (map getNonEmpty x53')
+        , packageConfigExtraFrameworkDirs = SearchDirs (map getNonEmpty x17')
+        , packageConfigExtraIncludeDirs = SearchDirs (map getNonEmpty x18')
         , packageConfigGHCiLib = x19'
         , packageConfigSplitSections = x20'
         , packageConfigSplitObjs = x20_1'

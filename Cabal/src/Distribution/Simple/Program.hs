@@ -48,6 +48,7 @@ module Distribution.Simple.Program
   , findProgramOnSearchPath
   , defaultProgramSearchPath
   , findProgramVersion
+  , ToolchainProgramNames
 
     -- * Configured program and related functions
   , ConfiguredProgram (..)
@@ -106,7 +107,6 @@ module Distribution.Simple.Program
   , ghcProgram
   , ghcPkgProgram
   , jhcProgram
-  , uhcProgram
   , gccProgram
   , gppProgram
   , arProgram

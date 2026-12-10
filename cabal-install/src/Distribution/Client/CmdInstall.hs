@@ -70,21 +70,21 @@ import Distribution.Client.ProjectConfig
   , withProjectOrGlobalConfig
   )
 import Distribution.Client.ProjectConfig.Types
-  ( MapMappend (..)
-  , PackageConfig (..)
-  , ProjectConfig (..)
+  ( ProjectConfig (..)
   , ProjectConfigBuildOnly (..)
   , ProjectConfigShared (..)
-  , getMapLast
-  , getMapMappend
-  , projectConfigBuildOnly
+  , ProjectConfigs
+  , projectBuildOnlyConfig
   , projectConfigConfigFile
   , projectConfigLogsDir
   , projectConfigStoreDir
+  , projectSharedConfig
+  , singletonProjectConfigs
   )
 import Distribution.Client.ProjectFlags (ProjectFlags (..))
 import Distribution.Client.ProjectPlanning
-  ( storePackageInstallDirs'
+  ( configureCompiler
+  , storePackageInstallDirs'
   )
 import Distribution.Client.ProjectPlanning.Types
   ( ElaboratedInstallPlan
@@ -130,9 +130,6 @@ import Distribution.Simple.Compiler
   , PackageDBStackCWD
   , PackageDBX (..)
   )
-import Distribution.Simple.Configure
-  ( configCompilerEx
-  )
 import Distribution.Simple.Flag
   ( flagElim
   , flagToMaybe
@@ -150,12 +147,6 @@ import Distribution.Simple.GHC
   )
 import qualified Distribution.Simple.InstallDirs as InstallDirs
 import qualified Distribution.Simple.PackageIndex as PI
-import Distribution.Simple.Program.Db
-  ( defaultProgramDb
-  , prependProgramSearchPath
-  , userSpecifyArgss
-  , userSpecifyPaths
-  )
 import Distribution.Simple.Setup
   ( Flag
   , installDirsOptions
@@ -168,6 +159,7 @@ import Distribution.Simple.Utils
   , notice
   , ordNub
   , safeHead
+  , toUTF8LBS
   , warn
   , withTempDirectory
   , wrapText
@@ -216,7 +208,6 @@ import Distribution.Verbosity
   , normal
   )
 
-import qualified Data.ByteString.Lazy.Char8 as BS
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map as Map
 import Data.Ord
@@ -224,9 +215,6 @@ import Data.Ord
   )
 import qualified Data.Set as S
 import Distribution.Client.Errors
-import Distribution.Utils.NubList
-  ( fromNubList
-  )
 import Network.URI (URI)
 import System.Directory
   ( copyFile
@@ -374,97 +362,69 @@ installAction flags@NixStyleFlags{extraFlags, configFlags, installFlags, project
   -- However, in the special case where --ignore-project is passed with no selectors, we want to act as though this is
   -- a "normal" ignore project that actually builds and installs the selected package.
 
-  (pkgSpecs, uris, targetSelectors, config) <-
+  (pkgSpecs, uris, targetSelectors, config, targetPkgs) <-
     let
       with = do
-        (pkgSpecs, targetSelectors, baseConfig) <-
+        (pkgSpecs, targetSelectors, baseConfig, targetPkgs) <-
           withProject verbosity cliConfig normalisedTargetStrings installLibs
         -- No URIs in this case, see note above
-        return (pkgSpecs, [], targetSelectors, baseConfig)
+        return (pkgSpecs, [], targetSelectors, baseConfig, targetPkgs)
 
       without =
         withGlobalConfig verbosity globalConfigFlag $ \globalConfig ->
-          withoutProject verbosity (globalConfig <> cliConfig) normalisedTargetStrings
+          withoutProject verbosity (singletonProjectConfigs globalConfig <> singletonProjectConfigs cliConfig) normalisedTargetStrings
      in
       -- If there's no targets it does not make sense to not be in a project.
       if null targetStrings
         then with
         else withProjectOrGlobalConfig ignoreProject with without
 
-  -- NOTE: CmdInstall and project local packages.
-  --
-  -- CmdInstall always installs packages from a source distribution that, in case of unpackage
+  -- Note [CmdInstall and project local packages]
+  -- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  -- CmdInstall always installs packages from a source distribution that, in case of unpacked
   -- packages, is created automatically. This is implemented in getSpecsAndTargetSelectors.
   --
   -- This has the inconvenience that the planner will consider all packages as non-local
   -- (see `ProjectPlanning.shouldBeLocal`) and that any project or cli configuration will
   -- not apply to them.
   --
-  -- We rectify this here. In the project configuration, we copy projectConfigLocalPackages to a
-  -- new projectConfigSpecificPackage entry for each package corresponding to a target selector.
+  -- We rectify this here: the local configuration also applies to the packages corresponding to a
+  -- target selector (see 'localConfigPackages').
   --
   -- See #8637 and later #7297, #8909, #7236.
 
   let
-    ProjectConfig
-      { projectConfigBuildOnly =
-        ProjectConfigBuildOnly
-          { projectConfigLogsDir
-          }
-      , projectConfigShared =
-        ProjectConfigShared
-          { projectConfigHcFlavor
-          , projectConfigHcPath
-          , projectConfigHcPkg
-          , projectConfigStoreDir
-          , projectConfigProgPathExtra
-          , projectConfigPackageDBs
-          }
-      , projectConfigLocalPackages =
-        PackageConfig
-          { packageConfigProgramPaths
-          , packageConfigProgramArgs
-          , packageConfigProgramPathExtra
-          }
-      } = config
+    ProjectConfigBuildOnly
+      { projectConfigLogsDir
+      } = projectBuildOnlyConfig config
+    ProjectConfigShared
+      { projectConfigStoreDir
+      , projectConfigPackageDBs
+      } = projectSharedConfig config
 
-    hcFlavor = flagToMaybe projectConfigHcFlavor
-    hcPath = flagToMaybe projectConfigHcPath
-    hcPkg = flagToMaybe projectConfigHcPkg
-    extraPath = fromNubList packageConfigProgramPathExtra ++ fromNubList projectConfigProgPathExtra
-
-  configProgDb <- prependProgramSearchPath verbosity extraPath [] defaultProgramDb
-  let
-    -- ProgramDb with directly user specified paths
-    preProgDb =
-      userSpecifyPaths (Map.toList (getMapLast packageConfigProgramPaths))
-        . userSpecifyArgss (Map.toList (getMapMappend packageConfigProgramArgs))
-        $ configProgDb
-
-  -- progDb is a program database with compiler tools configured properly
-  (compiler@Compiler{compilerId = CompilerId compilerFlavor compilerVersion}, platform, progDb) <-
-    configCompilerEx hcFlavor hcPath hcPkg preProgDb verbosity
-
-  let
-    GhcImplInfo{supportsPkgEnvFiles} = getImplInfo compiler
-
-  (usedPackageEnvFlag, envFile) <- getEnvFile clientInstallFlags platform compilerVersion
-  (usedExistingPkgEnvFile, existingEnvEntries) <-
-    getExistingEnvEntries verbosity compilerFlavor supportsPkgEnvFiles envFile
-  packageDbs <- getPackageDbStack compiler projectConfigStoreDir projectConfigLogsDir projectConfigPackageDBs
-  installedIndex <- getInstalledPackages verbosity compiler packageDbs progDb
-
-  let
-    (envSpecs, nonGlobalEnvEntries) =
-      getEnvSpecsAndNonGlobalEntries installedIndex existingEnvEntries installLibs
-
-  -- Second, we need to use a fake project to let Cabal build the
-  -- installables correctly. For that, we need a place to put a
-  -- temporary dist directory.
+  -- We need to use a fake project to let Cabal build the installables
+  -- correctly. For that, we need a place to put a temporary dist directory.
   globalTmp <- getTemporaryDirectory
 
   withTempDirectory globalTmp "cabal-install." $ \tmpDir -> do
     distDirLayout <- establishDummyDistDirLayout verbosity config tmpDir
+
+    -- Configure the compiler in the same way as the planner does.
+    (compiler@Compiler{compilerId = CompilerId compilerFlavor compilerVersion}, platform, progDb) <-
+      runRebuild tmpDir $ configureCompiler verbosity distDirLayout config
+
+    let
+      GhcImplInfo{supportsPkgEnvFiles} = getImplInfo compiler
+
+    (usedPackageEnvFlag, envFile) <- getEnvFile clientInstallFlags platform compilerVersion
+    (usedExistingPkgEnvFile, existingEnvEntries) <-
+      getExistingEnvEntries verbosity compilerFlavor supportsPkgEnvFiles envFile
+    packageDbs <- getPackageDbStack compiler projectConfigStoreDir projectConfigLogsDir projectConfigPackageDBs
+    installedIndex <- getInstalledPackages verbosity compiler packageDbs progDb
+
+    let
+      (envSpecs, nonGlobalEnvEntries) =
+        getEnvSpecsAndNonGlobalEntries installedIndex existingEnvEntries installLibs
 
     uriSpecs <-
       runRebuild tmpDir $
@@ -472,8 +432,8 @@ installAction flags@NixStyleFlags{extraFlags, configFlags, installFlags, project
           verbosity
           distDirLayout
           (Just compiler)
-          (projectConfigShared config)
-          (projectConfigBuildOnly config)
+          (projectSharedConfig config)
+          (projectBuildOnlyConfig config)
           [ProjectPackageRemoteTarball uri | uri <- uris]
 
     -- check for targets already in env
@@ -508,6 +468,7 @@ installAction flags@NixStyleFlags{extraFlags, configFlags, installFlags, project
         config
         distDirLayout
         (envSpecs' ++ pkgSpecs ++ uriSpecs)
+        (S.fromList targetPkgs)
         InstallCommand
 
     buildCtx <- constructProjectBuildContext verbosity (baseCtx{installedPackages = Just installedIndex'}) targetSelectors
@@ -569,7 +530,7 @@ withProject
   -> ProjectConfig
   -> [String]
   -> Bool
-  -> IO ([PackageSpecifier UnresolvedSourcePackage], [TargetSelector], ProjectConfig)
+  -> IO ([PackageSpecifier UnresolvedSourcePackage], [TargetSelector], ProjectConfigs, [PackageName])
 withProject verbosity cliConfig targetStrings installLibs = do
   -- First, we need to learn about what's available to be installed.
   baseCtx <- establishProjectBaseContext reducedVerbosity cliConfig InstallCommand
@@ -585,16 +546,11 @@ withProject verbosity cliConfig targetStrings installLibs = do
           resolveTargetSelectorsInProjectBaseContext verbosity baseCtx unresolvedTargetStrings targetFilter
         return (resolvedPkgSpecs ++ parsedPkgSpecs, resolvedTargets ++ parsedTargets)
 
-  -- Apply the local configuration (e.g. cli flags) to all direct targets of install command, see note
-  -- in 'installAction'.
-  --
   -- NOTE: If a target string had to be resolved inside the project context, then pkgSpecs will include
   -- the project packages turned into source distributions (getSpecsAndTargetSelectors does this).
   -- We want to apply the local configuration only to the actual targets.
-  let config =
-        addLocalConfigToPkgs (projectConfig baseCtx) $
-          concatMap (targetPkgNames $ localPackages baseCtx) targetSelectors
-  return (pkgSpecs, targetSelectors, config)
+  let targetPkgs = concatMap (targetPkgNames $ localPackages baseCtx) targetSelectors
+  return (pkgSpecs, targetSelectors, projectConfig baseCtx, targetPkgs)
   where
     reducedVerbosity = modifyVerbosityFlags lessVerbose verbosity
 
@@ -651,19 +607,19 @@ resolveTargetSelectorsInProjectBaseContext verbosity baseCtx targetStrings targe
 
 withoutProject
   :: Verbosity
-  -> ProjectConfig
+  -> ProjectConfigs
   -> [String]
-  -> IO ([PackageSpecifier UnresolvedSourcePackage], [URI], [TargetSelector], ProjectConfig)
+  -> IO ([PackageSpecifier UnresolvedSourcePackage], [URI], [TargetSelector], ProjectConfigs, [PackageName])
 withoutProject verbosity globalConfig targetStrings = do
   tss <- traverse (parseWithoutProjectTargetSelector verbosity) targetStrings
   let
     ProjectConfigBuildOnly
       { projectConfigLogsDir
-      } = projectConfigBuildOnly globalConfig
+      } = projectBuildOnlyConfig globalConfig
 
     ProjectConfigShared
       { projectConfigStoreDir
-      } = projectConfigShared globalConfig
+      } = projectSharedConfig globalConfig
 
     mlogsDir = flagToMaybe projectConfigLogsDir
     mstoreDir = flagToMaybe projectConfigStoreDir
@@ -696,21 +652,7 @@ withoutProject verbosity globalConfig targetStrings = do
     (uris, packageSpecifiers) = partitionEithers $ map woPackageSpecifiers tss
     packageTargets = map woPackageTargets tss
 
-  -- Apply the local configuration (e.g. cli flags) to all direct targets of install command,
-  -- see note in 'installAction'
-  let config = addLocalConfigToPkgs globalConfig (concatMap woPackageNames tss)
-  return (packageSpecifiers, uris, packageTargets, config)
-
-addLocalConfigToPkgs :: ProjectConfig -> [PackageName] -> ProjectConfig
-addLocalConfigToPkgs config pkgs =
-  config
-    { projectConfigSpecificPackage =
-        projectConfigSpecificPackage config
-          <> MapMappend (Map.fromList targetPackageConfigs)
-    }
-  where
-    localConfig = projectConfigLocalPackages config
-    targetPackageConfigs = map (,localConfig) pkgs
+  return (packageSpecifiers, uris, packageTargets, globalConfig, concatMap woPackageNames tss)
 
 targetPkgNames
   :: [PackageSpecifier UnresolvedSourcePackage]
@@ -1005,7 +947,7 @@ installLibraries
                 ++ entriesForLibraryComponents (targetsMap buildCtx)
           contents' = renderGhcEnvironmentFile (baseEntries ++ pkgEntries)
         createDirectoryIfMissing True (takeDirectory envFile)
-        writeFileAtomic envFile (BS.pack contents')
+        writeFileAtomic envFile (toUTF8LBS contents')
         when showWarning $
           warn verbosity $
             "The libraries were installed by creating a global GHC environment file at:\n"

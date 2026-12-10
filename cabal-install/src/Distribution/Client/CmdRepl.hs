@@ -176,6 +176,9 @@ import qualified Data.Text as Text
 import Distribution.Client.ProjectConfig
   ( ProjectConfig (..)
   , ProjectConfigShared (..)
+  , ProjectConfigs (..)
+  , projectSharedConfig
+  , singletonProjectConfigs
   )
 import Distribution.Client.ReplFlags
   ( EnvFlags (envIncludeTransitive, envPackages)
@@ -323,8 +326,9 @@ resolveProjectTarget flags@NixStyleFlags{extraFlags = ReplFlags{..}} targetStrin
       --
       -- We could have picked 'all' even for a single package project with
       -- multi-repl but that is not as specific.
-      let projectFile = projectConfigProjectFile . projectConfigShared $ projectConfig ctx
-      let pkgs = projectPackages $ projectConfig ctx
+      let ProjectConfigs sources = projectConfig ctx
+      let projectFile = projectConfigProjectFile . projectSharedConfig $ projectConfig ctx
+      let pkgs = foldMap projectPackages sources
       case pkgs of
         [pkg] | Text.unpack pkg `notElem` targetStrings -> do
           retargetNotice ("package '" ++ Text.unpack pkg ++ "'")
@@ -399,7 +403,7 @@ resolveScriptTarget scriptPath scriptExecutable flags@NixStyleFlags{extraFlags =
 isMultiReplEnabled :: Flag Bool -> ProjectBaseContext -> Bool
 isMultiReplEnabled replUseMulti ctx =
   fromFlagOrDefault False $
-    projectConfigMultiRepl (projectConfigShared $ projectConfig ctx)
+    projectConfigMultiRepl (projectSharedConfig $ projectConfig ctx)
       <> replUseMulti
 
 -- | Bring up a REPL with the targets.  With resolved user selectors and
@@ -417,8 +421,11 @@ targetedRepl
           if cond
             then
               base_ctx
-                & lProjectConfig . lProjectConfigShared . lProjectConfigConstraints
-                  %~ (constraint :)
+                { projectConfig =
+                    projectConfig base_ctx
+                      <> singletonProjectConfigs
+                        mempty{projectConfigShared = mempty{projectConfigConstraints = [constraint]}}
+                }
             else base_ctx
 
         -- This is the constraint setup.Cabal>=3.11. 3.11 is when Cabal options
@@ -442,7 +449,7 @@ targetedRepl
         -- especially in the no-project case.
         withInstallPlan (modifyVerbosityFlags lessVerbose verbosity) baseCtx' $ \elaboratedPlan sharedConfig -> do
           -- targets should be non-empty map, but there's no NonEmptyMap yet.
-          targets <- validatedTargets' (projectConfigShared (projectConfig ctx)) (pkgConfigCompiler sharedConfig) elaboratedPlan targetSelectors
+          targets <- validatedTargets' (projectSharedConfig (projectConfig ctx)) (pkgConfigCompiler sharedConfig) elaboratedPlan targetSelectors
 
           let
             (unitId, _) = fromMaybe (error "panic: targets should be non-empty") $ safeHead $ Map.toList targets
@@ -466,7 +473,7 @@ targetedRepl
         let ProjectBaseContext{..} = baseCtx''
 
         -- Recalculate with updated project.
-        targets <- validatedTargets' (projectConfigShared projectConfig) (pkgConfigCompiler elaboratedShared') elaboratedPlan targetSelectors
+        targets <- validatedTargets' (projectSharedConfig projectConfig) (pkgConfigCompiler elaboratedShared') elaboratedPlan targetSelectors
 
         let
           elaboratedPlan' =
@@ -1002,15 +1009,3 @@ lPkgConfigReplOptions f s = fmap (\x -> s{pkgConfigReplOptions = x}) (f (pkgConf
 lReplOptionsFlags :: Lens' ReplOptions [String]
 lReplOptionsFlags f s = fmap (\x -> s{replOptionsFlags = x}) (f (replOptionsFlags s))
 {-# INLINE lReplOptionsFlags #-}
-
-lProjectConfig :: Lens' ProjectBaseContext ProjectConfig
-lProjectConfig f s = fmap (\x -> s{projectConfig = x}) (f (projectConfig s))
-{-# INLINE lProjectConfig #-}
-
-lProjectConfigShared :: Lens' ProjectConfig ProjectConfigShared
-lProjectConfigShared f s = fmap (\x -> s{projectConfigShared = x}) (f (projectConfigShared s))
-{-# INLINE lProjectConfigShared #-}
-
-lProjectConfigConstraints :: Lens' ProjectConfigShared [(UserConstraint, ConstraintSource)]
-lProjectConfigConstraints f s = fmap (\x -> s{projectConfigConstraints = x}) (f (projectConfigConstraints s))
-{-# INLINE lProjectConfigConstraints #-}

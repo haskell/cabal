@@ -50,17 +50,22 @@ import Distribution.Client.NixStyleOptions
   )
 import Distribution.Client.ProjectConfig
   ( PackageConfig (..)
+  , PackageOptionTarget (..)
   , ProjectConfig (..)
   , ProjectConfigShared (..)
+  , ProjectConfigs
   , projectConfigHttpTransport
   , reportParseResult
+  , resolvePackageOption
+  , singletonProjectConfigs
   , withGlobalConfig
   , withProjectOrGlobalConfig
   )
 import Distribution.Client.ProjectConfig.Import (ProjectConfigSkeleton, reportDuplicateImports)
 import Distribution.Client.ProjectConfig.Legacy
-  ( instantiateProjectConfigSkeletonFetchingCompiler
+  ( instantiateProjectConfigSkeletonsFetchingCompiler
   , parseProject
+  , projectConfigSkeletonsIgnoringConditions
   )
 import Distribution.Client.ProjectConfig.Types (ProjectConfigToParse (..))
 import Distribution.Client.ProjectFlags
@@ -110,9 +115,6 @@ import Distribution.Fields
   , parseFatalFailure
   , readFields
   )
-import Distribution.PackageDescription
-  ( ignoreConditions
-  )
 import Distribution.PackageDescription.FieldGrammar
   ( executableFieldGrammar
   )
@@ -142,6 +144,7 @@ import Distribution.Simple.Utils
   , createTempDirectory
   , dieWithException
   , readUTF8File
+  , toUTF8LBS
   , warn
   , writeUTF8File
   )
@@ -241,7 +244,7 @@ getScriptHash script =
   showHashValue
     . truncateHash 26
     . hashValue
-    . fromString
+    . toUTF8LBS
     <$> canonicalizePath script
 
 -- | Get the directory for caching a script build.
@@ -355,22 +358,30 @@ withContextAndSelectors verbosity noTargets kind flags@NixStyleFlags{..} targetS
       ctx <- establishProjectBaseContext verbosity cliConfig cmd
       return (ProjectContext, ctx)
     withoutProject mkTmpDir globalConfig = do
-      distDirLayout <- establishDummyDistDirLayout verbosity (globalConfig <> cliConfig) =<< mkTmpDir
-      ctx <- establishDummyProjectBaseContext verbosity (globalConfig <> cliConfig) distDirLayout [] cmd
+      distDirLayout <- establishDummyDistDirLayout verbosity (singletonProjectConfigs globalConfig <> singletonProjectConfigs cliConfig) =<< mkTmpDir
+      ctx <- establishDummyProjectBaseContext verbosity (singletonProjectConfigs globalConfig <> singletonProjectConfigs cliConfig) distDirLayout [] mempty cmd
       return (GlobalContext, ctx)
 
+    scriptConfig :: ProjectConfig -> ProjectConfigs -> ProjectConfigs
+    scriptConfig globalConfig scriptProjectConfig =
+      singletonProjectConfigs noDistDir
+        <> singletonProjectConfigs globalConfig
+        <> scriptProjectConfig
+        <> singletonProjectConfigs cliConfig
+      where
+        noDistDir = mempty{projectConfigShared = mempty{projectConfigDistDir = Flag ""}}
+
     scriptBaseCtx script globalConfig = do
-      let noDistDir = mempty{projectConfigShared = mempty{projectConfigDistDir = Flag ""}}
-      let cfg = noDistDir <> globalConfig <> cliConfig
+      let cfg = scriptConfig globalConfig (singletonProjectConfigs mempty)
       rootDir <- ensureScriptCacheDirectory verbosity script
       distDirLayout <- establishDummyDistDirLayout verbosity cfg rootDir
-      establishDummyProjectBaseContext verbosity cfg distDirLayout [] cmd
+      establishDummyProjectBaseContext verbosity cfg distDirLayout [] mempty cmd
 
     scriptOrError script err = do
       exists <- doesFileExist script
       if exists
-        then do
-          ctx <- withGlobalConfig verbosity globalConfigFlag (scriptBaseCtx script)
+        then withGlobalConfig verbosity globalConfigFlag $ \globalConfig -> do
+          ctx <- scriptBaseCtx script globalConfig
 
           let projectRoot = distProjectRootDirectory $ distDirLayout ctx
           writeFile (projectRoot </> "scriptlocation") =<< canonicalizePath script
@@ -387,11 +398,14 @@ withContextAndSelectors verbosity noTargets kind flags@NixStyleFlags{..} targetS
           projectCfgSkeleton <- readProjectBlockFromScript verbosity httpTransport (distDirLayout ctx) (takeFileName script) scriptContents
 
           createDirectoryIfMissingVerbose verbosity True (distProjectCacheDirectory $ distDirLayout ctx)
-          (compiler, platform@(Platform arch os), _) <- runRebuild projectRoot $ configureCompiler verbosity (distDirLayout ctx) (snd (ignoreConditions projectCfgSkeleton) <> projectConfig ctx)
+          (compiler, platform@(Platform arch os), _) <-
+            runRebuild projectRoot $
+              configureCompiler verbosity (distDirLayout ctx) $
+                scriptConfig globalConfig (projectConfigSkeletonsIgnoringConditions (projectCfgSkeleton :| []))
 
-          (projectCfg, _) <- instantiateProjectConfigSkeletonFetchingCompiler (pure (os, arch, compiler)) mempty projectCfgSkeleton
+          (projectCfg, _) <- instantiateProjectConfigSkeletonsFetchingCompiler (pure (os, arch, compiler)) mempty (projectCfgSkeleton :| [])
 
-          let ctx' = ctx & lProjectConfig %~ (<> projectCfg)
+          let ctx' = ctx & lProjectConfig .~ scriptConfig globalConfig projectCfg
 
               build_dir = distBuildDirectory (distDirLayout ctx') $ scriptDistDirParams script ctx' compiler platform
               exePath = build_dir </> "bin" </> scriptExeFileName script
@@ -413,7 +427,7 @@ withTemporaryTempDirectory act = newEmptyMVar >>= \m -> bracket (getMkTmp m) (rm
     -- We return an (IO Filepath) instead of a FilePath for two reasons:
     -- 1) To give the consumer the discretion to not create the tmpDir,
     --    but still grantee that it's deleted if they do create it
-    -- 2) Because the path returned by createTempDirectory is not predicable
+    -- 2) Because the path returned by createTempDirectory is not predictable
     getMkTmp m = return $ do
       tmpBaseDir <- getTemporaryDirectory
       tmpRelDir <- createTempDirectory tmpBaseDir "cabal-repl."
@@ -447,7 +461,7 @@ scriptDistDirParams scriptPath ctx compiler platform =
   where
     cn = scriptComponentName scriptPath
     cid = mkComponentId $ prettyShow fakePackageId <> "-inplace-" <> prettyShow cn
-    optimization = (packageConfigOptimization . projectConfigLocalPackages . projectConfig) ctx
+    optimization = resolvePackageOption (projectConfig ctx) AnyLocalPackage packageConfigOptimization
 
 setExePath :: FilePath -> [Text] -> [Text]
 setExePath exePath options
@@ -616,7 +630,7 @@ lLocalPackages :: Lens' ProjectBaseContext [PackageSpecifier UnresolvedSourcePac
 lLocalPackages f s = fmap (\x -> s{localPackages = x}) (f (localPackages s))
 {-# INLINE lLocalPackages #-}
 
-lProjectConfig :: Lens' ProjectBaseContext ProjectConfig
+lProjectConfig :: Lens' ProjectBaseContext ProjectConfigs
 lProjectConfig f s = fmap (\x -> s{projectConfig = x}) (f (projectConfig s))
 {-# INLINE lProjectConfig #-}
 

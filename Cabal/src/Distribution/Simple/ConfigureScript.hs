@@ -18,17 +18,18 @@ import Distribution.Compat.Prelude
 import Prelude ()
 
 -- local
+import Distribution.Compiler (CompilerFlavor (..))
 import Distribution.PackageDescription
 import Distribution.Pretty
-import Distribution.Simple.Configure (findDistPrefOrDefault)
+import Distribution.Simple.Compiler (Compiler, compilerFlavor)
+import Distribution.Simple.Configure (compilerPrograms, findDistPrefOrDefault)
 import Distribution.Simple.Errors
 import Distribution.Simple.Program
-import Distribution.Simple.Program.Db
+import Distribution.Simple.Program.Find (programSearchPathAsPATHVar)
 import Distribution.Simple.Setup.Common
 import Distribution.Simple.Setup.Config
 import Distribution.Simple.Utils
 import Distribution.System (Platform, buildPlatform)
-import Distribution.Utils.NubList
 import Distribution.Utils.Path
 import Distribution.Verbosity
 
@@ -48,11 +49,13 @@ runConfigureScript
   :: VerbosityHandles
   -> ConfigFlags
   -> FlagAssignment
+  -> Compiler
   -> ProgramDb
+  -- ^ the programs configured together with the 'Compiler'
   -> Platform
   -- ^ host platform
   -> IO ()
-runConfigureScript verbHandles cfg flags programDb hp = do
+runConfigureScript verbHandles cfg flags comp programDb hp = do
   let commonCfg = configCommonFlags cfg
       verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity commonCfg)
   dist_dir <- findDistPrefOrDefault $ setupDistPref commonCfg
@@ -86,6 +89,22 @@ runConfigureScript verbHandles cfg flags programDb hp = do
         cxxProgShort <- getShortPathName cxxProg
         return (Just cxxProgShort, Just cxxFlags)
       Nothing -> return (Nothing, Nothing)
+
+  -- A configure script that asks for the compiler (autoconf's
+  -- @AC_ARG_WITH([compiler])@ or @AC_ARG_VAR([GHC])@) must get the one this
+  -- package is configured with, not whatever @ghc@ is on PATH.
+  let (hcProg, hcPkgProg) = compilerPrograms comp programDb
+  hcPath <- getShortPathName (programPath hcProg)
+  hcPkgPath <- getShortPathName (programPath hcPkgProg)
+  let hcArgs =
+        ["--with-compiler=" ++ hcPath]
+          ++ ["--with-hc-pkg=" ++ hcPkgPath]
+          -- The standard autoconf spelling (#2947). It comes before the
+          -- user's configure options so that they can override it.
+          ++ ["HC=" ++ hcPath]
+      hcEnv = case compilerFlavor comp of
+        GHC -> [("GHC", Just hcPath), ("GHC_PKG", Just hcPkgPath)]
+        _ -> []
 
   let configureFile' = toUnix configureFile
   -- autoconf is fussy about filenames, and has a set of forbidden
@@ -167,28 +186,28 @@ runConfigureScript verbHandles cfg flags programDb hp = do
                , Just $ unwords [showFlagValue fv | fv <- unFlagAssignment flags]
                )
              ]
-  let extraPath = fromNubList $ configProgramPathExtra cfg
+  -- The configure script runs with the same search path as the package's
+  -- programs: see Note [Program search paths] in Distribution.Simple.Configure.
+  let searchPath = getProgramSearchPath programDb
+  pathEnv <- programSearchPathAsPATHVar searchPath
   let mkFlagsEnv fs var = maybe (unwords fs) (++ (" " ++ unwords fs)) (lookup var env)
-      spSep = [FilePath.searchPathSeparator]
-      pathEnv =
-        maybe
-          (intercalate spSep extraPath)
-          ((intercalate spSep extraPath ++ spSep) ++)
-          $ lookup "PATH" env
       overEnv =
         ("CFLAGS", Just (mkFlagsEnv ccFlags "CFLAGS"))
           : [("CXXFLAGS", Just (mkFlagsEnv cxxFlags "CXXFLAGS")) | Just cxxFlags <- [mcxxFlags]]
-          ++ [("PATH", Just pathEnv) | not (null extraPath)]
+          ++ [("PATH", Just pathEnv)]
+          ++ hcEnv
           ++ cabalFlagEnv
       maybeHostFlag = ["--host=" ++ show (pretty hp) | hp /= buildPlatform]
       args' =
         configureFile'
-          : args
+          : hcArgs
+          ++ configureInstallDirArgs cfg
+          ++ configConfigureArgs cfg
           ++ ["CC=" ++ ccProgShort]
           ++ ["CXX=" ++ cxxProgShort | Just cxxProgShort <- [mcxxProgShort]]
           ++ maybeHostFlag
       shProg = simpleProgram "sh"
-  progDb <- prependProgramSearchPath verbosity extraPath [] emptyProgramDb
+  let progDb = setProgramSearchPath searchPath emptyProgramDb
   shConfiguredProg <-
     lookupProgram shProg
       `fmap` configureProgram verbosity shProg progDb
@@ -201,9 +220,6 @@ runConfigureScript verbHandles cfg flags programDb hp = do
           { progInvokeCwd = Just build_in
           }
     Nothing -> dieWithException verbosity NotFoundMsg
-  where
-    args = configureArgs backwardsCompatHack cfg
-    backwardsCompatHack = False
 
 -- | Convert Windows path to Unix ones
 toUnix :: String -> String

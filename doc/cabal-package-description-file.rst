@@ -2933,6 +2933,20 @@ for response files. Custom ``Setup.hs`` files that do not use one of these
 main functions are required to implement their own support, such as by using
 ``GHC.ResponseFile.getArgsWithResponseFiles``.
 
+``cabal-install`` invokes custom ``Setup`` scripts in the package directory,
+and does not pass them the ``--working-dir`` flag. This is a courtesy to existing
+``Setup`` scripts which rely on the current working directory being the package
+directory. Authors of custom ``Setup`` scripts are encouraged to avoid relying
+on the current working directory by interpreting paths relative to the passed
+in working directory:
+
+.. code-block:: haskell
+
+    -- Wrong: reads "data/table.txt" relative to the current working directory
+    contents <- readFile "data/table.txt"
+    -- Correct: reads "data/table.txt" relative to the package directory
+    contents <- readFile $ interpretSymbolicPathLBI lbi $ makeRelativePathEx "data/table.txt"
+
 Declaring a ``custom-setup`` stanza also enables the generation of
 ``MIN_VERSION_package_(A,B,C)`` CPP macros for the Setup component.
 
@@ -3246,13 +3260,18 @@ The :pkg-field:`build-type` ``Configure`` differs from ``Simple`` in two ways:
 Note that the package's ``extra-source-files`` are available to the
 ``configure`` script when it is executed. In typical ``autoconf`` fashion,
 ``--host`` flag will be passed to the ``configure`` script to indicate the host
-platform when cross-compiling. Moreover, various bits of build configuration
+platform when cross-compiling. The compiler the package is configured with
+is passed as ``--with-compiler=``, ``--with-hc-pkg=`` and ``HC=`` arguments
+with the programs' paths, before the :cfg-field:`configure-options`, which can
+therefore override them. Moreover, various bits of build configuration
 will be passed via environment variables:
 
  - ``CC`` will reflect the path to the C compiler
  - ``CXX`` will reflect the path to the C++ compiler (if available, it always will be if ghc >= 9.4)
  - ``CFLAGS`` will reflect the flags to the C compiler
  - ``CXXFLAGS`` will reflect the flags to the C++ compiler (if available)
+ - ``GHC`` and ``GHC_PKG`` will reflect the paths to the ``ghc`` and
+   ``ghc-pkg`` the package is configured with, when the compiler is GHC
  - ``CABAL_FLAGS`` will contain the Cabal flag assignment of the current
    package using traditional Cabal flag syntax (e.g. ``+flagA -flagB``)
  - ``CABAL_FLAG_<flag>`` will be set to either ``0`` or ``1`` depending upon

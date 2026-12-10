@@ -28,8 +28,8 @@ import Distribution.Client.NixStyleOptions
   , nixStyleOptions
   )
 import Distribution.Client.ProjectConfig.Types
-  ( ProjectConfig (projectConfigShared)
-  , ProjectConfigShared (projectConfigProgPathExtra)
+  ( ProjectConfigShared (projectConfigProgPathExtra)
+  , projectSharedConfig
   )
 import Distribution.Client.ProjectFlags
   ( removeIgnoreProjectOption
@@ -271,7 +271,7 @@ pathAdditions ProjectBaseContext{..} ProjectBuildContext{..} =
     cabalConfigPaths =
       fromNubList
         . projectConfigProgPathExtra
-        . projectConfigShared
+        . projectSharedConfig
         $ projectConfig
     paths =
       S.toList $

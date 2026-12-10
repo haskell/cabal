@@ -34,6 +34,8 @@ options):
 
 4. ``cabal.project.local`` (the output of ``cabal configure``)
 
+5. Command line flags
+
 Any call to ``cabal build`` will consider ``cabal.project*`` files from parent
 directories when there is none in the current directory.
 
@@ -1007,8 +1009,17 @@ an external dependency) should have the flag ``some-flag`` disabled ::
     package awesome-package
         flags: -some-flag
 
-Note that options at the top level take precedence over those at the ``package``
-stanza for local packages.
+When several of these apply to a package, the most specific one takes
+precedence: a ``package`` stanza for that package over the top level, and the
+top level over a ``package *`` stanza. This holds within one configuration
+source (a project file with the files it imports, or the command line). A later
+source takes precedence over an earlier one whatever the stanza: for example,
+an option given on the command line or in ``cabal.project.local`` takes
+precedence over a ``package`` stanza in ``cabal.project``.
+
+Options that are lists of directories to search (such as
+:cfg-field:`extra-prog-path` or :cfg-field:`extra-lib-dirs`) are combined, and
+the directories of the setting with the highest precedence are searched first.
 
 On the command line, these options are applied to all local packages.
 There is no per-package command line interface.
@@ -1074,8 +1085,8 @@ feature was added.
 
     Specify the path to a particular compiler to be used. If not an
     absolute path, it will be resolved according to the ``PATH``
-    environment. The type of the compiler (GHC, UHC, etc) must be
-    consistent with the setting of the :cfg-field:`compiler` field.
+    environment. The type of the compiler must be consistent with the
+    setting of the :cfg-field:`compiler` field.
 
     The most common use of this option is to specify a different version
     of your compiler to be used; e.g., if you have ``ghc-7.8`` in your
@@ -1157,7 +1168,7 @@ feature was added.
     The command line variant of this flag is ``--configure-option=arg``,
     which can be specified multiple times to pass multiple options.
 
-.. cfg-field:: compiler: ghc, jhc, lhc, or uhc
+.. cfg-field:: compiler: ghc
                --compiler=compiler
     :synopsis: Compiler to build with.
 
@@ -1208,11 +1219,17 @@ feature was added.
     :synopsis: Add directories to program search path.
     :since: 1.18
 
-    A list of directories to search for extra required programs. Most
-    users should not need this, as programs like ``happy`` and ``alex``
-    will automatically be installed and added to the path. This can be
-    useful if a ``Custom`` setup script relies on an exotic extra
-    program.
+    A list of directories to search for extra required programs, before the
+    directories in ``PATH``. Most users should not need this, as programs like
+    ``happy`` and ``alex`` will automatically be installed, and the build tools
+    of a package (``build-tool-depends``) are found before the programs in
+    these directories.
+
+    The programs that Cabal runs for a package also get these directories in
+    their ``PATH``. They are not added to the ``PATH`` of the ``Setup`` script
+    itself (when it is built against Cabal 3.20 or later): a ``Custom`` setup
+    script that relies on an exotic extra program should look it up in the
+    program database that Cabal configured.
 
     The command line variant of this flag is ``--extra-prog-path=PATH``,
     which can be specified multiple times.

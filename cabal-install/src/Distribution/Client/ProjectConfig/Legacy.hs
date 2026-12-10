@@ -8,7 +8,8 @@
 module Distribution.Client.ProjectConfig.Legacy
   ( -- * Skeletons
     ProjectConfigSkeleton
-  , instantiateProjectConfigSkeletonFetchingCompiler
+  , instantiateProjectConfigSkeletonsFetchingCompiler
+  , projectConfigSkeletonsIgnoringConditions
   , instantiateProjectConfigSkeletonWithCompiler
   , singletonProjectConfigSkeleton
 
@@ -39,7 +40,7 @@ import Distribution.Types.Flag (FlagName, parsecFlagAssignment)
 
 import Distribution.Client.ProjectConfig.Types
 import Distribution.Client.Types.AllowNewer (AllowNewer (..), AllowOlder (..))
-import Distribution.Client.Types.Repo (LocalRepo (..), RemoteRepo (..), emptyRemoteRepo, normaliseFileNoIndexURI)
+import Distribution.Client.Types.Repo (LocalRepo (..), RemoteRepo (..), emptyRemoteRepo, normaliseFileNoIndexURI, urlEncode)
 import Distribution.Client.Types.RepoName (RepoName (..), unRepoName)
 import Distribution.Client.Types.SourceRepo (SourceRepoList, sourceRepositoryPackageGrammar)
 
@@ -215,13 +216,27 @@ import qualified Text.PrettyPrint as Disp
 singletonProjectConfigSkeleton :: ProjectConfig -> ProjectConfigSkeleton
 singletonProjectConfigSkeleton x = CondNode (mempty, x) mempty
 
-instantiateProjectConfigSkeletonFetchingCompiler :: Monad m => m (OS, Arch, Compiler) -> FlagAssignment -> ProjectConfigSkeleton -> m (ProjectConfig, Maybe Compiler)
-instantiateProjectConfigSkeletonFetchingCompiler fetch flags skel
-  | null (toListOf traverseCondTreeV skel) = pure (ignoreConditions $ mapTreeData snd skel, Nothing)
+-- | Instantiate the configuration of each configuration source of a project,
+-- given in order of increasing precedence. The compiler is only fetched if
+-- needed to resolve conditionals.
+instantiateProjectConfigSkeletonsFetchingCompiler
+  :: Monad m
+  => m (OS, Arch, Compiler)
+  -> FlagAssignment
+  -> NonEmpty ProjectConfigSkeleton
+  -> m (ProjectConfigs, Maybe Compiler)
+instantiateProjectConfigSkeletonsFetchingCompiler fetch flags skels
+  | all (null . toListOf traverseCondTreeV) skels =
+      pure (ProjectConfigs (fmap (ignoreConditions . mapTreeData snd) skels), Nothing)
   | otherwise = do
       (os, arch, comp) <- fetch
-      let conf = instantiateProjectConfigSkeletonWithCompiler os arch (compilerInfo comp) flags skel
-      pure (conf, Just comp)
+      let confs = fmap (instantiateProjectConfigSkeletonWithCompiler os arch (compilerInfo comp) flags) skels
+      pure (ProjectConfigs confs, Just comp)
+
+-- | The configuration of the sources of a project, given in order of
+-- increasing precedence, ignoring conditionals.
+projectConfigSkeletonsIgnoringConditions :: NonEmpty ProjectConfigSkeleton -> ProjectConfigs
+projectConfigSkeletonsIgnoringConditions = ProjectConfigs . fmap (snd . ignoreConditions)
 
 instantiateProjectConfigSkeletonWithCompiler :: OS -> Arch -> CompilerInfo -> FlagAssignment -> ProjectConfigSkeleton -> ProjectConfig
 instantiateProjectConfigSkeletonWithCompiler os arch impl _flags skel = go $ mapTreeConds (fst . simplifyWithSysParams os arch impl) skel
@@ -748,7 +763,7 @@ convertLegacyPerPackageFlags
       ConfigFlags
         { configProgramPaths
         , configProgramArgs
-        , configProgramPathExtra = packageConfigProgramPathExtra
+        , configProgramPathExtra
         , configVanillaLib = packageConfigVanillaLib
         , configProfLib = packageConfigProfLib
         , configSharedLib = packageConfigSharedLib
@@ -780,10 +795,11 @@ convertLegacyPerPackageFlags
         , configRelocatable = packageConfigRelocatable
         , configCoverageFor = _
         } = configFlags
-      packageConfigExtraLibDirs = getSymbolicPath <$> configExtraLibDirs configFlags
-      packageConfigExtraLibDirsStatic = getSymbolicPath <$> configExtraLibDirsStatic configFlags
-      packageConfigExtraFrameworkDirs = getSymbolicPath <$> configExtraFrameworkDirs configFlags
-      packageConfigExtraIncludeDirs = getSymbolicPath <$> configExtraIncludeDirs configFlags
+      packageConfigProgramPathExtra = SearchDirs configProgramPathExtra
+      packageConfigExtraLibDirs = SearchDirs (getSymbolicPath <$> configExtraLibDirs configFlags)
+      packageConfigExtraLibDirsStatic = SearchDirs (getSymbolicPath <$> configExtraLibDirsStatic configFlags)
+      packageConfigExtraFrameworkDirs = SearchDirs (getSymbolicPath <$> configExtraFrameworkDirs configFlags)
+      packageConfigExtraIncludeDirs = SearchDirs (getSymbolicPath <$> configExtraIncludeDirs configFlags)
       packageConfigProgramPaths = MapLast (Map.fromList configProgramPaths)
       packageConfigProgramArgs = MapMappend (Map.fromListWith (++) configProgramArgs)
 
@@ -1130,7 +1146,7 @@ convertToLegacyPerPackageConfig PackageConfig{..} =
         , configPrograms_ = configPrograms_ mempty
         , configProgramPaths = Map.toList (getMapLast packageConfigProgramPaths)
         , configProgramArgs = Map.toList (getMapMappend packageConfigProgramArgs)
-        , configProgramPathExtra = packageConfigProgramPathExtra
+        , configProgramPathExtra = getSearchDirs packageConfigProgramPathExtra
         , configHcFlavor = mempty
         , configHcPath = mempty
         , configHcPkg = mempty
@@ -1160,13 +1176,13 @@ convertToLegacyPerPackageConfig PackageConfig{..} =
         , configSplitObjs = packageConfigSplitObjs
         , configStripExes = packageConfigStripExes
         , configStripLibs = packageConfigStripLibs
-        , configExtraLibDirs = fmap makeSymbolicPath packageConfigExtraLibDirs
-        , configExtraLibDirsStatic = fmap makeSymbolicPath packageConfigExtraLibDirsStatic
-        , configExtraFrameworkDirs = fmap makeSymbolicPath packageConfigExtraFrameworkDirs
+        , configExtraLibDirs = fmap makeSymbolicPath (getSearchDirs packageConfigExtraLibDirs)
+        , configExtraLibDirsStatic = fmap makeSymbolicPath (getSearchDirs packageConfigExtraLibDirsStatic)
+        , configExtraFrameworkDirs = fmap makeSymbolicPath (getSearchDirs packageConfigExtraFrameworkDirs)
         , configConstraints = mempty
         , configDependencies = mempty
         , configPromisedDependencies = mempty
-        , configExtraIncludeDirs = fmap makeSymbolicPath packageConfigExtraIncludeDirs
+        , configExtraIncludeDirs = fmap makeSymbolicPath (getSearchDirs packageConfigExtraIncludeDirs)
         , configIPID = mempty
         , configCID = mempty
         , configDeterministic = mempty
@@ -1306,6 +1322,9 @@ legacyProjectConfigFieldDescrs constraintSrc =
 -- allow http urls which don't parse as globs, and possibly some
 -- system-dependent file paths. So we parse fairly liberally as a token, but
 -- we allow @,@ inside matched @{}@ braces.
+--
+-- >>> readP_to_S parsePackageLocationTokenQ "*/*.cabal ../{foo,bar}/"
+-- [("*/*.cabal"," ../{foo,bar}/")]
 parsePackageLocationTokenQ :: ReadP String
 parsePackageLocationTokenQ =
   parseHaskellString
@@ -2024,7 +2043,7 @@ remoteRepoSectionDescr =
               URI
                 "file+noindex:"
                 (Just nullURIAuth)
-                path
+                (urlEncode path)
                 ""
                 (if sharedCache then "#shared-cache" else "")
         }
@@ -2056,3 +2075,6 @@ showTokenQ "" = Disp.empty
 showTokenQ x@('-' : '-' : _) = Disp.text (show x)
 showTokenQ x@['.'] = Disp.text (show x)
 showTokenQ x = showToken x
+
+-- $setup
+-- >>> import Distribution.Deprecated.ReadP (readP_to_S)
