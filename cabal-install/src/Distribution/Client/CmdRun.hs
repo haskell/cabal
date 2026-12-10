@@ -45,8 +45,8 @@ import Distribution.Client.NixStyleOptions
   , nixStyleOptions
   )
 import Distribution.Client.ProjectConfig.Types
-  ( ProjectConfig (projectConfigShared)
-  , ProjectConfigShared (projectConfigProgPathExtra)
+  ( ProjectConfigShared (projectConfigProgPathExtra)
+  , projectSharedConfig
   )
 import Distribution.Client.ProjectOrchestration hiding (targetsMap)
 import qualified Distribution.Client.ProjectOrchestration as Orchestration (targetsMap)
@@ -330,7 +330,7 @@ runAction flags targetAndArgs globalFlags = do
         elabExeDependencyPaths pkg
           ++ ( fromNubList
                 . projectConfigProgPathExtra
-                . projectConfigShared
+                . projectSharedConfig
                 . projectConfig
                 $ baseCtx
              )

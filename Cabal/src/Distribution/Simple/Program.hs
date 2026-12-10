@@ -48,6 +48,7 @@ module Distribution.Simple.Program
   , findProgramOnSearchPath
   , defaultProgramSearchPath
   , findProgramVersion
+  , ToolchainProgramNames
 
     -- * Configured program and related functions
   , ConfiguredProgram (..)
