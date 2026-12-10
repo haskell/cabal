@@ -15,3 +15,18 @@ main = cabalTest $ withRepo "repo" $ do
   -- Before the fix, the stale cache only listed greet-0.1, so this failed to
   -- find a version of greet satisfying the constraint.
   cabal "v2-build" ["app", "--constraint=greet >= 0.2"]
+
+  -- Regenerating the cache above changed the repository directory. Build once
+  -- more without changes, so that the next build doesn't plan again just
+  -- because of that.
+  recordMode DoNotRecord $
+    cabal "v2-build" ["app", "--constraint=greet >= 0.2"]
+
+  -- Overwrite greet-0.2 in place with a version that depends on a package that
+  -- doesn't exist. This doesn't change the repository directory, only the
+  -- tarball, so cabal has to watch the tarball to notice it.
+  (testCurrentDir env </> "overwritten" </> "greet-0.2")
+    `archiveTo` (testRepoDir env </> "greet-0.2.tar.gz")
+  r <- recordMode DoNotRecord $
+    fails $ cabal' "v2-build" ["app", "--constraint=greet >= 0.2"]
+  assertOutputContains "greet-missing-dependency" r

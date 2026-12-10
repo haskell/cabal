@@ -20,6 +20,7 @@ module Distribution.Client.IndexUtils
   , Configure.getInstalledPackagesMonitorFiles
   , getSourcePackages
   , getSourcePackagesMonitorFiles
+  , getNoIndexSourceFiles
   , TotalIndexState
   , getSourcePackagesAtIndexState
   , ActiveRepos
@@ -1243,21 +1244,13 @@ readNoIndexCache verbosity index = do
 isNoIndexCacheStale :: Index -> NoIndexCache -> IO Bool
 isNoIndexCacheStale index@(RepoIndex _ (RepoLocalNoIndex (LocalRepo _ localDir _) _)) cache = do
   dirContents <- listDirectory localDir
+  sources <- getNoIndexSourceFiles localDir
   let inDirectory = Set.fromList (mapMaybe noIndexTarballPackageId dirContents)
       inCache =
         Set.fromList
           [ package (Distribution.PackageDescription.packageDescription gpd)
           | CacheGPD gpd _ <- noIndexCacheEntries cache
           ]
-      -- the files the cache is built from: tarballs, .cabal files that
-      -- override a tarball's description, and the preferred-versions file
-      sources =
-        [ localDir </> file
-        | file <- dirContents
-        , isJust (noIndexTarballPackageId file)
-            || ".cabal" `isSuffixOf` file
-            || isPreferredVersions file
-        ]
   if inDirectory /= inCache
     then return True
     else do
@@ -1265,6 +1258,20 @@ isNoIndexCacheStale index@(RepoIndex _ (RepoLocalNoIndex (LocalRepo _ localDir _
       sourceTimes <- traverse getModTime sources
       return (any (> cacheTime) sourceTimes)
 isNoIndexCacheStale _ _ = return False
+
+-- | The files in the directory of a @file+noindex@ repository that its cache is
+-- built from: the tarballs, the @.cabal@ files that override the description in
+-- a tarball, and the preferred-versions file.
+getNoIndexSourceFiles :: FilePath -> IO [FilePath]
+getNoIndexSourceFiles localDir = do
+  dirContents <- listDirectory localDir
+  return
+    [ localDir </> file
+    | file <- dirContents
+    , isJust (noIndexTarballPackageId file)
+        || ".cabal" `isSuffixOf` file
+        || isPreferredVersions file
+    ]
 
 -- | The package a file in a @file+noindex@ repository is the source tarball of,
 -- if any, e.g. @foo-1.0.tar.gz@ for @foo-1.0@.
