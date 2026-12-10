@@ -34,14 +34,13 @@ import Distribution.ModuleName
 import Distribution.PackageDescription
 import Distribution.Pretty
 import Distribution.Simple.Compiler
-import Distribution.Simple.Errors
 import Distribution.Simple.Flag
 import Distribution.Simple.GHC.ImplInfo
 import Distribution.Simple.Program.Find (getExtraPathEnv)
 import Distribution.Simple.Program.ResponseFile
 import Distribution.Simple.Program.Run
 import Distribution.Simple.Program.Types
-import Distribution.Simple.Utils (TempFileOptions, dieWithException, infoNoWrap)
+import Distribution.Simple.Utils (TempFileOptions, infoNoWrap, warn)
 import Distribution.System
 import Distribution.Types.ComponentId
 import Distribution.Types.ParStrat
@@ -761,12 +760,24 @@ ghcInvocation
 ghcInvocation verbosity ghcProg comp platform mbWorkDir opts = do
   -- GHC splits every @-i@ flag on the search path separator, and there is no
   -- way to escape it. So a source directory that contains the separator, like
-  -- the ones in a build directory given as @--builddir=foo:bar@, would be
-  -- split in two, and GHC would not find the modules in it (#12620).
-  for_ (fromNubListR (ghcOptSourcePath opts)) $ \dir ->
-    when (searchPathSeparator `elem` getSymbolicPath dir) $
-      dieWithException verbosity $
-        SearchPathSeparatorInSourceDir (getSymbolicPath dir)
+  -- the ones in a build directory given as @--builddir=foo:bar@, is split in
+  -- two, and GHC does not find the modules in it (#12620). Builds that need no
+  -- module from such a directory still work, so only warn about it.
+  let splitDirs =
+        filter
+          (searchPathSeparator `elem`)
+          (map getSymbolicPath (fromNubListR (ghcOptSourcePath opts)))
+  unless (null splitDirs) $
+    warn verbosity $
+      "These source directories contain '"
+        ++ [searchPathSeparator]
+        ++ "', which GHC takes as a separator between source directories,"
+        ++ " so it cannot find the modules in them: "
+        ++ intercalate ", " splitDirs
+        ++ ". If a module in one of them is not found and the directory is in"
+        ++ " the build directory, choose a build directory whose path has no '"
+        ++ [searchPathSeparator]
+        ++ "'."
   -- NOTE: GHC is the only program whose path we modify with more values than
   -- the standard @extra-prog-path@, namely the folders of the executables in
   -- the components, see @componentGhcOptions@.
