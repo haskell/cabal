@@ -23,6 +23,7 @@ import Distribution.Client.Types
   , Repo (..)
   , localRepoCacheKey
   , unRepoName
+  , urlDecode
   )
 import Distribution.Simple.Setup
   ( Flag
@@ -304,7 +305,8 @@ initSecureRepo verbosity httpLib RemoteRepo{..} cachePath = \callback -> do
     -- Initialize local or remote repo depending on the URI
     withRepo :: [URI] -> (forall down. Sec.Repository down -> IO a) -> IO a
     withRepo _ callback | uriScheme remoteRepoURI == "file:" = do
-      dir <- Sec.makeAbsolute $ Sec.fromFilePath (uriPath remoteRepoURI)
+      -- The path of a URI is percent-encoded. Decode it to get the file path.
+      dir <- Sec.makeAbsolute . Sec.fromFilePath . urlDecode $ uriPath remoteRepoURI
       Sec.Local.withRepository
         dir
         cache
