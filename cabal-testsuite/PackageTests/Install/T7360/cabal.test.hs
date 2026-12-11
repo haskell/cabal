@@ -11,7 +11,7 @@ main = cabalTest $ do
     cabal "v2-sdist" ["p", "--output-directory", sdistDir]
     cabal "install"
       [ "--ignore-project"
-      , "file://" ++ tarball
+      , fileUri tarball
       , "--installdir", installdir
       , "--install-method=copy"
       , "--overwrite-policy=always"

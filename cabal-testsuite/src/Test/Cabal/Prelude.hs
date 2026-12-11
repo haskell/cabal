@@ -97,7 +97,7 @@ import Data.ByteString.Lazy qualified as BSL
 import Data.Char qualified as Char
 import Data.List (isPrefixOf, stripPrefix)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
-import Network.URI (escapeURIString, isAllowedInURI)
+import Network.URI (escapeURIString, isAllowedInURI, isUnescapedInURI)
 import Network.Wait (waitTcpVerbose)
 import System.Directory
 import System.Environment
@@ -1426,10 +1426,12 @@ initGitRepo dir = recordMode DoNotRecord $ withDirectory dir $ do
     (commit : _) -> pure commit
     [] -> error "git rev-parse HEAD produced no output"
 
--- | An absolute path in its @file://@ form.
+-- | An absolute path in its @file://@ form. The path is percent-encoded as it
+-- may have characters that a URI cannot hold, such as spaces or non-ASCII
+-- characters.
 -- See Note [Local source repositories in tests].
 fileUri :: FilePath -> String
-fileUri path = "file://" ++ root ++ map toPosixSeparator path
+fileUri path = escapeURIString isUnescapedInURI ("file://" ++ root ++ map toPosixSeparator path)
   where
     root = if isWindows then "/" else ""
     toPosixSeparator c
