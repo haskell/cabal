@@ -73,7 +73,9 @@ parserTests =
   testGroup
     "project files parsec tests"
     [ testCase "read packages" testPackages
+    , testCase "read packages glob" testPackagesGlob
     , testCase "read optional-packages" testOptionalPackages
+    , testCase "read optional-packages glob" testOptionalPackagesGlob
     , testCase "read extra-packages" testExtraPackages
     , testCase "read source-repository-package" testSourceRepoList
     , testCase "read project-config-build-only" testProjectConfigBuildOnly
@@ -102,10 +104,22 @@ testPackages = do
   (config, legacy) <- readConfigDefault "packages"
   assertConfigEquals expected config legacy (projectPackages . snd . condTreeData)
 
+testPackagesGlob :: Assertion
+testPackagesGlob = do
+  let expected = ["*/*.cabal", "../{foo,bar}/"]
+  (config, legacy) <- readConfig "packages" "cabal.glob.project"
+  assertConfigEquals expected config legacy (projectPackages . snd . condTreeData)
+
 testOptionalPackages :: Assertion
 testOptionalPackages = do
   let expected = [".", "packages/packages.cabal"]
   (config, legacy) <- readConfigDefault "optional-packages"
+  assertConfigEquals expected config legacy (projectPackagesOptional . snd . condTreeData)
+
+testOptionalPackagesGlob :: Assertion
+testOptionalPackagesGlob = do
+  let expected = ["*/*.cabal", "../{foo,bar}/"]
+  (config, legacy) <- readConfig "optional-packages" "cabal.glob.project"
   assertConfigEquals expected config legacy (projectPackagesOptional . snd . condTreeData)
 
 testSourceRepoList :: Assertion
@@ -333,7 +347,7 @@ testProjectConfigLocalPackages = do
     expected = PackageConfig{..}
     packageConfigProgramPaths = MapLast $ Map.fromList [("ghc", "/tmp/bin/ghc"), ("gcc", "/tmp/bin/gcc")]
     packageConfigProgramArgs = MapMappend $ Map.fromList [("ghc", ["-fno-state-hack", "-foo"]), ("gcc", ["-baz", "-quux"])]
-    packageConfigProgramPathExtra = toNubList ["/tmp/bin/extra", "/usr/local/bin"]
+    packageConfigProgramPathExtra = SearchDirs (toNubList ["/tmp/bin/extra", "/usr/local/bin"])
     packageConfigFlagAssignment = mkFlagAssignment [("foo", True), ("bar", False)]
     packageConfigVanillaLib = Flag False
     packageConfigSharedLib = Flag True
@@ -350,10 +364,10 @@ testProjectConfigLocalPackages = do
     packageConfigOptimization = Flag MaximumOptimisation
     packageConfigProgPrefix = Flag $ toPathTemplate "another/path"
     packageConfigProgSuffix = Flag $ toPathTemplate "and/another/path"
-    packageConfigExtraLibDirs = ["so", "many", "lib/dirs"]
-    packageConfigExtraLibDirsStatic = ["a/few", "static/lib/dirs"]
-    packageConfigExtraFrameworkDirs = ["osx/framework", "dirs"]
-    packageConfigExtraIncludeDirs = ["incredible/amount", "of", "include", "directories"]
+    packageConfigExtraLibDirs = SearchDirs ["so", "many", "lib/dirs"]
+    packageConfigExtraLibDirsStatic = SearchDirs ["a/few", "static/lib/dirs"]
+    packageConfigExtraFrameworkDirs = SearchDirs ["osx/framework", "dirs"]
+    packageConfigExtraIncludeDirs = SearchDirs ["incredible/amount", "of", "include", "directories"]
     packageConfigGHCiLib = Flag False
     packageConfigBytecodeLib = Flag False
     packageConfigSplitSections = Flag True

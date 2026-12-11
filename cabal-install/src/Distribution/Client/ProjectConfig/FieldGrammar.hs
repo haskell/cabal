@@ -1,4 +1,5 @@
 {-# LANGUAGE ApplicativeDo #-}
+{-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards #-}
 
@@ -11,23 +12,30 @@ module Distribution.Client.ProjectConfig.FieldGrammar
 import Data.Bool (bool)
 import qualified Data.ByteString.Char8 as BS
 import qualified Data.Set as Set
+import qualified Data.Text as T
 import Distribution.Client.CmdInstall.ClientInstallFlags (clientInstallFlagsGrammar)
+import Distribution.Client.ProjectConfig.Legacy (renderPackageLocationToken)
 import qualified Distribution.Client.ProjectConfig.Lens as L
-import Distribution.Client.ProjectConfig.Types (PackageConfig (..), ProjectConfig (..), ProjectConfigBuildOnly (..), ProjectConfigProvenance (..), ProjectConfigShared (..))
+import Distribution.Client.ProjectConfig.Types (PackageConfig (..), ProjectConfig (..), ProjectConfigBuildOnly (..), ProjectConfigProvenance (..), ProjectConfigShared (..), SearchDirs (..))
 import Distribution.Client.Utils.Parsec
+import qualified Distribution.Compat.CharParsing as P
+import Distribution.Compat.Lens (Lens')
 import Distribution.Compat.Prelude
 import Distribution.FieldGrammar
+import Distribution.Parsec (CabalParsing, Parsec (..), parsecHaskellString)
+import Distribution.Pretty (Pretty (..))
 import Distribution.Simple.Flag
 import Distribution.Simple.InstallDirs
 import Distribution.Solver.Types.ConstraintSource (ConstraintSource (..))
 import Distribution.Solver.Types.ProjectConfigPath
 import Distribution.Solver.Types.Settings (PreferVersion (..))
 import Distribution.Types.PackageVersionConstraint (PackageVersionConstraint (..))
+import qualified Text.PrettyPrint as PP
 
 projectConfigFieldGrammar :: ProjectConfigPath -> [String] -> ParsecFieldGrammar' ProjectConfig
 projectConfigFieldGrammar source knownPrograms = do
-  projectPackages <- monoidalFieldAla "packages" (alaList' FSep Token) L.projectPackages
-  projectPackagesOptional <- monoidalFieldAla "optional-packages" (alaList' FSep Token) L.projectPackagesOptional
+  projectPackages <- map T.pack . getPackageLocationTokens <$> monoidalField "packages" ignoredLens
+  projectPackagesOptional <- map T.pack . getPackageLocationTokens <$> monoidalField "optional-packages" ignoredLens
   let projectPackagesRepo = mempty
   projectPackagesNamed <- monoidalFieldAla "extra-packages" formatPackageVersionConstraints L.projectPackagesNamed
   projectConfigBuildOnly <- blurFieldGrammar L.projectConfigBuildOnly projectConfigBuildOnlyFieldGrammar
@@ -37,6 +45,36 @@ projectConfigFieldGrammar source knownPrograms = do
       projectConfigSpecificPackage = mempty
   projectConfigLocalPackages <- blurFieldGrammar L.projectConfigLocalPackages (packageConfigFieldGrammar knownPrograms)
   pure ProjectConfig{..}
+
+newtype PackageLocationTokens = PackageLocationTokens {getPackageLocationTokens :: [String]}
+  deriving newtype (Semigroup, Monoid)
+
+instance Parsec PackageLocationTokens where
+  parsec = PackageLocationTokens <$> parseSep (Proxy :: Proxy FSep) parsePackageLocationTokenQ
+
+instance Pretty PackageLocationTokens where
+  pretty = prettySep (Proxy :: Proxy FSep) . map (PP.text . renderPackageLocationToken) . getPackageLocationTokens
+
+ignoredLens :: Lens' ProjectConfig PackageLocationTokens
+ignoredLens f s = s <$ f mempty
+
+-- | This matches legacy parsing for @packages@ and @optional-packages@:
+-- supports quoted strings, and for unquoted tokens allows commas only inside
+-- balanced braces (e.g. ../{foo,bar}/).
+--
+-- >>> getPackageLocationTokens <$> (simpleParsec "*/*.cabal ../{foo,bar}/" :: Maybe PackageLocationTokens)
+-- Just ["*/*.cabal","../{foo,bar}/"]
+parsePackageLocationTokenQ :: CabalParsing m => m String
+parsePackageLocationTokenQ = parsecHaskellString <|> parsePackageLocationToken
+  where
+    parsePackageLocationToken = concat <$> some outerTerm
+    outerTerm = outerToken <|> braces innerTerm
+    innerTerm = concat <$> many (innerToken <|> braces innerTerm)
+    outerToken = P.munch1 outerChar
+    innerToken = P.munch1 innerChar
+    outerChar c = not (isSpace c || c == '{' || c == '}' || c == ',')
+    innerChar c = not (isSpace c || c == '{' || c == '}')
+    braces p = ("{" <>) . (<> "}") <$> P.between (P.char '{') (P.char '}') p
 
 formatPackageVersionConstraints :: [PackageVersionConstraint] -> List CommaVCat (Identity PackageVersionConstraint) PackageVersionConstraint
 formatPackageVersionConstraints = alaList CommaVCat
@@ -115,7 +153,7 @@ packageConfigFieldGrammar knownPrograms = do
       ^^^ hiddenField
   let packageConfigProgramPaths = mempty
       packageConfigProgramArgs = mempty
-  packageConfigProgramPathExtra <- monoidalFieldAla "extra-prog-path" (alaNubList' FSep FilePathNT) L.packageConfigProgramPathExtra
+  packageConfigProgramPathExtra <- SearchDirs <$> monoidalFieldAla "extra-prog-path" (alaNubList' FSep FilePathNT) (L.packageConfigProgramPathExtra . L.searchDirs)
   packageConfigFlagAssignment <- monoidalField "flags" L.packageConfigFlagAssignment
   packageConfigVanillaLib <- optionalFieldDef "library-vanilla" L.packageConfigVanillaLib mempty
   packageConfigSharedLib <- optionalFieldDef "shared" L.packageConfigSharedLib mempty
@@ -133,10 +171,10 @@ packageConfigFieldGrammar knownPrograms = do
   packageConfigOptimization <- optionalFieldDef "optimization" L.packageConfigOptimization mempty
   packageConfigProgPrefix <- optionalFieldDef "program-prefix" L.packageConfigProgPrefix mempty
   packageConfigProgSuffix <- optionalFieldDef "program-suffix" L.packageConfigProgSuffix mempty
-  packageConfigExtraLibDirs <- monoidalFieldAla "extra-lib-dirs" (alaList' FSep FilePathNT) L.packageConfigExtraLibDirs
-  packageConfigExtraLibDirsStatic <- monoidalFieldAla "extra-lib-dirs-static" (alaList' FSep FilePathNT) L.packageConfigExtraLibDirsStatic
-  packageConfigExtraFrameworkDirs <- monoidalFieldAla "extra-framework-dirs" (alaList' FSep FilePathNT) L.packageConfigExtraFrameworkDirs
-  packageConfigExtraIncludeDirs <- monoidalFieldAla "extra-include-dirs" (alaList' FSep FilePathNT) L.packageConfigExtraIncludeDirs
+  packageConfigExtraLibDirs <- SearchDirs <$> monoidalFieldAla "extra-lib-dirs" (alaList' FSep FilePathNT) (L.packageConfigExtraLibDirs . L.searchDirs)
+  packageConfigExtraLibDirsStatic <- SearchDirs <$> monoidalFieldAla "extra-lib-dirs-static" (alaList' FSep FilePathNT) (L.packageConfigExtraLibDirsStatic . L.searchDirs)
+  packageConfigExtraFrameworkDirs <- SearchDirs <$> monoidalFieldAla "extra-framework-dirs" (alaList' FSep FilePathNT) (L.packageConfigExtraFrameworkDirs . L.searchDirs)
+  packageConfigExtraIncludeDirs <- SearchDirs <$> monoidalFieldAla "extra-include-dirs" (alaList' FSep FilePathNT) (L.packageConfigExtraIncludeDirs . L.searchDirs)
   packageConfigGHCiLib <- optionalFieldDef "library-for-ghci" L.packageConfigGHCiLib mempty
   packageConfigSplitSections <- optionalFieldDef "split-sections" L.packageConfigSplitSections mempty
   packageConfigSplitObjs <- optionalFieldDef "split-objs" L.packageConfigSplitObjs mempty
@@ -204,3 +242,6 @@ packageConfigPreferVersion =
   mappend . fmap (bool PreferInstalledOrLatest PreferOldest)
     <$> optionalFieldDef "prefer-oldest" L.projectConfigPreferOldest mempty
     <*> optionalFieldDef "prefer-version" L.projectConfigPreferVersion mempty
+
+-- $setup
+-- >>> import Distribution.Parsec (simpleParsec)
