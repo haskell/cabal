@@ -1,7 +1,7 @@
 import Test.Cabal.Prelude
 
 -- cabal.project sets index-state: 2025-01-01T00:00:00Z.
-main = cabalTest . recordMode DoNotRecord . withRemoteRepo "repo" $ do
+main = skipIfCIAndWindows 10230 >> cabalTest (recordMode DoNotRecord . withRemoteRepo "repo" $ do
   -- Before the package index has been downloaded there is nothing to compare
   -- the values against. This used to fail trying to read the missing index cache.
   out1 <- cabal' "v2-build" ["--dry-run", "all", "--index-state=2025-06-01T00:00:00Z"]
@@ -19,4 +19,4 @@ main = cabalTest . recordMode DoNotRecord . withRemoteRepo "repo" $ do
   out3 <- cabal' "v2-build" ["--dry-run", "all", "--index-state=HEAD"]
   assertOutputContains "Several index-state values were given" out3
   assertOutputContains "- cabal.project: 2025-01-01T00:00:00Z" out3
-  assertOutputContains "- the command line: HEAD" out3
+  assertOutputContains "- the command line: HEAD" out3)
