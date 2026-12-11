@@ -761,16 +761,12 @@ withRepo repo_dir m = do
     cabal "v2-update" ["-z"]
     m
 
--- | Given a directory (relative to the 'testCurrentDir') containing
--- a series of directories representing packages, generate an
--- remote repository corresponding to all of these packages
-withRemoteRepo :: FilePath -> TestM a -> TestM a
-withRemoteRepo repoDir m = do
-  -- we rely on the presence of python3 for a simple http server
-  skipUnless "no python3" =<< isAvailableProgram python3Program
-  -- we rely on hackage-repo-tool to set up the secure repository
-  skipUnless "no hackage-repo-tool" =<< isAvailableProgram hackageRepoToolProgram
-
+-- | Given a directory (relative to the 'testCurrentDir') containing a series
+-- of directories representing packages, generate a secure repository of these
+-- packages in 'testRepoDir' with @hackage-repo-tool@. Returns the directory of
+-- the repository.
+createSecureRepo :: FilePath -> TestM FilePath
+createSecureRepo repoDir = do
   env <- getTestEnv
 
   let workDir = testRepoDir env
@@ -806,6 +802,55 @@ withRemoteRepo repoDir m = do
   -- 3. Create keys and bootstrap repository
   hackageRepoTool "create-keys" ["--keys", keysDir]
   hackageRepoTool "bootstrap" ["--keys", keysDir, "--repo", workDir]
+
+  return workDir
+
+-- | Given a directory (relative to the 'testCurrentDir') containing a series
+-- of directories representing packages, generate a secure repository of these
+-- packages that cabal reads from the file system, with a @file:@ URL. The path
+-- in the URL is percent-encoded. This needs POSIX paths.
+withSecureFileRepo :: FilePath -> TestM a -> TestM a
+withSecureFileRepo repoDir m = do
+  -- we rely on hackage-repo-tool to set up the secure repository
+  skipUnless "no hackage-repo-tool" =<< isAvailableProgram hackageRepoToolProgram
+
+  env <- getTestEnv
+  workDir <- createSecureRepo repoDir
+
+  -- Wire it up in .cabal/config
+  let package_cache = testCabalDir env </> "packages"
+  liftIO $ do
+    -- The cache directory of a repository with a file URL has to exist before
+    -- the first update, see #4136.
+    createDirectoryIfMissing True (package_cache </> "repository.localhost")
+    appendFile (testUserCabalConfigFile env) $
+      unlines
+        [ "repository repository.localhost"
+        , "  url: file:" ++ escapeURIString isAllowedInURI workDir
+        , "  secure: True"
+        , "  root-keys:"
+        , "  key-threshold: 0"
+        , "remote-repo-cache: " ++ package_cache
+        ]
+    putStrLn $ testUserCabalConfigFile env
+    putStrLn =<< readFile (testUserCabalConfigFile env)
+
+  withReaderT (\env' -> env'{testHaveRepo = True}) m
+
+-- | Given a directory (relative to the 'testCurrentDir') containing
+-- a series of directories representing packages, generate an
+-- remote repository corresponding to all of these packages
+withRemoteRepo :: FilePath -> TestM a -> TestM a
+withRemoteRepo repoDir m = do
+  -- we rely on the presence of python3 for a simple http server
+  skipUnless "no python3" =<< isAvailableProgram python3Program
+  -- we rely on hackage-repo-tool to set up the secure repository
+  skipUnless "no hackage-repo-tool" =<< isAvailableProgram hackageRepoToolProgram
+
+  env <- getTestEnv
+
+  -- 1-3. Create the tarballs and keys and bootstrap the repository
+  workDir <- createSecureRepo repoDir
 
   -- 4. Wire it up in .cabal/config
   let package_cache = testCabalDir env </> "packages"
