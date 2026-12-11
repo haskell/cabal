@@ -160,6 +160,7 @@ library
     Distribution.Simple.Test.ExeV10
     Distribution.Simple.Test.LibV09
     Distribution.Simple.Test.Log
+    Distribution.Simple.MHS
     Distribution.Simple.UserHooks
     Distribution.Simple.SetupHooks.Errors
     Distribution.Simple.SetupHooks.HooksMain
