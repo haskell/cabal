@@ -1,0 +1,10 @@
+module MarkdownLink where
+
+-- Note [A clean Note]
+-- ~~~~~~~~~~~~~~~~~~~
+-- See [section 3.15 of the specification](https://example.org/spec#3.15),
+-- which is a markdown link and not a reference.
+
+-- See Note [A clean Note].
+markdownLink :: ()
+markdownLink = ()

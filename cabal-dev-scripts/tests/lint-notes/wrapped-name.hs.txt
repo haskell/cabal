@@ -1,0 +1,10 @@
+module WrappedName where
+
+-- Note [A name long enough to wrap in a reference]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-- The explanation.
+
+-- The reference runs on to the next line. See Note [A name long enough to
+-- wrap in a reference].
+wrappedName :: ()
+wrappedName = ()
