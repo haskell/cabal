@@ -2949,16 +2949,22 @@ restoreCompilerProgDb comp progs =
 -- generic error message.
 -- TODO: produce a log file from the compiler errors, if any.
 checkForeignDeps :: PackageDescription -> LocalBuildInfo -> Verbosity -> IO ()
-checkForeignDeps pkg lbi verbosity =
-  ifBuildsWith
-    allHeaders
-    (commonCcArgs ++ makeLdArgs (map Text.unpack allLibs)) -- I'm feeling lucky
-    (return ())
-    ( do
-        missingLibs <- findMissingLibs
-        missingHdr <- findOffendingHdr
-        explainErrors missingHdr (map Text.unpack missingLibs)
-    )
+checkForeignDeps pkg lbi verbosity
+  -- With no headers and no libraries there is nothing that could be reported
+  -- as missing: if the test program failed to build, 'explainErrors' would get
+  -- @Nothing []@ and do nothing. So don't spend a C compile and link on it,
+  -- which adds up with many components and many library dirs (#12729).
+  | null allHeaders && null allLibs = checkDuplicateHeaders
+  | otherwise =
+      ifBuildsWith
+        allHeaders
+        (commonCcArgs ++ makeLdArgs (map Text.unpack allLibs)) -- I'm feeling lucky
+        (return ())
+        ( do
+            missingLibs <- findMissingLibs
+            missingHdr <- findOffendingHdr
+            explainErrors missingHdr (map Text.unpack missingLibs)
+        )
   where
     allHeaders = collectField (fmap getSymbolicPath . includes)
     allLibs =
