@@ -1173,16 +1173,11 @@ getSourcePackages
   -> Maybe IndexUtils.ActiveRepos
   -> Rebuild (SourcePackageDb, IndexUtils.TotalIndexState, IndexUtils.ActiveRepos)
 getSourcePackages verbosity withRepoCtx idxState idxStateCandidates activeRepos = do
-  -- The candidates are in merge order, so the last one is the one that won.
-  let idxStateSource = case reverse idxStateCandidates of
-        (source, _) : _ -> Just source
-        [] -> Nothing
   (sourcePkgDbWithTIS, repos) <-
     liftIO $
       withRepoCtx $ \repoctx -> do
         sourcePkgDbWithTIS <-
-          IndexUtils.getSourcePackagesAtIndexStateFrom verbosity repoctx idxStateSource idxState activeRepos
-        IndexUtils.warnOnConflictingIndexStates verbosity repoctx idxStateCandidates
+          IndexUtils.getSourcePackagesAtIndexStateFrom verbosity repoctx idxStateCandidates idxState activeRepos
         return (sourcePkgDbWithTIS, repoContextRepos repoctx)
 
   traverse_ needIfExists
