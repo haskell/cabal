@@ -16,11 +16,11 @@ main = setupTest . recordMode DoNotRecord $ do
   assertBool "the C compiler should be run" (runsCCheck r)
   assertOutputContains "Missing (or bad) C library: doesnotexist" r
   where
-    -- The test program is compiled with "<tmp>.c -o <tmp>", quoted on Windows
-    -- and not quoted elsewhere. With older GHCs, configure also has GHC compile
-    -- a C file to check the toolchain; those runs have -package-env and are
-    -- not part of this check.
+    -- The test program is linked with "<tmp>.c -o <tmp>", quoted on Windows
+    -- and not quoted elsewhere. Configure may also have GHC compile a C file
+    -- to check the toolchain; those runs pass -c and are not part of this
+    -- check.
     runsCCheck r = any isCCheck (lines (resultOutput r))
     isCCheck l =
       any (`isInfixOf` l) [".c\" \"-o\" ", ".c -o "]
-        && not ("-package-env" `isInfixOf` l)
+        && not (any (`isInfixOf` l) [" -c ", "\"-c\" "])
