@@ -1,4 +1,6 @@
 import Test.Cabal.Prelude
+import Control.Exception (ErrorCall, try)
+import Data.Either (isLeft)
 import Data.List (isInfixOf)
 import System.Directory
 import System.Exit
@@ -31,6 +33,10 @@ main = cabalTest . recordMode RecordMarked $ do
 
   assertOutputMatches "[[:space:]]+errors[[:space:]]+" out
   assertOutputDoesNotMatch "[[:space:]]+error[[:space:]]+" out
+
+  -- When the regex does match, assertOutputDoesNotMatch has to fail.
+  matched <- liftIO (try (assertOutputDoesNotMatch "[[:space:]]+errors[[:space:]]+" out) :: IO (Either ErrorCall ()))
+  assertBool "assertOutputDoesNotMatch should fail when the regex matches" (isLeft matched)
 
   log "Pseudo multiline string marking:"
   mapM_ log (lines . delimitLines $ encodeLf msgSingle)
