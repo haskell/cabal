@@ -52,6 +52,7 @@ import Distribution.Simple.GHC
   )
 import Distribution.Simple.Utils
 import Distribution.System
+import qualified Distribution.Types.LocalBuildConfig as LBC
 import Distribution.Types.Version
   ( mkVersion
   )
@@ -73,6 +74,7 @@ import qualified Data.Map as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 
+import System.Directory (getCurrentDirectory)
 import System.FilePath
 import System.IO
 
@@ -93,16 +95,19 @@ writePlanExternalRepresentation
 writePlanExternalRepresentation
   distDirLayout
   elaboratedInstallPlan
-  elaboratedSharedConfig =
+  elaboratedSharedConfig = do
+    cwd <- getCurrentDirectory
     writeFileAtomic (distProjectCacheFile distDirLayout "plan.json")
       $ BB.toLazyByteString
         . J.encodeToBuilder
-      $ encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig
+      $ encodePlanAsJson distDirLayout cwd elaboratedInstallPlan elaboratedSharedConfig
 
 -- | Renders a subset of the elaborated install plan in a semi-stable JSON
 -- format.
-encodePlanAsJson :: DistDirLayout -> ElaboratedInstallPlan -> ElaboratedSharedConfig -> J.Value
-encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig =
+--
+-- The 'FilePath' is the directory that cabal was run in.
+encodePlanAsJson :: DistDirLayout -> FilePath -> ElaboratedInstallPlan -> ElaboratedSharedConfig -> J.Value
+encodePlanAsJson distDirLayout cwd elaboratedInstallPlan elaboratedSharedConfig =
   -- TODO: [nice to have] include all of the sharedPackageConfig and all of
   --      the parts of the elaboratedInstallPlan
   J.object
@@ -119,6 +124,63 @@ encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig =
   where
     plat :: Platform
     plat@(Platform arch os) = pkgConfigPlatform elaboratedSharedConfig
+
+    -- The settings that cabal configures the unit with. Each key is named
+    -- after the field of the project file that sets it. The values are the
+    -- ones that cabal decided on, which aren't always the ones that the user
+    -- asked for. For example, cabal builds a profiling library if a package
+    -- that depends on it needs one, and turns options off that the compiler
+    -- doesn't support.
+    buildSettingsToJ :: ElaboratedConfiguredPackage -> J.Value
+    buildSettingsToJ elab =
+      J.object
+        [ "library-vanilla" J..= LBC.withVanillaLib opts
+        , "library-profiling" J..= LBC.withProfLib opts
+        , "profiling-shared" J..= LBC.withProfLibShared opts
+        , "shared" J..= LBC.withSharedLib opts
+        , "static" J..= LBC.withStaticLib opts
+        , "library-bytecode" J..= LBC.withBytecodeLib opts
+        , "library-for-ghci" J..= LBC.withGHCiLib opts
+        , "executable-dynamic" J..= LBC.withDynExe opts
+        , "executable-static" J..= LBC.withFullyStaticExe opts
+        , "executable-profiling" J..= LBC.withProfExe opts
+        , "library-profiling-detail" J..= J.String (showProfDetailLevel (LBC.withProfLibDetail opts))
+        , "profiling-detail" J..= J.String (showProfDetailLevel (LBC.withProfExeDetail opts))
+        , "optimization" J..= fromEnum (LBC.withOptimization opts)
+        , "debug-info" J..= fromEnum (LBC.withDebugInfo opts)
+        , "split-sections" J..= LBC.splitSections opts
+        , "split-objs" J..= LBC.splitObjs opts
+        , "library-stripping" J..= LBC.stripLibs opts
+        , "executable-stripping" J..= LBC.stripExes opts
+        , "coverage" J..= LBC.exeCoverage opts
+        , "library-coverage" J..= LBC.libCoverage opts
+        , "relocatable" J..= LBC.relocatable opts
+        , "configure-options" J..= map J.String (elabConfigureScriptArgs elab)
+        , "extra-lib-dirs" J..= map J.String (elabExtraLibDirs elab)
+        , "extra-lib-dirs-static" J..= map J.String (elabExtraLibDirsStatic elab)
+        , "extra-include-dirs" J..= map J.String (elabExtraIncludeDirs elab)
+        , "extra-framework-dirs" J..= map J.String (elabExtraFrameworkDirs elab)
+        , "extra-prog-path" J..= map J.String (elabProgramPathExtra elab)
+        , "program-locations"
+            J..= J.object
+              [ name J..= J.String (absolute path)
+              | (name, path) <- Map.toList (elabProgramPaths elab)
+              ]
+        , "program-options"
+            J..= J.object
+              [ name J..= map J.String args
+              | (name, args) <- Map.toList (elabProgramArgs elab)
+              ]
+        ]
+      where
+        opts = elabBuildOptions elab
+        -- Cabal runs a program at a relative path such as @bin/gcc@ from
+        -- the directory that cabal was run in, which a reader of plan.json
+        -- can't know. A bare name such as @clang@ is left alone, because
+        -- Cabal looks for it on the search path.
+        absolute path
+          | isRelative path && any isPathSeparator path = cwd </> path
+          | otherwise = path
 
     installPlanToJ :: ElaboratedInstallPlan -> [J.Value]
     installPlanToJ = map planPackageToJ . InstallPlan.toList
@@ -173,6 +235,7 @@ encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig =
               ]
         , "style" J..= J.String (style2str (elabLocalToProject elab) (elabBuildStyle elab))
         , "pkg-src" J..= packageLocationToJ (elabPkgSourceLocation elab)
+        , "build-type" J..= jdisplay (PD.buildType (elabPkgDescription elab))
         ]
           ++ [ "pkg-cabal-sha256" J..= J.String (showHashValue hash)
              | Just hash <- [fmap hashValue (elabPkgDescriptionOverride elab)]
@@ -180,9 +243,13 @@ encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig =
           ++ [ "pkg-src-sha256" J..= J.String (showHashValue hash)
              | Just hash <- [elabPkgSourceHash elab]
              ]
+          ++ ["build-settings" J..= buildSettingsToJ elab]
           ++ ( case elabBuildStyle elab of
                 BuildInplaceOnly{} ->
-                  ["dist-dir" J..= J.String dist_dir] ++ [buildInfoFileLocation]
+                  [ "dist-dir" J..= J.String dist_dir
+                  , "src-dir" J..= J.String src_dir
+                  , buildInfoFileLocation
+                  ]
                 BuildAndInstall ->
                   -- TODO: install dirs?
                   []
@@ -292,6 +359,15 @@ encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig =
               , "tag" J..= fmap (J.String . Text.unpack) srpTag
               , "subdir" J..= fmap J.String srpSubdir
               ]
+
+        -- A package that is built in place is built from its own directory
+        -- if it is a local one. Otherwise, it is unpacked into the project's
+        -- dist directory, whether it comes from a tarball, a package
+        -- repository or a source repository, and built from there.
+        src_dir :: FilePath
+        src_dir = case elabPkgSourceLocation elab of
+          LocalUnpackedPackage dir -> dir
+          _ -> distUnpackedSrcDirectory distDirLayout (elabPkgSourceId elab)
 
         dist_dir :: FilePath
         dist_dir =
