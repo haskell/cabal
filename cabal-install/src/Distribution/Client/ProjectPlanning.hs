@@ -1176,6 +1176,14 @@ getSourcePackages verbosity withRepoCtx idxState activeRepos = do
   traverse_ needIfExists
     . IndexUtils.getSourcePackagesMonitorFiles
     $ repos
+  -- The cache of a file+noindex repository is only brought up to date when it
+  -- is read. So also watch the repository directory, to notice when packages
+  -- are added or removed, and the files the cache is built from, to notice when
+  -- one is overwritten, which doesn't change the directory.
+  for_ [dir | RepoLocalNoIndex (LocalRepo _ dir _) _ <- repos] $ \dir -> do
+    exists <- monitorDirectoryStatus dir
+    when exists $
+      monitorFiles . map monitorFile =<< liftIO (IndexUtils.getNoIndexSourceFiles dir)
   return sourcePkgDbWithTIS
 
 getPkgConfigDb :: Verbosity -> ProgramDb -> Rebuild (Maybe PkgConfigDb)
