@@ -117,16 +117,9 @@ import System.FilePath
 -- for cabal. It does mean however that the package db update should be insert
 -- or replace, i.e. not failing if the db entry already exists.
 --
--- The lock named after the 'UnitId' keeps two processes from installing the
--- same unit, but all the units of a compiler share one package db, and
--- registering a unit in it takes two steps: we write the registration file of
--- the unit, then we run @ghc-pkg recache@. A recache lists the registration
--- files before it takes the lock that @ghc-pkg@ has for the package db (GHC
--- issue #28239). So when two processes register different units at the same
--- time, the recache that finishes last can write a @package.cache@ without the
--- unit of the other process. That unit has a store entry, but neither GHC nor
--- @ghc-pkg@ sees it until the next recache of the package db (issue #12687).
--- This is why the two steps hold a lock of our own for the package db.
+-- All the units of a compiler share one package db, which the lock named after
+-- the 'UnitId' does not cover. A @ghc-pkg recache@ in another process can drop
+-- a unit that is being registered (GHC issue #28239), hence the second lock.
 
 -- | Check if a particular 'UnitId' exists in the store.
 doesStoreEntryExist :: StoreDirLayout -> Compiler -> UnitId -> IO Bool
@@ -164,10 +157,8 @@ data NewStoreEntryOutcome
 -- location, and a second to perform any necessary registration. The first
 -- action is executed without any locks held (the temp dir is unique). The
 -- second action holds a lock that guarantees that only one cabal process is
--- able to install this store entry. That lock does not cover the compiler
--- package DB, which all the store entries share: to register into it, the
--- second action has to hold the lock of the package DB as well
--- ('withPackageDBLock').
+-- able to install this store entry. Registering into the compiler package DB,
+-- which all store entries share, also needs 'withPackageDBLock'.
 --
 -- Note that if you need to use the registration information later then you
 -- /must/ check the 'NewStoreEntryOutcome' and if it's'UseExistingStoreEntry'
@@ -263,15 +254,9 @@ withIncomingUnitIdLock
           ++ prettyShow compid
           </> prettyShow unitid
 
--- | Hold the lock of a package db that other cabal processes may use at the
--- same time, to create the package db or to register a unit in it. The lock
--- is a file next to the package db.
---
--- Only one thread of a process may take the lock of a package db at a time.
--- Another process waits for the lock, but a second thread of the same process
--- fails to open the lock file (@resource busy (file is locked)@), as the GHC
--- runtime lets a process open a file for writing only once at a time. So the
--- threads of a process must take turns by other means before they get here.
+-- | Hold the cross-process lock of a package db, to create it or to register a
+-- unit in it. Two threads of one process must not take it at the same time: the
+-- second fails with @resource busy (file is locked)@ instead of waiting.
 withPackageDBLock :: Verbosity -> FilePath -> IO a -> IO a
 withPackageDBLock verbosity dbPath =
   withFileLock verbosity lockPath waitMsg

@@ -259,8 +259,6 @@ buildAndRegisterUnpackedPackage
             annotateFailure mlogFile InstallFailed $ do
               -- We register ourselves, rather than via Setup.hs.
               ipkg <- getIpkg
-              -- The lock of the package db is taken inside the lock of this
-              -- process, never the other way round: see 'withPackageDBLock'.
               criticalSection registerLock $
                 withRegistrationLock verbosity pkgDBStack registerOpts $
                   Cabal.registerPackage
@@ -1060,13 +1058,7 @@ buildPhaseName PBTestPhase{} = "test"
 buildPhaseName PBBenchPhase{} = "bench"
 
 -- | Hold the lock of the package db during a multi-instance registration,
--- which is how a unit is registered in the store. Such a registration is two
--- steps, writing the registration file and running @ghc-pkg recache@, and
--- other cabal processes that use the same store must not register a unit
--- between the two. See the concurrency strategy in "Distribution.Client.Store".
---
--- Any other registration is a single run of @ghc-pkg@, which has a lock of
--- its own for that.
+-- which is how units are registered in the store.
 withRegistrationLock
   :: Verbosity
   -> PackageDBStackCWD
