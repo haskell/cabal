@@ -59,6 +59,10 @@ import System.FilePath
   ( isAbsolute
   , (</>)
   )
+import System.IO.Error
+  ( ioeGetErrorString
+  , isUserError
+  )
 
 import qualified Distribution.Client.Security.DNS as Sec.DNS
 import qualified Distribution.Client.Security.HTTP as Sec.HTTP
@@ -341,5 +345,23 @@ initSecureRepo verbosity httpLib RemoteRepo{..} cachePath = \callback -> do
     -- We display any TUF progress only in verbose mode, including any transient
     -- verification errors. If verification fails, then the final exception that
     -- is thrown will of course be shown.
+    --
+    -- A mirror failure is a warning. When every mirror fails, only the error
+    -- of the last mirror is thrown. Without these warnings, the user cannot
+    -- see why the primary server failed (#9516).
     logTUF :: Sec.LogMessage -> IO ()
-    logTUF = info verbosity . Sec.pretty
+    logTUF (Sec.LogMirrorFailed mirror e) =
+      warn verbosity $ "Failed to use mirror " ++ mirror ++ ": " ++ mirrorError e
+    logTUF msg = info verbosity (Sec.pretty msg)
+
+    -- The HTTP transports fail with a 'userError' (see 'die''), wrapped in
+    -- 'Sec.SomeRemoteError'. 'displayException' would show it as
+    -- "dieVerbatim: user error (...)".
+    mirrorError :: SomeException -> String
+    mirrorError e
+      | Just (Sec.SomeRemoteError inner) <- fromException e =
+          mirrorError (toException inner)
+      | Just ioe <- fromException e
+      , isUserError ioe =
+          ioeGetErrorString ioe
+      | otherwise = displayException e
