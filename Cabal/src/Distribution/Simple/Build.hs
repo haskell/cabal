@@ -930,6 +930,12 @@ createInternalPackageDB verbosity lbi distPref = do
 --    'progOverrideEnv', so that any programs configured from now on will be
 --    able to invoke these build tools.
 --
+-- Only the build tools that are components of the given 'LocalBuildInfo' are
+-- added, because only those are built in its build directory. When components
+-- are configured separately, as cabal-install does by default, a build tool is
+-- built in a build directory of its own, and it is found through the program
+-- search path like an external build tool (#8421).
+--
 -- See (B) in Note [Program search paths] in "Distribution.Simple.Configure".
 addInternalBuildTools
   :: AbsolutePath (Dir Pkg)
@@ -951,6 +957,7 @@ addInternalBuildTools pwd pkg lbi bi progs =
         { programOverrideEnv = [pkgDataDirVar]
         }
       | toolName <- getAllInternalToolDependencies pkg bi
+      , not (null (componentNameCLBIs lbi (CExeName toolName)))
       , let toolName' = unUnqualComponentName toolName
       , let toolLocation =
               interpretSymbolicPathLBI lbi $

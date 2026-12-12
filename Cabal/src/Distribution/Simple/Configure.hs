@@ -1138,6 +1138,11 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
   -- Could this function call be moved to the end of finalizeAndConfigurePackage
   -- right before calling configurePackage?
 
+  let use_external_internal_deps =
+        case enabled of
+          OneComponentRequestedSpec{} -> True
+          ComponentRequestedSpec{} -> False
+
   -- Configure certain external build tools, see below for which ones.
   let requiredBuildTools
         -- If --ignore-build-tools is set, no build tool is required:
@@ -1151,11 +1156,18 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
             -- 1. `build-tools` entries on the whitelist
             --
             -- 2. `build-tool-depends` that aren't from the current package.
+            --
+            -- 3. `build-tool-depends` from the current package, when only one
+            --    component is configured. Then the build tool is a different
+            --    component that is built in a build directory of its own, and
+            --    it is found in the program search path like an external one
+            --    (#8421). Otherwise, it is built in the same build directory,
+            --    and 'addInternalBuildTools' adds it when building.
             let externBuildToolDeps =
                   [ LegacyExeDependency (unUnqualComponentName eName) versionRange
                   | buildTool@(ExeDependency _ eName versionRange) <-
                       getAllToolDependencies pkg_descr0 bi
-                  , not $ isInternal pkg_descr0 buildTool
+                  , use_external_internal_deps || not (isInternal pkg_descr0 buildTool)
                   ]
             -- Second, we collect any build-tools entry we don't know how to
             -- desugar. We'll never have any idea how to build them, so we just
@@ -1174,11 +1186,6 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
 
   (pkg_descr2, programDb2) <-
     configurePkgconfigPackages verbosity pkg_descr0 programDb1 enabled
-
-  let use_external_internal_deps =
-        case enabled of
-          OneComponentRequestedSpec{} -> True
-          ComponentRequestedSpec{} -> False
 
   -- Compute installation directory templates, based on user
   -- configuration.
