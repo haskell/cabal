@@ -14,6 +14,9 @@ module Distribution.Client.Store
   , newStoreEntry
   , NewStoreEntryOutcome (..)
 
+    -- * Locking a package db
+  , withPackageDBLock
+
     -- * Concurrency strategy
     -- $concurrency
   ) where
@@ -99,9 +102,10 @@ import System.FilePath
 --   must abandon, unlock and re-use the existing store entry. If the entry
 --   does not exist then the process won the race and it can proceed.
 --
--- * Register the package into the package db. Note that the files are not in
---   their final location at this stage so registration file checks may need
---   to be disabled.
+-- * Register the package into the package db, holding the lock of the package
+--   db as well ('withPackageDBLock'). Note that the files are not in their
+--   final location at this stage so registration file checks may need to be
+--   disabled.
 --
 -- * Atomically rename the temp dir to the final store entry location.
 --
@@ -112,6 +116,10 @@ import System.FilePath
 -- much of a problem because this entry does not determine package existence
 -- for cabal. It does mean however that the package db update should be insert
 -- or replace, i.e. not failing if the db entry already exists.
+--
+-- All the units of a compiler share one package db, which the lock named after
+-- the 'UnitId' does not cover. A @ghc-pkg recache@ in another process can drop
+-- a unit that is being registered (GHC issue #28239), hence the second lock.
 
 -- | Check if a particular 'UnitId' exists in the store.
 doesStoreEntryExist :: StoreDirLayout -> Compiler -> UnitId -> IO Bool
@@ -149,8 +157,8 @@ data NewStoreEntryOutcome
 -- location, and a second to perform any necessary registration. The first
 -- action is executed without any locks held (the temp dir is unique). The
 -- second action holds a lock that guarantees that only one cabal process is
--- able to install this store entry. This means it is safe to register into
--- the compiler package DB or do other similar actions.
+-- able to install this store entry. Registering into the compiler package DB,
+-- which all store entries share, also needs 'withPackageDBLock'.
 --
 -- Note that if you need to use the registration information later then you
 -- /must/ check the 'NewStoreEntryOutcome' and if it's'UseExistingStoreEntry'
@@ -245,3 +253,13 @@ withIncomingUnitIdLock
         "Waiting for file lock on store entry "
           ++ prettyShow compid
           </> prettyShow unitid
+
+-- | Hold the cross-process lock of a package db, to create it or to register a
+-- unit in it. Two threads of one process must not take it at the same time: the
+-- second fails with @resource busy (file is locked)@ instead of waiting.
+withPackageDBLock :: Verbosity -> FilePath -> IO a -> IO a
+withPackageDBLock verbosity dbPath =
+  withFileLock verbosity lockPath waitMsg
+  where
+    lockPath = takeDirectory dbPath </> ('.' : takeFileName dbPath) <.> "lock"
+    waitMsg = "Waiting for file lock on package database " ++ dbPath
