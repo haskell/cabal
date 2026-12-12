@@ -83,9 +83,9 @@ import qualified Distribution.ModuleName as ModuleName
 import Distribution.PackageDescription
 import Distribution.Simple.Compiler
 
+import Distribution.PackageDescription.BuildToolDepends
 import Distribution.Simple.BuildPaths
 import Distribution.Simple.BuildTarget
-import Distribution.Simple.BuildToolDepends
 import Distribution.Simple.Configure
 import Distribution.Simple.Errors
 import Distribution.Simple.Flag
