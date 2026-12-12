@@ -764,7 +764,7 @@ rebuildInstallPlan
                     localPackages
                     localConfigPackages
 
-                phaseMaintainPlanOutputs elaboratedPlan elaboratedShared
+                phaseMaintainPlanOutputs projectConfig elaboratedPlan elaboratedShared
                 return (elaboratedPlan, elaboratedShared, totalIndexState, activeRepos)
 
           -- The improved plan changes each time we install something, whereas
@@ -1014,15 +1014,23 @@ rebuildInstallPlan
       -- of the build rather than just the input environment).
       --
       phaseMaintainPlanOutputs
-        :: ElaboratedInstallPlan
+        :: ProjectConfig
+        -> ElaboratedInstallPlan
         -> ElaboratedSharedConfig
         -> Rebuild ()
-      phaseMaintainPlanOutputs elaboratedPlan elaboratedShared = liftIO $ do
+      phaseMaintainPlanOutputs projectConfig elaboratedPlan elaboratedShared = liftIO $ do
         debug verbosity "Updating plan.json"
         writePlanExternalRepresentation
           distDirLayout
+          packageDbs
           elaboratedPlan
           elaboratedShared
+        where
+          packageDbs =
+            storePackageDBStack
+              cabalStoreDirLayout
+              (pkgConfigCompiler elaboratedShared)
+              (projectConfigPackageDBs (projectConfigShared projectConfig))
 
       -- Improve the elaborated install plan. The elaborated plan consists
       -- mostly of source packages (with full nix-style hashed ids). Where
