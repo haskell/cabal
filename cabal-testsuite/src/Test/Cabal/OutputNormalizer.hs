@@ -157,6 +157,11 @@ normalizeOutput nenv =
         . resub
           "\"-package-id\",\"([^\"]*)\""
           "\"-package-id\",\"<PACKAGEDEP>\""
+        -- The "depends" and "exe-depends" fields list package ids too, so
+        -- replace their contents for the same reason.
+        . resub
+          "\"(depends|exe-depends)\":\\[[^]]*\\]"
+          "\"\\1\":[<PACKAGEDEPS>]"
 
 data NormalizerEnv = NormalizerEnv
   { normalizerTmpDir :: FilePath

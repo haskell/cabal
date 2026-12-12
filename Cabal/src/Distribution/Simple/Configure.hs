@@ -122,6 +122,7 @@ import Distribution.Simple.SetupHooks.Internal
   , noConfigureHooks
   )
 import qualified Distribution.Simple.SetupHooks.Internal as SetupHooks
+import Distribution.Simple.ShowBuildInfo (writeBuildInfo)
 import Distribution.Simple.Utils
 import Distribution.System
 import Distribution.Types.ComponentRequestedSpec
@@ -474,7 +475,9 @@ configure p cfg = do
   -- configure entry point.
   let distPref = fromFlag $ configDistPref cfg
       mbWorkDir = flagToMaybe $ configWorkingDir cfg
+      verbosity = mkVerbosity defaultVerbosityHandles (fromFlag (configVerbosity cfg))
   writePersistBuildConfig mbWorkDir distPref lbi
+  writeBuildInfo verbosity distPref (localPkgDescr lbi) lbi
   return lbi
 
 -- | Run the @Cabal@ library configure phase.
