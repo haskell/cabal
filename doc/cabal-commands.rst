@@ -995,6 +995,22 @@ In addition ``cabal build`` accepts these flags:
     When given we will forego performing a full build and abort after running
     the configure phase of each target package.
 
+    The packages that the targets depend on are handled as follows:
+
+    - A package that is built in place is configured but not built. These
+      are the packages of the project, and any other package that depends on
+      one of them. A library that is only configured is still registered in
+      the project's package database, so that the packages that depend on it
+      can be configured.
+    - A package that goes in the store is built and installed as usual.
+    - A library that a ``Setup.hs`` script depends on is built, along with its
+      own dependencies, because the script has to be compiled before its
+      package can be configured.
+
+    So after ``cabal build all --only-configure``, everything that the project
+    needs from the store is built, and every package that is built in place is
+    configured. A later ``cabal build`` builds the rest.
+
 .. _cabal-install:
 
 cabal install
