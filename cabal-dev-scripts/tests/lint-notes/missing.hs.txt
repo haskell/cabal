@@ -1,0 +1,9 @@
+module Missing where
+
+-- Note [Accumulating parser]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~
+-- The explanation.
+
+-- See Note [Accumulating parsers], which is misspelt.
+missing :: ()
+missing = ()

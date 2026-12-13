@@ -1,0 +1,3 @@
+failed
+References with the word Note missing:
+see    tests/lint-notes/bare-see.hs.txt:7:3:     Note [Sticky enabled testsuites]
