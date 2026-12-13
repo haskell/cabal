@@ -373,7 +373,7 @@ splitCandCxxOptions source verbosity lbi bi clbi odir filename = case source of
           -- we want to be able to support cxx-options and cc-options separately
           -- https://gitlab.haskell.org/ghc/ghc/-/issues/16477
           -- see example in cabal-testsuite/PackageTests/FFI/ForeignOptsCxx
-          ghcOptCxxOptions = optimizationCFlagsText lbi ++ cxxOptions bi
+          ghcOptCxxOptions = optimizationCFlags lbi ++ cxxOptions bi
         , -- reset, see above
           ghcOptCcOptions = []
         }
@@ -391,7 +391,7 @@ splitCandCxxOptions source verbosity lbi bi clbi odir filename = case source of
           -- We want to be able to support cxx-options and cc-options separately
           -- https://gitlab.haskell.org/ghc/ghc/-/issues/16477
           -- see example in cabal-testsuite/PackageTests/FFI/ForeignOptsC
-          ghcOptCcOptions = optimizationCFlagsText lbi ++ ccOptions bi
+          ghcOptCcOptions = optimizationCFlags lbi ++ ccOptions bi
         , -- Reduce any risk of confusion by resetting C++ options.
           ghcOptCxxOptions = []
         }
@@ -460,10 +460,7 @@ sourcesGhcOptions verbosity lbi bi clbi odir filename =
     }
 
 optimizationCFlags :: LocalBuildInfo -> [String]
-optimizationCFlags = map Text.unpack . optimizationCFlagsText
-
-optimizationCFlagsText :: LocalBuildInfo -> [Text]
-optimizationCFlagsText lbi =
+optimizationCFlags lbi =
   ( case withOptimization lbi of
       -- see --disable-optimization
       NoOptimisation -> []
