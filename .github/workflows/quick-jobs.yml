@@ -28,6 +28,7 @@ jobs:
         gen-paths-module
         gen-spdx
         gen-spdx-exc
+        cabal-dev-scripts:test:lint-notes-tests
     steps:
       - name: Install primary compiler
         uses: haskell-actions/setup@v2
@@ -56,6 +57,8 @@ jobs:
           restore-keys: ${{ steps.get-osver.outputs.osver }}-store-meta-
       - name: Build tools
         run: ${{ env.cabal_build }}
+      - name: Test lint-notes
+        run: cabal test --builddir=dist-newstyle-meta --project-file=cabal.meta.project lint-notes-tests
       - name: Regenerate files
         run: |
           make -B spdx

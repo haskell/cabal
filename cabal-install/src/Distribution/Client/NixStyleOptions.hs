@@ -100,6 +100,7 @@ nixStyleOptions commandOptions showOrParseArgs =
     set8 x flags = flags{extraFlags = x}
 
 -- Note [v2 Hidden Flags]
+-- ~~~~~~~~~~~~~~~~~~~~~~~
 -- For v2 commands, we reuse the configure options from v1 commands which in
 -- turn reuse the ones from Cabal's Setup.hs interface. We only take those in
 -- 'configureOptionNames'. For the others, see 'excludedConfigureOptionNames'.
