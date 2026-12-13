@@ -761,11 +761,12 @@ withRepo repo_dir m = do
     cabal "v2-update" ["-z"]
     m
 
--- | Given a directory (relative to the 'testCurrentDir') containing a series
--- of directories representing packages, generate a secure repository of these
--- packages in 'testRepoDir' with @hackage-repo-tool@. Returns the directory of
--- the repository.
-createSecureRepo :: FilePath -> TestM FilePath
+-- | Generate a secure repository in 'testRepoDir' with @hackage-repo-tool@.
+createSecureRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM FilePath
+  -- ^ The directory of the repository.
 createSecureRepo repoDir = do
   env <- getTestEnv
 
@@ -805,11 +806,14 @@ createSecureRepo repoDir = do
 
   return workDir
 
--- | Given a directory (relative to the 'testCurrentDir') containing a series
--- of directories representing packages, generate a secure repository of these
--- packages that cabal reads from the file system, with a @file:@ URL. The path
--- in the URL is percent-encoded. This needs POSIX paths.
-withSecureFileRepo :: FilePath -> TestM a -> TestM a
+-- | Generate a secure repository that cabal reads from the file system, with
+-- a @file:@ URL. The path in the URL is percent-encoded. This needs POSIX
+-- paths.
+withSecureFileRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM a
+  -> TestM a
 withSecureFileRepo repoDir m = do
   -- we rely on hackage-repo-tool to set up the secure repository
   skipUnless "no hackage-repo-tool" =<< isAvailableProgram hackageRepoToolProgram
