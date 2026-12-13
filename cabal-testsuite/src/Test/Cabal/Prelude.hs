@@ -750,10 +750,12 @@ withRepoNoUpdate repo_dir m = do
            )
           (escapeURIString isAllowedInURI $ testRepoDir env)
 
--- | Given a directory (relative to the 'testCurrentDir') containing
--- a series of directories representing packages, generate an
--- external repository corresponding to all of these packages
-withRepo :: FilePath -> TestM a -> TestM a
+-- | Generate an external repository.
+withRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM a
+  -> TestM a
 withRepo repo_dir m = do
   withRepoNoUpdate repo_dir $ do
     -- Update our local index
@@ -841,10 +843,12 @@ withSecureFileRepo repoDir m = do
 
   withReaderT (\env' -> env'{testHaveRepo = True}) m
 
--- | Given a directory (relative to the 'testCurrentDir') containing
--- a series of directories representing packages, generate an
--- remote repository corresponding to all of these packages
-withRemoteRepo :: FilePath -> TestM a -> TestM a
+-- | Generate a remote repository.
+withRemoteRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM a
+  -> TestM a
 withRemoteRepo repoDir m = do
   -- we rely on the presence of python3 for a simple http server
   skipUnless "no python3" =<< isAvailableProgram python3Program
