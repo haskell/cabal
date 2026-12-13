@@ -349,38 +349,39 @@ splitCandCxxOptions source verbosity lbi bi clbi odir filename = case source of
     -- old GHCs there's no -optcxx flag — all options go through -optc.
     -- Without this reset, C-specific flags (ccOptions) would leak into
     -- C++ compilation via -optc, which is wrong.
-    setGppProgram $ setCcOptions $ sourcesGhcOptions verbosity lbi bi clbi odir filename
+    -- On GHC >= 8.10 the reset is a no-op: GHC ignores -optc flags for
+    -- C++ sources.
+    setGppProgram
+      opts
+        { -- C++ compiler options: GHC >= 8.10 requires -optcxx, older requires -optc
+          -- we want to be able to support cxx-options and cc-options separately
+          -- https://gitlab.haskell.org/ghc/ghc/-/issues/16477
+          -- see example in cabal-testsuite/PackageTests/FFI/ForeignOptsCxx
+          ghcOptCxxOptions = optimizationCFlagsText lbi ++ cxxOptions bi
+        , -- reset, see above
+          ghcOptCcOptions = []
+        }
   CcProgram ->
     -- For C sources: reset cxxOptions for GHC < 8.10, because on those
     -- old GHCs there's no -optcxx flag — all options go through -optc.
     -- Without this reset, C++-specific flags (cxxOptions) would leak into
     -- C compilation via -optc, which is wrong.
-    setCcProgram $ setCxxOptions $ sourcesGhcOptions verbosity lbi bi clbi odir filename
-  where
-    setCcOptions xxx =
-      xxx
-        { -- C compiler options: GHC >= 8.10 requires -optcxx, older requires -optc
-          -- we want to be able to support cxx-options and cc-options separately
-          -- https://gitlab.haskell.org/ghc/ghc/-/issues/16477
-          -- see example in cabal-testsuite/PackageTests/FFI/ForeignOptsCxx
-          ghcOptCcOptions =
-            ghcOptionsSince
-              (mkVersion [8, 10])
-              (compiler lbi)
-              (map Text.pack (optimizationCFlags lbi) ++ ccOptions bi)
-        }
-    setCxxOptions xxx =
-      xxx
-        { -- C++ compiler options: GHC >= 8.10 requires -optcxx, older requires -optc
-          -- we want to be able to support cxx-options and cc-options separately
+    -- On GHC >= 8.10 the reset is a no-op: GHC ignores -optcxx flags for
+    -- C sources.
+    setCcProgram
+      opts
+        { -- C compiler options always go via -optc on all supported GHCs.
+          --
+          -- We want to be able to support cxx-options and cc-options separately
           -- https://gitlab.haskell.org/ghc/ghc/-/issues/16477
           -- see example in cabal-testsuite/PackageTests/FFI/ForeignOptsC
-          ghcOptCxxOptions =
-            ghcOptionsSince
-              (mkVersion [8, 10])
-              (compiler lbi)
-              (map Text.pack (optimizationCFlags lbi) ++ cxxOptions bi)
+          ghcOptCcOptions = optimizationCFlagsText lbi ++ ccOptions bi
+        , -- Reduce any risk of confusion by resetting C++ options.
+          ghcOptCxxOptions = []
         }
+  where
+    opts = sourcesGhcOptions verbosity lbi bi clbi odir filename
+
     setCcProgram xxx =
       xxx
         { -- We pass -pgmc to ensure that GHC respects cc-options and ld-options (#4435, #9801).
@@ -444,7 +445,10 @@ sourcesGhcOptions verbosity lbi bi clbi odir filename =
     }
 
 optimizationCFlags :: LocalBuildInfo -> [String]
-optimizationCFlags lbi =
+optimizationCFlags = map Text.unpack . optimizationCFlagsText
+
+optimizationCFlagsText :: LocalBuildInfo -> [Text]
+optimizationCFlagsText lbi =
   ( case withOptimization lbi of
       -- see --disable-optimization
       NoOptimisation -> []
