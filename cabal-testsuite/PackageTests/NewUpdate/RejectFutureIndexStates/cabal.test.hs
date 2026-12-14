@@ -1,7 +1,7 @@
 import Test.Cabal.Prelude
 import Data.List (isPrefixOf)
 
-main = skipIfCIAndWindows 10230 >> cabalTest (flakyIfCI 9530 $ withProjectFile "cabal.project" $ withRemoteRepo "repo" $ do
+main = skipIfWindows "uses a file URL" >> cabalTest (withProjectFile "cabal.project" $ withSecureFileRepo "repo" $ do
 
   output <- last
           . words
