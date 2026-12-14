@@ -1,4 +1,4 @@
-# --ignore-project --project-dir* --project-file* (* = ignored)
-# BUG: the users guide says --ignore-project is the one ignored
+# --ignore-project* --project-dir --project-file (* = ignored)
 # cabal v2-sdist
-./no-project.cabal
+Configuration is affected by other.project at '<ROOT>/sub'.
+sub-other-project/sub-other-project.cabal
