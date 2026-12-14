@@ -291,7 +291,9 @@ import System.IO
   , IOMode (..)
   , hClose
   , hFlush
+#ifndef mingw32_HOST_OS
   , hGetContents
+#endif
   , hPutStr
   , hPutStrLn
   , hSetBinaryMode
@@ -308,6 +310,14 @@ import System.IO.Unsafe
 import qualified System.Info as SI
 import qualified System.Process as Process
 import qualified Text.PrettyPrint as Disp
+
+#ifdef mingw32_HOST_OS
+import qualified Data.ByteString as StrictBS
+import qualified GHC.Foreign as GHCForeign
+import GHC.IO.Encoding (getLocaleEncoding, mkTextEncoding)
+import System.Win32.Console (getConsoleOutputCP)
+import System.Win32.NLS (getOEMCP)
+#endif
 
 #ifdef GIT_REV
 import Data.Either (isLeft)
@@ -1225,14 +1235,10 @@ rawSystemStdInOut verbosity path args mcwd menv input _ = withFrozenCallStack $ 
   (exitcode, (mberr1, mberr2)) <- rawSystemProcAction verbosity cp $ \mb_in mb_out mb_err -> do
     let (inh, outh, errh) = (fromCreatePipe mb_in, fromCreatePipe mb_out, fromCreatePipe mb_err)
     flip Exception.finally (hClose inh >> hClose outh >> hClose errh) $ do
-      -- output mode depends on what the caller wants
-      -- but the errors are always assumed to be text (in the current locale)
-      hSetBinaryMode errh False
-
       -- fork off a couple threads to pull on the stderr and stdout
       -- so if the process writes to stderr we do not block.
 
-      withAsyncNF (hGetContents errh) $ \errA -> withAsyncNF (IOData.hGetIODataContents outh) $ \outA -> do
+      withAsyncNF (readProcessStderr errh) $ \errA -> withAsyncNF (IOData.hGetIODataContents outh) $ \outA -> do
         -- push all the input, if any
         ignoreSigPipe $ case input of
           Nothing -> hClose inh
@@ -1273,6 +1279,27 @@ rawSystemStdInOut verbosity path args mcwd menv input _ = withFrozenCallStack $ 
     reportOutputIOError (Left exc) = case fromException exc of
       Just ioe -> throwIO (ioeSetFileName ioe ("output of " ++ path))
       Nothing -> throwIO exc
+
+readProcessStderr :: Handle -> IO String
+#ifdef mingw32_HOST_OS
+readProcessStderr handle = do
+  hSetBinaryMode handle True
+  bytes <- StrictBS.hGetContents handle
+  locale <- getLocaleEncoding
+  output <- StrictBS.useAsCStringLen bytes $ \buffer ->
+    GHCForeign.peekCStringLen locale buffer `catchIO` \_ -> do
+      -- Windows tools such as ghc-pkg can emit diagnostics in the console
+      -- code page even when the caller uses UTF-8.
+      console <- getConsoleOutputCP
+      let codePage = if console == 0 || console == 65001 then getOEMCP else console
+      encoding <- mkTextEncoding ("CP" ++ show codePage)
+      GHCForeign.peekCStringLen encoding buffer
+  return (normaliseLineEndings output)
+#else
+readProcessStderr handle = do
+  hSetBinaryMode handle False
+  hGetContents handle
+#endif
 
 -- | Ignore SIGPIPE in a subcomputation.
 ignoreSigPipe :: IO () -> IO ()
