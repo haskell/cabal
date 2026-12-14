@@ -19,4 +19,17 @@ main = skipIfCIAndWindows 10230 >> cabalTest (recordMode DoNotRecord . withRemot
   out3 <- cabal' "v2-build" ["--dry-run", "all", "--index-state=HEAD"]
   assertOutputContains "Several index-state values were given" out3
   assertOutputContains "- cabal.project: 2025-01-01T00:00:00Z" out3
-  assertOutputContains "- the command line: HEAD" out3)
+  assertOutputContains "- the command line: HEAD" out3
+
+  let build args = cabal' "v2-build" (["-v2", "--dry-run", "all"] ++ args)
+  project <- build []
+  assertOutputContains "(from cabal.project)" project
+
+  dir <- testCurrentDir <$> getTestEnv
+  liftIO $ writeFile (dir </> "cabal.project.local") "index-state: 2025-06-01T00:00:00Z\n"
+  local <- build []
+  assertOutputContains "(from cabal.project.local)" local
+
+  -- Repeat the original project value. The command line still wins.
+  cli <- build ["--index-state=2025-01-01T00:00:00Z"]
+  assertOutputContains "(from the command line)" cli)

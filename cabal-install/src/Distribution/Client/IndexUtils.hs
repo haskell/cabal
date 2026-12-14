@@ -338,10 +338,14 @@ getSourcePackagesAtIndexStateFrom verbosity repoCtxt idxStateCandidates mb_idxSt
     idxState <- case mb_idxState of
       Just totalIdxState -> do
         let idxState = lookupIndexState rname totalIdxState
+            -- Later settings take precedence, even when they repeat the same value.
+            origin = case find ((== totalIdxState) . snd) (reverse idxStateCandidates) of
+              Just (source, _) -> "from " ++ source
+              Nothing -> "via command line / project configuration"
         info verbosity $
           "Using "
             ++ describeState idxState
-            ++ " as explicitly requested (via command line / project configuration)"
+            ++ " as explicitly requested (" ++ origin ++ ")"
         return idxState
       Nothing -> do
         mb_idxState' <- readIndexTimestamp verbosity (RepoIndex repoCtxt r)
