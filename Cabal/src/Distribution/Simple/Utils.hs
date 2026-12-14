@@ -291,9 +291,6 @@ import System.IO
   , IOMode (..)
   , hClose
   , hFlush
-#ifndef mingw32_HOST_OS
-  , hGetContents
-#endif
   , hPutStr
   , hPutStrLn
   , hSetBinaryMode
@@ -317,6 +314,8 @@ import qualified GHC.Foreign as GHCForeign
 import GHC.IO.Encoding (getLocaleEncoding, mkTextEncoding)
 import System.Win32.Console (getConsoleOutputCP)
 import System.Win32.NLS (getOEMCP)
+#else
+import System.IO (hGetContents)
 #endif
 
 #ifdef GIT_REV
