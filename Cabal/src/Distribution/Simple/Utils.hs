@@ -293,7 +293,6 @@ import System.IO
   , hFlush
   , hPutStr
   , hPutStrLn
-  , hSetBinaryMode
   , hSetBuffering
   , openFile
   , stderr
@@ -312,6 +311,7 @@ import qualified Text.PrettyPrint as Disp
 import qualified Data.ByteString as StrictBS
 import qualified GHC.Foreign as GHCForeign
 import GHC.IO.Encoding (getLocaleEncoding, mkTextEncoding)
+import qualified System.IO as IO
 import System.Win32.Console (getConsoleOutputCP)
 import System.Win32.NLS (getOEMCP)
 #endif
@@ -1280,7 +1280,7 @@ rawSystemStdInOut verbosity path args mcwd menv input _ = withFrozenCallStack $ 
 readProcessStderr :: Handle -> IO String
 #ifdef mingw32_HOST_OS
 readProcessStderr handle = do
-  hSetBinaryMode handle True
+  IO.hSetBinaryMode handle True
   bytes <- StrictBS.hGetContents handle
   locale <- getLocaleEncoding
   output <- StrictBS.useAsCStringLen bytes $ \buffer ->
