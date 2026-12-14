@@ -58,16 +58,17 @@ withTestDir' verbosity tempFileOpts template action = do
 -- Windows directory operations use UTF-16 paths regardless of GHC's
 -- filesystem encoding.
 supportsUnicodeCharacters :: MonadIO m => m Bool
-supportsUnicodeCharacters | buildOS == Windows = pure True
-supportsUnicodeCharacters = do
-  enc <- liftIO Encoding.getFileSystemEncoding
-  pure $
-    Encoding.textEncodingName enc
-      `elem` map
-        Encoding.textEncodingName
-        [ Encoding.utf8
-        , Encoding.utf8_bom
-        ]
+supportsUnicodeCharacters
+  | buildOS == Windows = pure True
+  | otherwise = do
+      enc <- liftIO Encoding.getFileSystemEncoding
+      pure $
+        Encoding.textEncodingName enc
+          `elem` map
+            Encoding.textEncodingName
+            [ Encoding.utf8
+            , Encoding.utf8_bom
+            ]
 
 -- | On Windows, file locks held by programs we run (in this case VCSs)
 -- are not always released prior to completing process termination!
