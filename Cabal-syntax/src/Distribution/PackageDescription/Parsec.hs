@@ -57,6 +57,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
 import Data.Coerce (coerce)
 import qualified Data.Map.Strict as Map
+import Data.Monoid (Any (..))
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -334,10 +335,15 @@ goSections specVer = traverse_ process
           commonStanzas <- use stateCommonStanzas
           name' <- parseUnqualComponentName pos args
           testStanza <- lift $ parseCondTree' testSuiteFieldGrammar (fromBuildInfo' name') commonStanzas fields
-          testSuite <- lift $ traverse (validateTestSuite specVer pos) testStanza
-
-          let hasType ts = testInterface ts /= testInterface mempty
-          unless (onAllBranches hasType testSuite) $
+          -- Validation can return an empty suite after reporting a missing
+          -- main-is or test-module. Remember whether a type was declared (#9176).
+          let validate stanza = do
+                ts <- validateTestSuite specVer pos stanza
+                let hasType = isJust (_testStanzaTestType stanza) || testInterface ts /= mempty
+                pure (Any hasType, ts)
+          checked <- lift $ traverse validate testStanza
+          let testSuite = fmap snd checked
+          unless (onAllBranches getAny (fmap fst checked)) $
             lift $
               parseFailure pos $
                 concat
