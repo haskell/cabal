@@ -1138,11 +1138,6 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
   -- Could this function call be moved to the end of finalizeAndConfigurePackage
   -- right before calling configurePackage?
 
-  let use_external_internal_deps =
-        case enabled of
-          OneComponentRequestedSpec{} -> True
-          ComponentRequestedSpec{} -> False
-
   -- Configure certain external build tools, see below for which ones.
   let requiredBuildTools
         -- If --ignore-build-tools is set, no build tool is required:
@@ -1157,17 +1152,21 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
             --
             -- 2. `build-tool-depends` that aren't from the current package.
             --
-            -- 3. `build-tool-depends` from the current package, when only one
-            --    component is configured. Then the build tool is a different
-            --    component that is built in a build directory of its own, and
-            --    it is found in the program search path like an external one
-            --    (#8421). Otherwise, it is built in the same build directory,
-            --    and 'addInternalBuildTools' adds it when building.
-            let externBuildToolDeps =
+            -- 3. `build-tool-depends` from the current package whose executable
+            --    is not enabled, e.g. when only one component is configured.
+            --    Then the build tool is a separate unit, built in a build
+            --    directory of its own, and it is found in the program search
+            --    path like an external one (#8421). An enabled one is built in
+            --    the same build directory, and 'addInternalBuildTools' adds it
+            --    when building.
+            let enabledInternalTools =
+                  getEnabledInternalToolDependencies enabled pkg_descr0 bi
+                externBuildToolDeps =
                   [ LegacyExeDependency (unUnqualComponentName eName) versionRange
                   | buildTool@(ExeDependency _ eName versionRange) <-
                       getAllToolDependencies pkg_descr0 bi
-                  , use_external_internal_deps || not (isInternal pkg_descr0 buildTool)
+                  , not (isInternal pkg_descr0 buildTool)
+                      || eName `notElem` enabledInternalTools
                   ]
             -- Second, we collect any build-tools entry we don't know how to
             -- desugar. We'll never have any idea how to build them, so we just
@@ -1186,6 +1185,11 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
 
   (pkg_descr2, programDb2) <-
     configurePkgconfigPackages verbosity pkg_descr0 programDb1 enabled
+
+  let use_external_internal_deps =
+        case enabled of
+          OneComponentRequestedSpec{} -> True
+          ComponentRequestedSpec{} -> False
 
   -- Compute installation directory templates, based on user
   -- configuration.
@@ -1702,10 +1706,14 @@ Program lookup proceeds as follows, in order of precedence:
 
 We arrange this as follows:
 
-  1. Cabal puts internal build tools at the front of the program search path,
-     and configures them as the programs of the same name, with
-     'addInternalBuildTools'. (This is a bit of a special case, as it happens
-     when building, not at configure time.)
+  1. When the whole package is configured at once, Cabal puts internal build
+     tools at the front of the program search path, and configures them as the
+     programs of the same name, with 'addInternalBuildTools'. (This is a bit of
+     a special case, as it happens when building, not at configure time.)
+     When only one component is configured, as cabal-install does by default,
+     an internal build tool is a separate unit, and Cabal treats it like an
+     external build tool: the caller passes its directory as part of B, see 2.
+     (See 'getEnabledInternalToolDependencies'.)
   2. The rest of B & E is seen by Cabal as a single list that it gets given
      (see 'configProgramPathExtra'), which comes before P in the program search
      path. The caller must put the directories of external build tools first in
