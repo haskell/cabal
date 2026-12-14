@@ -54,20 +54,20 @@ withTestDir' verbosity tempFileOpts template action = do
     )
     action
 
--- | Check whether the system uses an encoding that supports unicode characters.
---
--- We ignore windows for now, as well, mostly for simplicity.
+-- | Check whether to include Unicode characters in temporary directory names.
+-- Windows directory operations use UTF-16 paths regardless of GHC's
+-- filesystem encoding.
 supportsUnicodeCharacters :: MonadIO m => m Bool
+supportsUnicodeCharacters | buildOS == Windows = pure True
 supportsUnicodeCharacters = do
   enc <- liftIO Encoding.getFileSystemEncoding
   pure $
-    buildOS /= Windows
-      && Encoding.textEncodingName enc
-        `elem` map
-          Encoding.textEncodingName
-          [ Encoding.utf8
-          , Encoding.utf8_bom
-          ]
+    Encoding.textEncodingName enc
+      `elem` map
+        Encoding.textEncodingName
+        [ Encoding.utf8
+        , Encoding.utf8_bom
+        ]
 
 -- | On Windows, file locks held by programs we run (in this case VCSs)
 -- are not always released prior to completing process termination!
