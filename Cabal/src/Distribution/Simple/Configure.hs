@@ -1153,20 +1153,20 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
             -- 2. `build-tool-depends` that aren't from the current package.
             --
             -- 3. `build-tool-depends` from the current package whose executable
-            --    is not enabled, e.g. when only one component is configured.
+            --    is not requested, e.g. when only one component is configured.
             --    Then the build tool is a separate unit, built in a build
             --    directory of its own, and it is found in the program search
-            --    path like an external one (#8421). An enabled one is built in
+            --    path like an external one (#8421). A requested one is built in
             --    the same build directory, and 'addInternalBuildTools' adds it
             --    when building.
-            let enabledInternalTools =
-                  getEnabledInternalToolDependencies enabled pkg_descr0 bi
+            let requestedInternalTools =
+                  getRequestedInternalToolDependencies enabled pkg_descr0 bi
                 externBuildToolDeps =
                   [ LegacyExeDependency (unUnqualComponentName eName) versionRange
                   | buildTool@(ExeDependency _ eName versionRange) <-
                       getAllToolDependencies pkg_descr0 bi
                   , not (isInternal pkg_descr0 buildTool)
-                      || eName `notElem` enabledInternalTools
+                      || eName `notElem` requestedInternalTools
                   ]
             -- Second, we collect any build-tools entry we don't know how to
             -- desugar. We'll never have any idea how to build them, so we just
@@ -1713,7 +1713,7 @@ We arrange this as follows:
      When only one component is configured, as cabal-install does by default,
      an internal build tool is a separate unit, and Cabal treats it like an
      external build tool: the caller passes its directory as part of B, see 2.
-     (See 'getEnabledInternalToolDependencies'.)
+     (See 'getRequestedInternalToolDependencies'.)
   2. The rest of B & E is seen by Cabal as a single list that it gets given
      (see 'configProgramPathExtra'), which comes before P in the program search
      path. The caller must put the directories of external build tools first in

@@ -114,19 +114,20 @@ getAllInternalToolDependencies pkg bi =
   ]
 
 -- | Get the internal build tools of the given 'BuildInfo' whose executable is
--- enabled in the given 'ComponentRequestedSpec'.
+-- requested in the given 'ComponentRequestedSpec'. This doesn't check whether
+-- the executable is buildable (see 'componentNameRequested').
 --
 -- Such a build tool is configured together with the component that uses it,
 -- and is built in the same build directory. An internal build tool that is not
--- enabled, e.g. when only one component is configured, is a separate unit, and
--- it is found through the program search path like an external build tool.
-getEnabledInternalToolDependencies
+-- requested, e.g. when only one component is configured, is a separate unit,
+-- and it is found through the program search path like an external build tool.
+getRequestedInternalToolDependencies
   :: ComponentRequestedSpec
   -> PackageDescription
   -> BuildInfo
   -> [UnqualComponentName]
-getEnabledInternalToolDependencies enabled pkg bi =
+getRequestedInternalToolDependencies requested pkg bi =
   [ toolname
   | toolname <- getAllInternalToolDependencies pkg bi
-  , componentNameRequested enabled (CExeName toolname)
+  , componentNameRequested requested (CExeName toolname)
   ]
