@@ -40,7 +40,8 @@ main = cabalTest . recordMode DoNotRecord $ do
 
   res <- fails $ cabal' "v2-update" []
   assertOutputContains ("Failed to use mirror " ++ server) res
+  assertOutputContains ("Failed to download " ++ server ++ "timestamp.json") res
   -- The error of the last mirror is not a warning. It is the error that
   -- cabal fails with.
   assertOutputDoesNotContain ("Failed to use mirror " ++ mirror) res
-  assertOutputContains mirror res
+  assertOutputContains ("Failed to download " ++ mirror ++ "timestamp.json") res
