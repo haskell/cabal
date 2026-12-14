@@ -28,12 +28,7 @@ withTestDir verbosity template action = withTestDir' verbosity defaultTempFileOp
 
 withTestDir' :: (MonadIO m, MonadMask m) => Verbosity -> TempFileOptions -> String -> (FilePath -> m a) -> m a
 withTestDir' verbosity tempFileOpts template action = do
-  supported <- supportsUnicodeCharacters
-  let
-    real_template =
-      if supported
-        then template ++ ['-', '文', '档']
-        else template
+  suffix <- testDirectorySuffix
   systmpdir <-
     -- MacOS returns /var/folders/... which is a symlink (/var -> /private/var),
     -- so the test-suite struggles to make the build cwd-agnostic in particular
@@ -42,7 +37,7 @@ withTestDir' verbosity tempFileOpts template action = do
     liftIO $ canonicalizePath =<< getTemporaryDirectory
   bracket
     ( do
-        tmpRelDir <- liftIO $ createTempDirectory systmpdir real_template
+        tmpRelDir <- liftIO $ createTempDirectory systmpdir (template ++ suffix)
         return $ systmpdir </> tmpRelDir
     )
     ( liftIO
@@ -54,21 +49,18 @@ withTestDir' verbosity tempFileOpts template action = do
     )
     action
 
--- | Check whether to include Unicode characters in temporary directory names.
--- Windows directory operations use UTF-16 paths regardless of GHC's
--- filesystem encoding.
-supportsUnicodeCharacters :: MonadIO m => m Bool
-supportsUnicodeCharacters
-  | buildOS == Windows = pure True
+-- | Exercise non-ASCII paths when the test environment can handle them.
+testDirectorySuffix :: MonadIO m => m String
+testDirectorySuffix
+  -- The Windows GHC toolchain has limited Unicode path support. Use a
+  -- non-ASCII character in Latin-1 (GHC issue #12971).
+  | buildOS == Windows = pure "-é"
   | otherwise = do
       enc <- liftIO Encoding.getFileSystemEncoding
-      pure $
-        Encoding.textEncodingName enc
-          `elem` map
-            Encoding.textEncodingName
-            [ Encoding.utf8
-            , Encoding.utf8_bom
-            ]
+      let supportsUnicode =
+            Encoding.textEncodingName enc
+              `elem` map Encoding.textEncodingName [Encoding.utf8, Encoding.utf8_bom]
+      pure $ if supportsUnicode then "-文档" else ""
 
 -- | On Windows, file locks held by programs we run (in this case VCSs)
 -- are not always released prior to completing process termination!
