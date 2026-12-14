@@ -314,8 +314,6 @@ import qualified GHC.Foreign as GHCForeign
 import GHC.IO.Encoding (getLocaleEncoding, mkTextEncoding)
 import System.Win32.Console (getConsoleOutputCP)
 import System.Win32.NLS (getOEMCP)
-#else
-import System.IO (hGetContents)
 #endif
 
 #ifdef GIT_REV
@@ -1295,9 +1293,7 @@ readProcessStderr handle = do
       GHCForeign.peekCStringLen encoding buffer
   return (normaliseLineEndings output)
 #else
-readProcessStderr handle = do
-  hSetBinaryMode handle False
-  hGetContents handle
+readProcessStderr = IOData.hGetIODataContents
 #endif
 
 -- | Ignore SIGPIPE in a subcomputation.
