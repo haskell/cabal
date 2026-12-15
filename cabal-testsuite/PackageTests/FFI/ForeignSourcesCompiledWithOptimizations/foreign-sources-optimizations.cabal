@@ -15,3 +15,5 @@ executable foo
   ghc-options:      -pgmc scripts/custom-cc.sh
   if impl(ghc >= 9.6)
     ghc-options: -pgmcxx scripts/custom-c++.sh
+  else
+    cxx-options: -DFOO_CXX
