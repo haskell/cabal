@@ -1714,6 +1714,11 @@ postProcessRepo lineno reponameStr repo0 = do
 showConfig :: SavedConfig -> String
 showConfig = showConfigWithComments mempty
 
+-- | Render the saved configuration as a config file, with each field preceded
+-- by a comment showing its default. Two fields are left out. The @remote-repo@
+-- field is rendered as a section by 'ppRemoteRepoSection'. The @builddir@
+-- field has no effect in a config file, see
+-- "Distribution.Client.ProjectPlanning#readingTheProjectConfiguration".
 showConfigWithComments :: SavedConfig -> SavedConfig -> String
 showConfigWithComments comment vals =
   Disp.render $
@@ -1778,7 +1783,7 @@ showConfigWithComments comment vals =
       filter
         ( ( `notElem`
               [ "remote-repo" -- rendered as a section (see 'ppRemoteRepoSection')
-              , "builddir" -- no effect in config file (see Note [reading project configuration])
+              , "builddir" -- no effect in config file (see the haddock above)
               ]
           )
             . fieldName
