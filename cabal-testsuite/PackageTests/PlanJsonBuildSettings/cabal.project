@@ -1,0 +1,9 @@
+packages: .
+
+package p
+  optimization: 2
+  ghc-options: -Wall
+  extra-lib-dirs: /p/lib
+
+package leaf
+  optimization: False
