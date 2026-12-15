@@ -73,6 +73,7 @@ import qualified Data.Map as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 
+import System.Directory (makeAbsolute)
 import System.FilePath
 import System.IO
 
@@ -87,22 +88,30 @@ import Distribution.Simple.Program.GHC (packageDbArgsDb)
 -- This is for the benefit of debugging and external tools like editors.
 writePlanExternalRepresentation
   :: DistDirLayout
+  -> PackageDBStackCWD
+  -- ^ The package dbs that cabal looks in for the packages that it doesn't
+  -- build in place. These are GHC's global db, any dbs that the project adds,
+  -- and the store's db.
   -> ElaboratedInstallPlan
   -> ElaboratedSharedConfig
   -> IO ()
 writePlanExternalRepresentation
   distDirLayout
+  packageDbs
   elaboratedInstallPlan
-  elaboratedSharedConfig =
+  elaboratedSharedConfig = do
+    -- The paths of the package dbs are relative to the current directory,
+    -- which a reader of the file doesn't know.
+    absolutePackageDbs <- traverse (traverse makeAbsolute) packageDbs
     writeFileAtomic (distProjectCacheFile distDirLayout "plan.json")
       $ BB.toLazyByteString
         . J.encodeToBuilder
-      $ encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig
+      $ encodePlanAsJson distDirLayout absolutePackageDbs elaboratedInstallPlan elaboratedSharedConfig
 
 -- | Renders a subset of the elaborated install plan in a semi-stable JSON
 -- format.
-encodePlanAsJson :: DistDirLayout -> ElaboratedInstallPlan -> ElaboratedSharedConfig -> J.Value
-encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig =
+encodePlanAsJson :: DistDirLayout -> PackageDBStackCWD -> ElaboratedInstallPlan -> ElaboratedSharedConfig -> J.Value
+encodePlanAsJson distDirLayout packageDbs elaboratedInstallPlan elaboratedSharedConfig =
   -- TODO: [nice to have] include all of the sharedPackageConfig and all of
   --      the parts of the elaboratedInstallPlan
   J.object
@@ -114,9 +123,28 @@ encodePlanAsJson distDirLayout elaboratedInstallPlan elaboratedSharedConfig =
     , "compiler-abi" J..= jdisplay (compilerAbiTag (pkgConfigCompiler elaboratedSharedConfig))
     , "os" J..= jdisplay os
     , "arch" J..= jdisplay arch
+    , "package-dbs" J..= map packageDbToJ packageDbs
     , "install-plan" J..= installPlanToJ elaboratedInstallPlan
     ]
   where
+    -- GHC's global package db is found from the output of @ghc --info@, which
+    -- Cabal keeps in the compiler's properties. GHC doesn't say where the
+    -- user's package db is.
+    packageDbToJ :: PackageDBCWD -> J.Value
+    packageDbToJ db = case db of
+      GlobalPackageDB ->
+        J.object $
+          ["type" J..= J.String "global"]
+            ++ [ "path" J..= J.String path
+               | Just path <- [Map.lookup "Global Package DB" (compilerProperties (pkgConfigCompiler elaboratedSharedConfig))]
+               ]
+      UserPackageDB -> J.object ["type" J..= J.String "user"]
+      SpecificPackageDB path ->
+        J.object
+          [ "type" J..= J.String "specific"
+          , "path" J..= J.String path
+          ]
+
     plat :: Platform
     plat@(Platform arch os) = pkgConfigPlatform elaboratedSharedConfig
 

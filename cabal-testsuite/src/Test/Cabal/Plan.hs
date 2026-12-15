@@ -7,6 +7,7 @@ module Test.Cabal.Plan
   , DistDirOrBinFile (..)
   , InstallItem (..)
   , ConfiguredGlobal (..)
+  , PackageDb (..)
   , Revision (..)
   , planDistDir
   , buildInfoFile
@@ -23,8 +24,19 @@ import Distribution.Types.ComponentName
 import Distribution.Types.Version
 
 -- TODO: index this
-data Plan = Plan {planInstallPlan :: [InstallItem]}
+data Plan = Plan
+  { planInstallPlan :: [InstallItem]
+  , planPackageDbs :: [PackageDb]
+  }
   deriving (Show)
+
+-- | A package db: its type (@global@, @user@ or @specific@), and its path if
+-- the plan gives one.
+data PackageDb = PackageDb
+  { packageDbType :: String
+  , packageDbPath :: Maybe FilePath
+  }
+  deriving (Show, Eq)
 
 data InstallItem
   = APreExisting
@@ -56,8 +68,12 @@ newtype Revision = Revision Int
   deriving (Show, Eq, FromJSON)
 
 instance FromJSON Plan where
-  parseJSON (Object v) = fmap Plan (v .: "install-plan")
+  parseJSON (Object v) = Plan <$> v .: "install-plan" <*> v .:? "package-dbs" .!= []
   parseJSON invalid = typeMismatch "Plan" invalid
+
+instance FromJSON PackageDb where
+  parseJSON (Object v) = PackageDb <$> v .: "type" <*> v .:? "path"
+  parseJSON invalid = typeMismatch "PackageDb" invalid
 
 instance FromJSON InstallItem where
   parseJSON obj@(Object v) = do
