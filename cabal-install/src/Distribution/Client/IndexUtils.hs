@@ -345,7 +345,9 @@ getSourcePackagesAtIndexStateFrom verbosity repoCtxt idxStateCandidates mb_idxSt
         info verbosity $
           "Using "
             ++ describeState idxState
-            ++ " as explicitly requested (" ++ origin ++ ")"
+            ++ " as explicitly requested ("
+            ++ origin
+            ++ ")"
         return idxState
       Nothing -> do
         mb_idxState' <- readIndexTimestamp verbosity (RepoIndex repoCtxt r)
