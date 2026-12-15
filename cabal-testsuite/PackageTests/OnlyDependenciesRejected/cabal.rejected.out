@@ -1,0 +1,16 @@
+# cabal v2-repl
+Error: [Cabal-7073]
+The repl command does not support '--only-dependencies'. You may wish to use 'build --only-dependencies' and then use 'repl'.
+# cabal v2-run
+Resolving dependencies...
+Error: [Cabal-7066]
+The run command does not support '--only-dependencies'. You may wish to use 'build --only-dependencies' and then use 'run'.
+# cabal v2-test
+Error: [Cabal-7042]
+The test command does not support '--only-dependencies'. You may wish to use 'build --only-dependencies' and then use 'test'.
+# cabal v2-bench
+Error: [Cabal-7092]
+The bench command does not support '--only-dependencies'. You may wish to use 'build --only-dependencies' and then use 'bench'.
+# cabal v2-haddock
+Error: [Cabal-7108]
+The haddock command does not support '--only-dependencies'.

@@ -218,8 +218,7 @@ Flags for haddock:
                                 none).
  --force-reinstalls           # Reinstall packages even if they will most
                                 likely break other installed packages.
- --only-dependencies          # Install only the dependencies necessary to
-                                build the given packages
+ --only-dependencies          # Build only the target dependencies
  --dependencies-only          # A synonym for --only-dependencies
  --index-state=STATE          # Use source package index state as it existed
                                 at a previous time. Accepts unix-timestamps

@@ -1,0 +1,26 @@
+cabal-version: 2.2
+name: only-deps
+version: 1.0
+build-type: Simple
+
+library
+  exposed-modules: Lib
+  build-depends: base < 5
+  default-language: Haskell2010
+
+executable app
+  main-is: Main.hs
+  build-depends: base < 5
+  default-language: Haskell2010
+
+test-suite tests
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  build-depends: base < 5
+  default-language: Haskell2010
+
+benchmark benches
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  build-depends: base < 5
+  default-language: Haskell2010
