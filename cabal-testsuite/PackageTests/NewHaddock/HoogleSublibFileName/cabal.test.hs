@@ -13,10 +13,14 @@ main = cabalTest . recordMode DoNotRecord $ do
   files <- liftIO $ getDirectoryContentsRecursive (testDistDir env)
 
   let withColon = filter ((':' `elem`) . takeFileName) files
-  assertBool ("file names with a colon: " ++ show withColon) (null withColon)
+  assertBool
+    ("no file name should contain a colon, but these do: " ++ show withColon)
+    (null withColon)
 
   -- The sublibrary's Hoogle file is named after the package.
-  let isSublibHoogle f = case reverse (splitDirectories f) of
+  let isSublibHoogleFile f = case reverse (splitDirectories f) of
         "hoogle-sublib.txt" : "internal" : _ -> True
         _ -> False
-  assertBool "the Hoogle file of the sublibrary is missing" (any isSublibHoogle files)
+  assertBool
+    "the sublibrary's Hoogle file should be internal/hoogle-sublib.txt"
+    (any isSublibHoogleFile files)
