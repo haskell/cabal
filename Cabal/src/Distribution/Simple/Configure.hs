@@ -2950,10 +2950,9 @@ restoreCompilerProgDb comp progs =
 -- TODO: produce a log file from the compiler errors, if any.
 checkForeignDeps :: PackageDescription -> LocalBuildInfo -> Verbosity -> IO ()
 checkForeignDeps pkg lbi verbosity
-  -- With no headers and no libraries there is nothing that could be reported
-  -- as missing: if the test program failed to build, 'explainErrors' would get
-  -- @Nothing []@ and do nothing. So don't spend a C compile and link on it,
-  -- which adds up with many components and many library dirs (#12729).
+  -- We test that our link options are correct by doing a test link,
+  -- but we only do this if we have some headers and libraries to link against,
+  -- since this can be relatively expensive. See #12729.
   | null allHeaders && null allLibs = checkDuplicateHeaders
   | otherwise =
       ifBuildsWith
