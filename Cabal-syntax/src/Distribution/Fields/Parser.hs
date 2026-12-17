@@ -265,7 +265,7 @@ inLexerMode (LexerMode mode) p =
 -- the usual indent token. Then in the parser we can resolve everything
 -- with just one token of lookahead and so without using 'try'.
 --
--- See [Note: Backtracking in fieldLayoutOrBraces] regarding the try combinator in 'fieldLayoutOrBraces'.
+-- See Note [Backtracking in fieldLayoutOrBraces] regarding the try combinator in 'fieldLayoutOrBraces'.
 
 -- Top level of a file using cabal syntax
 --
@@ -431,9 +431,9 @@ elementInNonLayoutContext name =
                 return (Section name' args' elems')
         )
 
--- The body of a field, using either layout style or braces style.
+-- Note [Backtracking in fieldLayoutOrBraces]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 --
--- [Note: Backtracking in fieldLayoutOrBraces]
 -- We can't pick the right branch before seeing the 'openBrace' token,
 -- there is no formal distinction between a comment and a line.
 -- Consider two examples:
@@ -455,6 +455,9 @@ elementInNonLayoutContext name =
 --
 -- We pick the braces branch and backtrack with 'try' if needed.
 -- 'try' restores the input consumed as comments, which may or may not be a line in the layout branch.
+
+-- The body of a field, using either layout style or braces style.
+-- See Note [Backtracking in fieldLayoutOrBraces].
 --
 -- fieldLayoutOrBraces   ::= comment* '\\n'? '{' comment* (content comment*)* '}'
 --                         | comment* line? comment* ('\\n' line comment*)*

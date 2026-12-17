@@ -1,0 +1,4 @@
+failed
+Broken note references (target note not found!):
+ref    tests/lint-notes/no-rule.hs.txt:3:3:     Note [Heading without a rule]
+ref    tests/lint-notes/no-rule.hs.txt:8:7:     Note [Heading without a rule]
