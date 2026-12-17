@@ -55,7 +55,8 @@ import Distribution.Client.ProjectPlanning
   , ElaboratedSharedConfig (..)
   )
 import Distribution.Client.ProjectPlanning.Types
-  ( elabOrderExeDependencies
+  ( dataDirsEnvironmentForUnits
+  , elabOrderExeDependencies
   , showElaboratedInstallPlan
   )
 import Distribution.Client.ScriptUtils
@@ -550,9 +551,14 @@ targetedRepl
         let sp = intercalate [searchPathSeparator] (map fst (sortBy (comparing @Int snd) $ Map.toList (combine_search_paths all_paths)))
         -- HACK: Just combine together all env overrides, placing the most common things last
 
-        -- ghc program with overridden PATH
+        -- ghc program with overridden PATH and @<pkg>_datadir@ env-vars
         (ghcProg, _) <- requireProgram verbosity ghcProgram (pkgConfigCompilerProgs (elaboratedShared buildCtx'))
-        let ghcProg' = ghcProg{programOverrideEnv = [("PATH", Just sp)]}
+        let dataDirsEnv =
+              dataDirsEnvironmentForUnits
+                (distDirLayout baseCtx'')
+                (elaboratedPlanToExecute buildCtx')
+                (Map.keys targets)
+            ghcProg' = ghcProg{programOverrideEnv = ("PATH", Just sp) : dataDirsEnv}
 
         -- Find what the unit files are, and start a repl based on all the response
         -- files which have been created in the directory.
