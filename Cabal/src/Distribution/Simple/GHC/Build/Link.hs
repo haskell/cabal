@@ -26,7 +26,8 @@ import Distribution.Simple.Compiler
 import Distribution.Simple.Errors
 import Distribution.Simple.GHC.Build.Modules
 import Distribution.Simple.GHC.Build.Utils
-  ( exeTargetName
+  ( compilerBuildWay
+  , exeTargetName
   , flibBuildName
   , flibTargetName
   , objectFilePath
@@ -156,16 +157,20 @@ linkOrLoadComponent
     case what of
       BuildRepl replFlags -> liftIO $ do
         let
-          -- For repl we use the vanilla (static) ghc options
-          staticOpts = buildOpts StaticWay
+          -- Persist bytecode with the interface suffix used by the interpreter.
+          replBase
+            | CLib{} <- component
+            , withBytecodeLib lbi =
+                (buildOpts (compilerBuildWay (buildCompiler pbci)))
+                  { ghcOptObjectMode = toFlag GhcByteCode
+                  }
+            | otherwise = buildOpts StaticWay
           replOpts =
-            staticOpts
-              { -- Repl options use Static as the base, but doesn't need to pass -static.
-                -- However, it maybe should, for uniformity.
-                ghcOptDynLinkMode = NoFlag
+            replBase
+              { ghcOptDynLinkMode = NoFlag
               , ghcOptExtra =
                   Internal.filterGhciFlags
-                    (ghcOptExtra staticOpts)
+                    (ghcOptExtra replBase)
                     <> map Text.pack (replOptionsFlags (replReplOptions replFlags))
               }
               -- For a normal compile we do separate invocations of ghc for
