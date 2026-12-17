@@ -107,6 +107,7 @@ module Distribution.Simple.Program
   , ghcProgram
   , ghcPkgProgram
   , jhcProgram
+  , mhsProgram
   , gccProgram
   , gppProgram
   , arProgram

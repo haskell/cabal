@@ -19,6 +19,7 @@ module Distribution.Simple.Program.Builtin
   , ghcPkgProgram
   , runghcProgram
   , jhcProgram
+  , mhsProgram
   , gccProgram
   , gppProgram
   , arProgram
@@ -71,6 +72,7 @@ builtinPrograms =
   , runghcProgram
   , ghcPkgProgram
   , jhcProgram
+  , mhsProgram
   , hpcProgram
   , -- preprocessors
     hscolourProgram
@@ -148,6 +150,12 @@ jhcProgram =
         case words str of
           (_ : ver : _) -> ver
           _ -> ""
+    }
+
+mhsProgram :: Program
+mhsProgram =
+  (simpleProgram "mhs")
+    { programFindVersion = findProgramVersion "--numeric-version" id
     }
 
 hpcProgram :: Program
