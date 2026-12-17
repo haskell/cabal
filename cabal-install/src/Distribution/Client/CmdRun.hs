@@ -57,7 +57,7 @@ import Distribution.Client.ProjectPlanning
   )
 import Distribution.Client.ProjectPlanning.Types
   ( ElaboratedPackageOrComponent (..)
-  , dataDirsEnvironmentForPlan
+  , dataDirsEnvironmentForUnits
   , elabExeDependencyPaths
   )
 import Distribution.Client.ScriptUtils
@@ -349,9 +349,10 @@ runAction flags targetAndArgs globalFlags = do
             , progInvokeArgs = args
             , progInvokeEnv =
                 ("PATH", Just progPath)
-                  : dataDirsEnvironmentForPlan
+                  : dataDirsEnvironmentForUnits
                     (distDirLayout baseCtx)
                     elaboratedPlan
+                    [elabUnitId pkg]
             }
 
 -- | Split @cabal run@ arguments (@exe cmd@ arguments in the examples) into

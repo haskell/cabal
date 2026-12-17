@@ -4051,7 +4051,7 @@ setupHsScriptOptions
       , useLoggingHandle = Nothing -- this gets set later
       , useWorkingDir = Just srcdir
       , useProgramSearchDirs = elabProgramSearchDirs elab
-      , useExtraEnvOverrides = dataDirsEnvironmentForPlan distdir plan
+      , useExtraEnvOverrides = dataDirsEnvironmentForUnits distdir plan [elabUnitId]
       , useWin32CleanHack = False -- TODO: [required eventually]
       , setupCacheLock = Just cacheLock
       , isInteractive = False

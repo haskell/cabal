@@ -53,7 +53,7 @@ import Distribution.Client.ProjectPlanning
 import qualified Distribution.Client.ProjectPlanning as Planning
 import Distribution.Client.ProjectPlanning.Types
   ( ElaboratedConfiguredPackage (..)
-  , dataDirsEnvironmentForPlan
+  , dataDirsEnvironmentForUnits
   , elabExeDependencyPaths
   )
 import Distribution.Client.Setup
@@ -173,9 +173,10 @@ execAction flags extraArgs globalFlags = do
   let extraPaths = pathAdditions baseCtx buildCtx
       pkgProgs = pkgConfigCompilerProgs (elaboratedShared buildCtx)
       extraEnvVars =
-        dataDirsEnvironmentForPlan
+        dataDirsEnvironmentForUnits
           (distDirLayout baseCtx)
           (elaboratedPlanToExecute buildCtx)
+          (map elabUnitId (projectUnits baseCtx buildCtx))
 
   programDb <-
     prependProgramSearchPath verbosity extraPaths extraEnvVars pkgProgs
