@@ -7,6 +7,7 @@ module Test.Cabal.Plan
   , DistDirOrBinFile (..)
   , InstallItem (..)
   , ConfiguredGlobal (..)
+  , PlanProgram (..)
   , Revision (..)
   , planDistDir
   , buildInfoFile
@@ -15,6 +16,7 @@ module Test.Cabal.Plan
 import Control.Monad
 import Data.Aeson
 import Data.Aeson.Types
+import Data.Map (Map)
 import Data.Text qualified as Text
 import Distribution.Package
 import Distribution.Parsec (eitherParsec, simpleParsec)
@@ -23,7 +25,18 @@ import Distribution.Types.ComponentName
 import Distribution.Types.Version
 
 -- TODO: index this
-data Plan = Plan {planInstallPlan :: [InstallItem]}
+data Plan = Plan
+  { planInstallPlan :: [InstallItem]
+  , planPrograms :: Map String PlanProgram
+  }
+  deriving (Show)
+
+-- | A program that cabal has configured for the whole project.
+data PlanProgram = PlanProgram
+  { planProgramPath :: FilePath
+  , planProgramVersion :: Maybe Version
+  , planProgramArgs :: [String]
+  }
   deriving (Show)
 
 data InstallItem
@@ -56,8 +69,12 @@ newtype Revision = Revision Int
   deriving (Show, Eq, FromJSON)
 
 instance FromJSON Plan where
-  parseJSON (Object v) = fmap Plan (v .: "install-plan")
+  parseJSON (Object v) = Plan <$> v .: "install-plan" <*> v .:? "programs" .!= mempty
   parseJSON invalid = typeMismatch "Plan" invalid
+
+instance FromJSON PlanProgram where
+  parseJSON (Object v) = PlanProgram <$> v .: "path" <*> v .:? "version" <*> v .: "args"
+  parseJSON invalid = typeMismatch "PlanProgram" invalid
 
 instance FromJSON InstallItem where
   parseJSON obj@(Object v) = do
