@@ -4,15 +4,17 @@ module Main
 
 import Test.Tasty
 import Test.Tasty.Golden.Advanced (goldenTest)
+import Test.Tasty.HUnit           (assertEqual, testCase)
 
 import Data.Algorithm.Diff                    (PolyDiff (..), getGroupedDiff)
+import Data.List                              (isSuffixOf, sort)
 import Distribution.Fields.ParseResult
-import Distribution.PackageDescription.Check  (checkPackage)
+import Distribution.PackageDescription.Check  (PackageCheck (..), checkPackage, checkPackageForBuild)
 import Distribution.PackageDescription.Parsec (parseGenericPackageDescription)
 import Distribution.Parsec
 import Distribution.Parsec.Source
 import Distribution.Utils.Generic             (fromUTF8BS, toUTF8BS)
-import System.Directory                       (setCurrentDirectory)
+import System.Directory                       (listDirectory, setCurrentDirectory)
 import System.Environment                     (getArgs, withArgs)
 import System.FilePath                        (replaceExtension, (</>))
 
@@ -21,7 +23,7 @@ import qualified Data.ByteString.Char8 as BS8
 import qualified Data.List.NonEmpty    as NE
 
 tests :: TestTree
-tests = checkTests
+tests = testGroup "check" [checkTests, forBuildTests]
 
 -------------------------------------------------------------------------------
 -- Regressions
@@ -76,6 +78,32 @@ checkTest fp = cabalGoldenTest fp correct $ do
   where
     input = "tests" </> "ParserTests" </> "regressions" </> fp
     correct = replaceExtension input "check"
+
+-------------------------------------------------------------------------------
+-- Checks for building
+-------------------------------------------------------------------------------
+
+-- | 'checkPackageForBuild' skips the checks that only matter for distributing
+-- a package, so it has to give exactly the checks of 'checkPackage' that
+-- matter for building it (#12545).
+forBuildTests :: TestTree
+forBuildTests = testCase "checkPackageForBuild" $ do
+    fps <- sort . filter (".cabal" `isSuffixOf`) <$> listDirectory regressions
+    mapM_ forBuildTest fps
+  where
+    regressions = "tests" </> "ParserTests" </> "regressions"
+
+    forBuildTest fp = do
+        contents <- BS.readFile (regressions </> fp)
+        case snd (runParseResult (parseGenericPackageDescription contents)) of
+            Left _ -> return ()
+            Right gpd -> assertEqual fp
+                (map show (filter isForBuild (checkPackage gpd)))
+                (map show (checkPackageForBuild gpd))
+
+    isForBuild (PackageBuildImpossible _) = True
+    isForBuild (PackageBuildWarning _)    = True
+    isForBuild _                          = False
 
 -------------------------------------------------------------------------------
 -- Main
