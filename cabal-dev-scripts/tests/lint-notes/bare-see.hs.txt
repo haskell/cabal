@@ -1,0 +1,9 @@
+module BareSee where
+
+-- Note [Sticky enabled testsuites]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+-- The explanation.
+
+-- See [Sticky enabled testsuites], with the word Note missing.
+bareSee :: ()
+bareSee = ()

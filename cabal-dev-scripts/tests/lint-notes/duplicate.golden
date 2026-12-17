@@ -1,0 +1,4 @@
+failed
+Notes defined more than once:
+def    tests/lint-notes/duplicate.hs.txt:3:3:     Note [Defined twice]
+def    tests/lint-notes/duplicate.hs.txt:7:3:     Note [Defined twice]
