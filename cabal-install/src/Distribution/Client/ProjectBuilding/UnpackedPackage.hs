@@ -76,7 +76,9 @@ import Distribution.Simple.BuildPaths (haddockDirName)
 import Distribution.Simple.Command (CommandUI)
 import Distribution.Simple.Compiler
   ( PackageDBStackCWD
+  , PackageDBX (SpecificPackageDB)
   , coercePackageDBStack
+  , registrationPackageDB
   )
 import qualified Distribution.Simple.Configure as Cabal
 import qualified Distribution.Simple.InstallDirs as InstallDirs
@@ -258,14 +260,15 @@ buildAndRegisterUnpackedPackage
               -- We register ourselves, rather than via Setup.hs.
               ipkg <- getIpkg
               criticalSection registerLock $
-                Cabal.registerPackage
-                  verbosity
-                  compiler
-                  progdb
-                  Nothing
-                  (coercePackageDBStack pkgDBStack)
-                  ipkg
-                  registerOpts
+                withRegistrationLock verbosity pkgDBStack registerOpts $
+                  Cabal.registerPackage
+                    verbosity
+                    compiler
+                    progdb
+                    Nothing
+                    (coercePackageDBStack pkgDBStack)
+                    ipkg
+                    registerOpts
               return ipkg
         , getInstalledPackageInfo = getIpkg
         }
@@ -1053,6 +1056,20 @@ buildPhaseName PBReplPhase{} = "repl"
 buildPhaseName PBInstallPhase{} = "install"
 buildPhaseName PBTestPhase{} = "test"
 buildPhaseName PBBenchPhase{} = "bench"
+
+-- | Hold the lock of the package db during a multi-instance registration,
+-- which is how units are registered in the store.
+withRegistrationLock
+  :: Verbosity
+  -> PackageDBStackCWD
+  -> Cabal.RegisterOptions
+  -> IO a
+  -> IO a
+withRegistrationLock verbosity pkgDBStack registerOpts
+  | Cabal.registerMultiInstance registerOpts
+  , SpecificPackageDB dbPath <- registrationPackageDB pkgDBStack =
+      withPackageDBLock verbosity dbPath
+  | otherwise = id
 
 hasValidHaddockTargets :: ElaboratedConfiguredPackage -> Bool
 hasValidHaddockTargets ElaboratedConfiguredPackage{..}
