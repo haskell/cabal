@@ -367,7 +367,10 @@ python3Program = simpleProgram "python3"
 
 -- | Run a test in the test monad according to program's arguments.
 runTestM :: String -> TestM () -> IO ()
-runTestM mode m =
+runTestM mode m = do
+  -- The test runner reads script output as UTF-8, including on Windows.
+  hSetEncoding stdout utf8
+  hSetEncoding stderr utf8
   execParser (info testArgParser Data.Monoid.mempty) >>= \args ->
     withCabalTempDirs args $ \tmp_dir tmp_cabal_store_dir -> do
       let dist_dir = testArgDistDir args
