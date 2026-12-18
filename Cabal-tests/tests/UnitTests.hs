@@ -12,6 +12,7 @@ import qualified UnitTests.Distribution.Compat.Graph
 import qualified UnitTests.Distribution.PackageDescription.Check
 import qualified UnitTests.Distribution.Simple.Command
 import qualified UnitTests.Distribution.Simple.Compiler
+import qualified UnitTests.Distribution.Simple.Configure
 import qualified UnitTests.Distribution.Simple.Glob
 import qualified UnitTests.Distribution.Simple.Program.GHC
 import qualified UnitTests.Distribution.Simple.Program.Internal
@@ -44,6 +45,7 @@ tests =
         UnitTests.Distribution.Simple.Command.tests
     , testGroup "Distribution.Simple.Compiler"
         UnitTests.Distribution.Simple.Compiler.tests
+    , UnitTests.Distribution.Simple.Configure.tests
     , testGroup "Distribution.Simple.Glob"
         UnitTests.Distribution.Simple.Glob.tests
     , UnitTests.Distribution.Simple.Program.GHC.tests

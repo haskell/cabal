@@ -11,3 +11,13 @@ Warnings found while parsing the project file, cabal.boolean.project:
 Build profile: -w ghc-<GHCVER> -O1
 In order, the following would be built:
  - debug-info-0 (lib) (first run)
+# cabal build
+Warning:
+    Setting debug-info implies executable-stripping: False
+    In the package 'debug-info-0'
+Warning:
+    Setting debug-info implies library-stripping: False
+    In the package 'debug-info-0'
+Build profile: -w ghc-<GHCVER> -O1
+In order, the following would be built:
+ - debug-info-0 (lib) (first run)
