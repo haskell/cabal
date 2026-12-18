@@ -56,6 +56,16 @@
 -- * @modules@: the modules belonging to the component
 -- * @src-dirs@: a list of directories where the modules might be found
 -- * @src-files@: any other Haskell sources needed by the component
+-- * @exposed-modules@, @other-modules@, @autogen-modules@ and @signatures@:
+--   the modules of the component, by kind
+-- * @reexported-modules@: the modules that a library re-exports
+-- * @depends@ and @exe-depends@: the unit ids of the libraries and the
+--   executables that the component depends on
+-- * @build-info@: the build info of the component after configure, with each
+--   field named after the field of the @.cabal@ file
+--
+-- The @package@ property gives the fields of the package that don't belong
+-- to any one component.
 --
 -- Note: At the moment this is only supported when using the GHC compiler.
 module Distribution.Simple.ShowBuildInfo
@@ -63,6 +73,8 @@ module Distribution.Simple.ShowBuildInfo
   , mkBuildInfo'
   , mkCompilerInfo
   , mkComponentInfo
+  , mkPackageInfo
+  , writeBuildInfo
   ) where
 
 import System.FilePath
@@ -73,20 +85,28 @@ import Prelude ()
 import qualified Distribution.Simple.GHC as GHC
 import qualified Distribution.Simple.Program.GHC as GHC
 
+import Distribution.Backpack (OpenModule (..))
 import Distribution.Compiler
 import Distribution.PackageDescription
 import Distribution.Pretty
+import Distribution.Simple.BuildPaths (buildInfoPref)
 import Distribution.Simple.Compiler (Compiler, compilerFlavor, showCompilerId)
+import Distribution.Simple.Errors (CabalException (UnknownCompilerFlavor))
+import Distribution.Simple.Flag (fromFlagOrDefault)
 import Distribution.Simple.LocalBuildInfo
 import Distribution.Simple.Program
-import Distribution.Simple.Setup.Build (BuildFlags)
-import Distribution.Simple.Utils (cabalVersion)
+import Distribution.Simple.Setup.Config (ConfigFlags (configDumpBuildInfo))
+import Distribution.Simple.Utils (cabalVersion, dieWithException, info, removeFileForcibly, warn)
 import Distribution.Text (display)
+import Distribution.Types.DumpBuildInfo (DumpBuildInfo (..))
+import Distribution.Types.ExposedModule (ExposedModule (..))
+import Distribution.Types.LocalBuildInfo (allTargetsInBuildOrder')
 import Distribution.Types.TargetInfo
 import Distribution.Utils.Json
 import Distribution.Utils.Path
 import Distribution.Verbosity
 
+import qualified Data.ByteString.Lazy as LBS
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -99,8 +119,6 @@ mkBuildInfo
   -- ^ Mostly information from the .cabal file
   -> LocalBuildInfo
   -- ^ Configuration information
-  -> BuildFlags
-  -- ^ Flags that the user passed to build
   -> (ConfiguredProgram, Compiler)
   -- ^ Compiler information.
   -- Needs to be passed explicitly, as we can't extract that information here
@@ -108,9 +126,11 @@ mkBuildInfo
   -> [TargetInfo]
   -> ([Text], Json)
   -- ^ Json representation of buildinfo alongside generated warnings
-mkBuildInfo wdir pkg_descr lbi _flags compilerInfo targetsToBuild = (warnings, JsonObject buildInfoFields)
+mkBuildInfo wdir pkg_descr lbi compilerInfo targetsToBuild = (warnings, JsonObject buildInfoFields)
   where
-    buildInfoFields = mkBuildInfo' (uncurry mkCompilerInfo compilerInfo) componentInfos
+    buildInfoFields =
+      mkBuildInfo' (uncurry mkCompilerInfo compilerInfo) componentInfos
+        ++ ["package" .= mkPackageInfo pkg_descr]
     componentInfosWithWarnings = map (mkComponentInfo wdir pkg_descr lbi . targetCLBI) targetsToBuild
     componentInfos = map snd componentInfosWithWarnings
     warnings = concatMap fst componentInfosWithWarnings
@@ -133,6 +153,65 @@ mkBuildInfo' compilerInfo componentInfos =
   , "components" .= JsonArray componentInfos
   ]
 
+-- | The fields of the package that don't belong to any one component.
+mkPackageInfo :: PackageDescription -> Json
+mkPackageInfo pkg_descr =
+  JsonObject
+    [ "name" .= JsonString (prettyShow (pkgName (package pkg_descr)))
+    , "version" .= JsonString (prettyShow (pkgVersion (package pkg_descr)))
+    , "build-type" .= JsonString (prettyShow (buildType pkg_descr))
+    , "data-dir" .= JsonString (getSymbolicPath (dataDir pkg_descr))
+    , "data-files" .= JsonArray (map (JsonString . getSymbolicPath) (dataFiles pkg_descr))
+    , "extra-source-files" .= JsonArray (map (JsonString . getSymbolicPath) (extraSrcFiles pkg_descr))
+    ]
+
+-- | Write @build-info.json@ to the given dist directory if the package was
+-- configured with @--enable-build-info@. If it wasn't, remove any old
+-- @build-info.json@, because it may be out of date.
+--
+-- Cabal calls this after it configures a package, and again when it builds
+-- the package.
+writeBuildInfo
+  :: Verbosity
+  -> SymbolicPath Pkg (Dir Dist)
+  -> PackageDescription
+  -> LocalBuildInfo
+  -> IO ()
+writeBuildInfo verbosity distPref pkg_descr lbi
+  | fromFlagOrDefault NoDumpBuildInfo (configDumpBuildInfo (configFlags lbi)) == DumpBuildInfo = do
+      -- Changing this line might break consumers of the dumped build info.
+      -- Announce changes on mailing lists!
+      let activeTargets = allTargetsInBuildOrder' pkg_descr lbi
+      info verbosity $
+        "Dump build information for: "
+          ++ intercalate
+            ", "
+            ( map
+                (showComponentName . componentLocalName . targetCLBI)
+                activeTargets
+            )
+
+      (compilerProg, _) <- case flavorToProgram (compilerFlavor (compiler lbi)) of
+        Nothing ->
+          dieWithException verbosity $ UnknownCompilerFlavor (compilerFlavor (compiler lbi))
+        Just program -> requireProgram verbosity program (withPrograms lbi)
+
+      wdir <- absoluteWorkingDirLBI lbi
+      let (warns, json) = mkBuildInfo wdir pkg_descr lbi (compilerProg, compiler lbi) activeTargets
+      unless (null warns) $
+        warn verbosity $
+          "Encountered warnings while dumping build-info:\n"
+            ++ unlines (map T.unpack warns)
+      LBS.writeFile buildInfoFile (renderJson json)
+  | otherwise = removeFileForcibly buildInfoFile
+  where
+    buildInfoFile = interpretSymbolicPathLBI lbi $ buildInfoPref distPref
+
+    flavorToProgram :: CompilerFlavor -> Maybe Program
+    flavorToProgram GHC = Just ghcProgram
+    flavorToProgram JHC = Just jhcProgram
+    flavorToProgram _ = Nothing
+
 mkCompilerInfo :: ConfiguredProgram -> Compiler -> Json
 mkCompilerInfo compilerProgram compilerInfo =
   JsonObject
@@ -153,10 +232,33 @@ mkComponentInfo wdir pkg_descr lbi clbi =
       , "src-files" .= JsonArray (map (JsonString . getSymbolicPath) sourceFiles)
       , "hs-src-dirs" .= JsonArray (map (JsonString . prettyShow) $ hsSourceDirs bi)
       , "src-dir" .= JsonString (addTrailingPathSeparator (getAbsolutePath wdir))
+      , "other-modules" .= moduleNames (otherModules bi)
+      , "autogen-modules" .= moduleNames (autogenModules bi)
+      , "depends" .= JsonArray [JsonString (prettyShow uid) | (uid, _) <- componentPackageDeps clbi]
+      , "exe-depends" .= JsonArray (map (JsonString . prettyShow) (componentExeDeps clbi))
+      , "build-info" .= mkConfiguredBuildInfo bi
       ]
+        <> libraryFields
         <> cabalFile
   )
   where
+    moduleNames = JsonArray . map (JsonString . prettyShow)
+    libraryFields = case comp of
+      CLib lib ->
+        [ "exposed-modules" .= moduleNames (exposedModules lib)
+        , "signatures" .= moduleNames (signatures lib)
+        , "reexported-modules"
+            .= JsonArray
+              [ JsonObject
+                [ "name" .= JsonString (prettyShow name')
+                , "unit-id" .= JsonString (prettyShow uid)
+                , "module" .= JsonString (prettyShow original)
+                ]
+              | LibComponentLocalBuildInfo{componentExposedModules = exposed} <- [clbi]
+              , ExposedModule name' (Just (OpenModule uid original)) <- exposed
+              ]
+        ]
+      _ -> []
     (warnings, compilerArgs) = getCompilerArgs bi lbi clbi
     name = componentLocalName clbi
     bi = componentBuildInfo comp
@@ -193,6 +295,43 @@ mkComponentInfo wdir pkg_descr lbi clbi =
     cabalFile
       | Just fp <- pkgDescrFile lbi = [("cabal-file", JsonString $ getSymbolicPath fp)]
       | otherwise = []
+
+-- | The build info of a component after configure, with each field named after
+-- the field of the @.cabal@ file. This includes what configure adds to the
+-- package description, for example the flags of the @pkgconfig-depends@.
+mkConfiguredBuildInfo :: BuildInfo -> Json
+mkConfiguredBuildInfo bi =
+  JsonObject $
+    [ "ghc-options" .= texts (hcOptions GHC bi)
+    , "ghc-prof-options" .= texts (hcProfOptions GHC bi)
+    , "ghc-shared-options" .= texts (hcSharedOptions GHC bi)
+    , "cpp-options" .= texts (cppOptions bi)
+    , "cc-options" .= texts (ccOptions bi)
+    , "cxx-options" .= texts (cxxOptions bi)
+    , "asm-options" .= texts (asmOptions bi)
+    , "cmm-options" .= texts (cmmOptions bi)
+    , "ld-options" .= texts (ldOptions bi)
+    , "c-sources" .= paths (cSources bi)
+    , "cxx-sources" .= paths (cxxSources bi)
+    , "asm-sources" .= paths (asmSources bi)
+    , "cmm-sources" .= paths (cmmSources bi)
+    , "js-sources" .= paths (jsSources bi)
+    , "include-dirs" .= paths (includeDirs bi)
+    , "includes" .= paths (includes bi)
+    , "install-includes" .= paths (installIncludes bi)
+    , "extra-libraries" .= texts (extraLibs bi)
+    , "extra-lib-dirs" .= paths (extraLibDirs bi)
+    , "extra-framework-dirs" .= paths (extraFrameworkDirs bi)
+    , "frameworks" .= paths (frameworks bi)
+    , "pkgconfig-depends" .= JsonArray (map (JsonString . prettyShow) (pkgconfigDepends bi))
+    , "default-extensions" .= JsonArray (map (JsonString . prettyShow) (defaultExtensions bi))
+    , "other-extensions" .= JsonArray (map (JsonString . prettyShow) (otherExtensions bi))
+    ]
+      ++ ["default-language" .= JsonString (prettyShow lang) | Just lang <- [defaultLanguage bi]]
+  where
+    texts = JsonArray . map (JsonString . T.unpack)
+    paths :: [SymbolicPathX allowAbs from to] -> Json
+    paths = JsonArray . map (JsonString . getSymbolicPath)
 
 -- | Get the command-line arguments that would be passed
 -- to the compiler to build the given component.
