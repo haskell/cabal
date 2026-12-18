@@ -10,7 +10,6 @@ import Prelude ()
 import Distribution.Client.ProjectPlanning
   ( AvailableTarget (..)
   , AvailableTargetStatus (..)
-  , CannotPruneDependencies (..)
   , TargetRequested (..)
   )
 import Distribution.Client.TargetProblem
@@ -27,9 +26,7 @@ import Distribution.Client.TargetSelector
   )
 
 import Distribution.Package
-  ( PackageId
-  , PackageName
-  , packageId
+  ( PackageName
   , packageName
   )
 import Distribution.Simple.Utils
@@ -479,27 +476,6 @@ renderTargetProblemNoTargets verb targetSelector =
       error $ "renderTargetProblemNoTargets: " ++ show ts
     reason ts@TargetComponentUnknown{} =
       error $ "renderTargetProblemNoTargets: " ++ show ts
-
------------------------------------------------------------
--- Rendering error messages for CannotPruneDependencies
---
-
-renderCannotPruneDependencies :: CannotPruneDependencies -> String
-renderCannotPruneDependencies (CannotPruneDependencies brokenPackages) =
-  "Cannot select only the dependencies (as requested by the "
-    ++ "'--only-dependencies' flag), "
-    ++ ( case pkgids of
-          [pkgid] -> "the package " ++ prettyShow pkgid ++ " is "
-          _ ->
-            "the packages "
-              ++ renderListCommaAnd (map prettyShow pkgids)
-              ++ " are "
-       )
-    ++ "required by a dependency of one of the other targets."
-  where
-    -- throw away the details and just list the deps that are needed
-    pkgids :: [PackageId]
-    pkgids = nub . map packageId . concatMap snd $ brokenPackages
 
 {-
            ++ "Syntax:\n"
