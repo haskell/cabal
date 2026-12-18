@@ -16,7 +16,7 @@ import qualified Data.Text as T
 import Distribution.Client.CmdInstall.ClientInstallFlags (clientInstallFlagsGrammar)
 import Distribution.Client.ProjectConfig.Legacy (renderPackageLocationToken)
 import qualified Distribution.Client.ProjectConfig.Lens as L
-import Distribution.Client.ProjectConfig.Types (PackageConfig (..), ProjectConfig (..), ProjectConfigBuildOnly (..), ProjectConfigProvenance (..), ProjectConfigShared (..), SearchDirs (..))
+import Distribution.Client.ProjectConfig.Types (IndexStateSource (..), PackageConfig (..), ProjectConfig (..), ProjectConfigBuildOnly (..), ProjectConfigProvenance (..), ProjectConfigShared (..), SearchDirs (..), withIndexStateSource)
 import Distribution.Client.Utils.Parsec
 import qualified Distribution.Compat.CharParsing as P
 import Distribution.Compat.Lens (Lens')
@@ -39,7 +39,9 @@ projectConfigFieldGrammar source knownPrograms = do
   let projectPackagesRepo = mempty
   projectPackagesNamed <- monoidalFieldAla "extra-packages" formatPackageVersionConstraints L.projectPackagesNamed
   projectConfigBuildOnly <- blurFieldGrammar L.projectConfigBuildOnly projectConfigBuildOnlyFieldGrammar
-  projectConfigShared <- blurFieldGrammar L.projectConfigShared (projectConfigSharedFieldGrammar source)
+  projectConfigShared <-
+    withIndexStateSource (IndexStateFromProjectFile source)
+      <$> blurFieldGrammar L.projectConfigShared (projectConfigSharedFieldGrammar source)
   let projectConfigProvenance = Set.singleton (Explicit source)
       projectConfigAllPackages = mempty
       projectConfigSpecificPackage = mempty
@@ -121,6 +123,8 @@ projectConfigSharedFieldGrammar source = do
       projectConfigLocalNoIndexRepos = mempty
   projectConfigActiveRepos <- monoidalField "active-repositories" L.projectConfigActiveRepos
   projectConfigIndexState <- monoidalField "index-state" L.projectConfigIndexState
+  -- Filled in by the caller, see 'withIndexStateSource'.
+  let projectConfigIndexStateSources = mempty
   projectConfigStoreDir <- optionalFieldDefAla "store-dir" (alaFlag FilePathNT) L.projectConfigStoreDir mempty
   projectConfigConstraints <-
     monoidalFieldAla "constraints" (alaList' FSep ProjectConstraints) L.projectConfigConstraints
