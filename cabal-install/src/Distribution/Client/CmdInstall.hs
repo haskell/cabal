@@ -436,6 +436,14 @@ installAction flags@NixStyleFlags{extraFlags, configFlags, installFlags, project
           (projectBuildOnlyConfig config)
           [ProjectPackageRemoteTarball uri | uri <- uris]
 
+    -- A tarball package is not local to the dummy project so it cannot be
+    -- selected with an all-packages selector. Now that the tarballs have been
+    -- read we know their package names and can select them by name, as we do
+    -- for packages named on the command line.
+    let uriPkgNames = map pkgSpecifierTarget uriSpecs
+        uriTargetFilter = if installLibs then Just LibKind else Just ExeKind
+        uriTargetSelectors = [TargetPackageNamed name uriTargetFilter | name <- uriPkgNames]
+
     -- check for targets already in env
     let getPackageName :: PackageSpecifier UnresolvedSourcePackage -> PackageName
         getPackageName = pkgSpecifierTarget
@@ -468,10 +476,14 @@ installAction flags@NixStyleFlags{extraFlags, configFlags, installFlags, project
         config
         distDirLayout
         (envSpecs' ++ pkgSpecs ++ uriSpecs)
-        (S.fromList targetPkgs)
+        (S.fromList (targetPkgs ++ uriPkgNames))
         InstallCommand
 
-    buildCtx <- constructProjectBuildContext verbosity (baseCtx{installedPackages = Just installedIndex'}) targetSelectors
+    buildCtx <-
+      constructProjectBuildContext
+        verbosity
+        (baseCtx{installedPackages = Just installedIndex'})
+        (targetSelectors ++ uriTargetSelectors)
 
     printPlan verbosity baseCtx buildCtx
     let installCfg = InstallCfg verbosity baseCtx buildCtx platform compiler configFlags clientInstallFlags
@@ -650,7 +662,7 @@ withoutProject verbosity globalConfig targetStrings = do
   let
     packageSpecifiers :: [PackageSpecifier UnresolvedSourcePackage]
     (uris, packageSpecifiers) = partitionEithers $ map woPackageSpecifiers tss
-    packageTargets = map woPackageTargets tss
+    packageTargets = mapMaybe woPackageTargets tss
 
   return (packageSpecifiers, uris, packageTargets, globalConfig, concatMap woPackageNames tss)
 
