@@ -108,6 +108,7 @@ packageFileMonitorKeyValues elab =
     elab_config =
       elab
         { elabBuildTargets = []
+        , elabConfigureTargets = []
         , elabTestTargets = []
         , elabBenchTargets = []
         , elabReplTarget = []
