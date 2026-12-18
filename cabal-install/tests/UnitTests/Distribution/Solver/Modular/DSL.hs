@@ -51,7 +51,6 @@ import Distribution.Utils.Generic
 import Prelude ()
 
 -- base
-import Control.Arrow (second)
 import qualified Data.Map as Map
 import qualified Distribution.Compat.NonEmptySet as NonEmptySet
 
@@ -326,7 +325,7 @@ withSubLibraries :: ExampleAvailable -> [ExSubLib] -> ExampleAvailable
 withSubLibraries ex libs =
   let subLibCDs =
         CD.fromList
-          [ (CD.ComponentSubLib $ C.mkUnqualComponentName name, deps)
+          [ (CD.ComponentSubLib $ C.mkComponentNameOf name, deps)
           | ExSubLib name deps <- libs
           ]
    in ex{exAvDeps = exAvDeps ex <> subLibCDs}
@@ -344,7 +343,7 @@ withTests :: ExampleAvailable -> [ExTest] -> ExampleAvailable
 withTests ex tests =
   let testCDs =
         CD.fromList
-          [ (CD.ComponentTest $ C.mkUnqualComponentName name, deps)
+          [ (CD.ComponentTest $ C.mkComponentNameOf name, deps)
           | ExTest name deps <- tests
           ]
    in ex{exAvDeps = exAvDeps ex <> testCDs}
@@ -356,7 +355,7 @@ withExes :: ExampleAvailable -> [ExExe] -> ExampleAvailable
 withExes ex exes =
   let exeCDs =
         CD.fromList
-          [ (CD.ComponentExe $ C.mkUnqualComponentName name, deps)
+          [ (CD.ComponentExe $ C.mkComponentNameOf name, deps)
           | ExExe name deps <- exes
           ]
    in ex{exAvDeps = exAvDeps ex <> exeCDs}
@@ -438,8 +437,8 @@ exAvSrcPkg ex =
           , srcpkgDescrOverride = Nothing
           , srcpkgDescription =
               C.GenericPackageDescription
-                { C.packageDescription =
-                    C.emptyPackageDescription
+                { C.gpdPackageHeader =
+                    C.emptyPackageHeader
                       { C.package = pkgId
                       , C.setupBuildInfo = setup
                       , C.licenseRaw = Right BSD3
@@ -467,23 +466,23 @@ exAvSrcPkg ex =
                 , C.condSubLibraries =
                     let mkTree = mkTopLevelCondTree defaultSubLib mkLib
                         mkLib v bi = mempty{C.libVisibility = v, C.libBuildInfo = bi}
-                     in map (second mkTree) subLibraries
+                     in mkTree <$> Map.fromList subLibraries
                 , C.condForeignLibs =
                     let mkTree = mkTopLevelCondTree (mkLib defaultTopLevelBuildInfo) (const mkLib)
                         mkLib bi = mempty{C.foreignLibBuildInfo = bi}
-                     in map (second mkTree) foreignLibraries
+                     in mkTree <$> Map.fromList foreignLibraries
                 , C.condExecutables =
                     let mkTree = mkTopLevelCondTree defaultExe (const mkExe)
                         mkExe bi = mempty{C.buildInfo = bi}
-                     in map (second mkTree) executables
+                     in mkTree <$> Map.fromList executables
                 , C.condTestSuites =
                     let mkTree = mkTopLevelCondTree defaultTest (const mkTest)
                         mkTest bi = mempty{C.testBuildInfo = bi}
-                     in map (second mkTree) testSuites
+                     in mkTree <$> Map.fromList testSuites
                 , C.condBenchmarks =
                     let mkTree = mkTopLevelCondTree defaultBenchmark (const mkBench)
                         mkBench bi = mempty{C.benchmarkBuildInfo = bi}
-                     in map (second mkTree) benchmarks
+                     in mkTree <$> Map.fromList benchmarks
                 }
           }
       pkgCheckErrors =
@@ -632,7 +631,7 @@ exAvSrcPkg ex =
               { C.otherExtensions = exts
               , C.defaultLanguage = mlang
               , C.buildToolDepends =
-                  [ C.ExeDependency (C.mkPackageName p) (C.mkUnqualComponentName e) vr
+                  [ C.ExeDependency (C.mkPackageName p) (C.mkComponentNameOf e) vr
                   | (p, e, vr) <- buildTools
                   ]
               , C.buildTools =
@@ -690,10 +689,10 @@ exAvSrcPkg ex =
        in ((p, C.LMainLibName, mkVersionRange v1 v2) : directDeps, flaggedDeps)
     splitDeps (ExSubLibAny p lib : deps) =
       let (directDeps, flaggedDeps) = splitDeps deps
-       in ((p, C.LSubLibName (C.mkUnqualComponentName lib), C.anyVersion) : directDeps, flaggedDeps)
+       in ((p, C.LSubLibName (C.mkComponentNameOf lib), C.anyVersion) : directDeps, flaggedDeps)
     splitDeps (ExSubLibFix p lib v : deps) =
       let (directDeps, flaggedDeps) = splitDeps deps
-       in ((p, C.LSubLibName (C.mkUnqualComponentName lib), C.thisVersion $ mkSimpleVersion v) : directDeps, flaggedDeps)
+       in ((p, C.LSubLibName (C.mkComponentNameOf lib), C.thisVersion $ mkSimpleVersion v) : directDeps, flaggedDeps)
     splitDeps (ExFlagged f a b : deps) =
       let (directDeps, flaggedDeps) = splitDeps deps
        in (directDeps, (f, a, b) : flaggedDeps)

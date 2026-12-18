@@ -89,6 +89,7 @@ instance NoThunks ModuleName
 instance NoThunks OS
 instance NoThunks PackageDescription
 instance NoThunks PackageFlag
+instance NoThunks PackageHeader
 instance NoThunks PackageIdentifier
 instance NoThunks PackageName
 instance NoThunks LegacyExeDependency
@@ -112,6 +113,7 @@ instance NoThunks TestSuite
 instance NoThunks TestSuiteInterface
 instance NoThunks TestType
 instance NoThunks UnqualComponentName
+instance NoThunks (ComponentNameOf k)
 instance NoThunks Version
 instance NoThunks VersionRange
 

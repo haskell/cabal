@@ -1,6 +1,6 @@
 GenericPackageDescription {
-  packageDescription =
-  PackageDescription {
+  gpdPackageHeader =
+  PackageHeader {
     specVersion = CabalSpecV2_0,
     package = PackageIdentifier {
       pkgName = PackageName
@@ -24,12 +24,6 @@ GenericPackageDescription {
     customFieldsPD = [],
     buildTypeRaw = Just Simple,
     setupBuildInfo = Nothing,
-    library = Nothing,
-    subLibraries = [],
-    executables = [],
-    foreignLibs = [],
-    testSuites = [],
-    benchmarks = [],
     dataFiles = [],
     dataDir = SymbolicPath ".",
     extraSrcFiles = [],
@@ -41,7 +35,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName "ElseIf"],
         reexportedModules = [],
@@ -111,83 +104,86 @@ GenericPackageDescription {
               mainLibSet],
           mixins = []}},
       condTreeComponents = []},
-  condSubLibraries = [
-    _×_
-      (UnqualComponentName "public")
-      CondNode {
-        condTreeData = Library {
-          libName = LSubLibName
-            (UnqualComponentName "public"),
-          exposedModules = [
-            ModuleName "ElseIf2"],
-          reexportedModules = [],
-          signatures = [],
-          libExposed = True,
-          libVisibility =
-          LibraryVisibilityPrivate,
-          libBuildInfo = BuildInfo {
-            buildable = True,
-            buildTools = [],
-            buildToolDepends = [],
-            cppOptions = [],
-            asmOptions = [],
-            cmmOptions = [],
-            ccOptions = [],
-            cxxOptions = [],
-            jsppOptions = [],
-            ldOptions = [],
-            hsc2hsOptions = [],
-            pkgconfigDepends = [],
-            frameworks = [],
-            extraFrameworkDirs = [],
-            asmSources = [],
-            cmmSources = [],
-            cSources = [],
-            cxxSources = [],
-            jsSources = [],
-            hsSourceDirs = [],
-            otherModules = [],
-            virtualModules = [],
-            autogenModules = [],
-            defaultLanguage = Just
-              Haskell2010,
-            otherLanguages = [],
-            defaultExtensions = [],
-            otherExtensions = [],
-            oldExtensions = [],
-            extraLibs = [],
-            extraLibsStatic = [],
-            extraGHCiLibs = [],
-            extraBundledLibs = [],
-            extraLibFlavours = [],
-            extraDynLibFlavours = [],
-            extraLibDirs = [],
-            extraLibDirsStatic = [],
-            includeDirs = [],
-            includes = [],
-            autogenIncludes = [],
-            installIncludes = [],
-            options = PerCompilerFlavor
-              []
-              [],
-            profOptions = PerCompilerFlavor
-              []
-              [],
-            sharedOptions =
-            PerCompilerFlavor [] [],
-            profSharedOptions =
-            PerCompilerFlavor [] [],
-            staticOptions =
-            PerCompilerFlavor [] [],
-            customFieldsBI = [],
-            targetBuildDepends = [
-              Dependency
-                (PackageName "base")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet],
-            mixins = []}},
-        condTreeComponents = []}],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [],
-  condBenchmarks = []}
+  condSubLibraries = Map.fromList
+    [
+      _×_
+        (UnqualComponentName "public")
+        CondNode {
+          condTreeData = Library {
+            exposedModules = [
+              ModuleName "ElseIf2"],
+            reexportedModules = [],
+            signatures = [],
+            libExposed = True,
+            libVisibility =
+            LibraryVisibilityPrivate,
+            libBuildInfo = BuildInfo {
+              buildable = True,
+              buildTools = [],
+              buildToolDepends = [],
+              cppOptions = [],
+              asmOptions = [],
+              cmmOptions = [],
+              ccOptions = [],
+              cxxOptions = [],
+              jsppOptions = [],
+              ldOptions = [],
+              hsc2hsOptions = [],
+              pkgconfigDepends = [],
+              frameworks = [],
+              extraFrameworkDirs = [],
+              asmSources = [],
+              cmmSources = [],
+              cSources = [],
+              cxxSources = [],
+              jsSources = [],
+              hsSourceDirs = [],
+              otherModules = [],
+              virtualModules = [],
+              autogenModules = [],
+              defaultLanguage = Just
+                Haskell2010,
+              otherLanguages = [],
+              defaultExtensions = [],
+              otherExtensions = [],
+              oldExtensions = [],
+              extraLibs = [],
+              extraLibsStatic = [],
+              extraGHCiLibs = [],
+              extraBundledLibs = [],
+              extraLibFlavours = [],
+              extraDynLibFlavours = [],
+              extraLibDirs = [],
+              extraLibDirsStatic = [],
+              includeDirs = [],
+              includes = [],
+              autogenIncludes = [],
+              installIncludes = [],
+              options = PerCompilerFlavor
+                []
+                [],
+              profOptions = PerCompilerFlavor
+                []
+                [],
+              sharedOptions =
+              PerCompilerFlavor [] [],
+              profSharedOptions =
+              PerCompilerFlavor [] [],
+              staticOptions =
+              PerCompilerFlavor [] [],
+              customFieldsBI = [],
+              targetBuildDepends = [
+                Dependency
+                  (PackageName "base")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet],
+              mixins = []}},
+          condTreeComponents = []}],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [],
+  condTestSuites = Map.fromList
+    [],
+  condBenchmarks = Map.fromList
+    []}

@@ -24,7 +24,6 @@ import Distribution.System
 import Distribution.Types.BuildInfo
 import Distribution.Types.ForeignLibOption
 import Distribution.Types.ForeignLibType
-import Distribution.Types.UnqualComponentName
 import Distribution.Utils.Path
 import Distribution.Version
 
@@ -38,9 +37,7 @@ import qualified Distribution.Types.BuildInfo.Lens as L
 -- | A foreign library stanza is like a library stanza, except that
 -- the built code is intended for consumption by a non-Haskell client.
 data ForeignLib = ForeignLib
-  { foreignLibName :: UnqualComponentName
-  -- ^ Name of the foreign library
-  , foreignLibType :: ForeignLibType
+  { foreignLibType :: ForeignLibType
   -- ^ What kind of foreign library is this (static or dynamic).
   , foreignLibOptions :: [ForeignLibOption]
   -- ^ What options apply to this foreign library (e.g., are we
@@ -141,8 +138,7 @@ instance NFData ForeignLib
 instance Semigroup ForeignLib where
   a <> b =
     ForeignLib
-      { foreignLibName = combineNames a b foreignLibName "foreign library"
-      , foreignLibType = combine foreignLibType
+      { foreignLibType = combine foreignLibType
       , foreignLibOptions = combine foreignLibOptions
       , foreignLibBuildInfo = combine foreignLibBuildInfo
       , foreignLibVersionInfo = chooseLast foreignLibVersionInfo
@@ -157,8 +153,7 @@ instance Semigroup ForeignLib where
 instance Monoid ForeignLib where
   mempty =
     ForeignLib
-      { foreignLibName = mempty
-      , foreignLibType = ForeignLibTypeUnknown
+      { foreignLibType = ForeignLibTypeUnknown
       , foreignLibOptions = []
       , foreignLibBuildInfo = mempty
       , foreignLibVersionInfo = Nothing

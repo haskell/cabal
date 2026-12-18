@@ -40,7 +40,7 @@ import Distribution.Version
 import qualified Distribution.Simple.Build.Macros.Z as Z
 
 -- | The contents of the @cabal_macros.h@ for the given configured package.
-generateCabalMacrosHeader :: PackageDescription -> LocalBuildInfo -> ComponentLocalBuildInfo -> String
+generateCabalMacrosHeader :: PackageHeader -> LocalBuildInfo -> ComponentLocalBuildInfo -> String
 generateCabalMacrosHeader pkg_descr lbi clbi =
   Z.render
     Z.Z

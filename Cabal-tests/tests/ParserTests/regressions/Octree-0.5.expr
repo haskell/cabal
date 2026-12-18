@@ -1,6 +1,6 @@
 GenericPackageDescription {
-  packageDescription =
-  PackageDescription {
+  gpdPackageHeader =
+  PackageHeader {
     specVersion = CabalSpecV1_8,
     package = PackageIdentifier {
       pkgName = PackageName "Octree",
@@ -56,12 +56,6 @@ GenericPackageDescription {
     customFieldsPD = [],
     buildTypeRaw = Just Simple,
     setupBuildInfo = Nothing,
-    library = Nothing,
-    subLibraries = [],
-    executables = [],
-    foreignLibs = [],
-    testSuites = [],
-    benchmarks = [],
     dataFiles = [],
     dataDir = SymbolicPath ".",
     extraSrcFiles = [],
@@ -73,7 +67,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName "Data.Octree"],
         reexportedModules = [],
@@ -160,184 +153,185 @@ GenericPackageDescription {
               mainLibSet],
           mixins = []}},
       condTreeComponents = []},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [],
-  condTestSuites = [
-    _×_
-      (UnqualComponentName
-        "test_Octree")
-      CondNode {
-        condTreeData = TestSuite {
-          testName = UnqualComponentName
-            "",
-          testInterface = TestSuiteExeV10
-            (mkVersion [1, 0])
-            (SymbolicPath
-              "tests/test_Octree.hs"),
-          testBuildInfo = BuildInfo {
-            buildable = True,
-            buildTools = [],
-            buildToolDepends = [],
-            cppOptions = [],
-            asmOptions = [],
-            cmmOptions = [],
-            ccOptions = [],
-            cxxOptions = [],
-            jsppOptions = [],
-            ldOptions = [],
-            hsc2hsOptions = [],
-            pkgconfigDepends = [],
-            frameworks = [],
-            extraFrameworkDirs = [],
-            asmSources = [],
-            cmmSources = [],
-            cSources = [],
-            cxxSources = [],
-            jsSources = [],
-            hsSourceDirs = [],
-            otherModules = [],
-            virtualModules = [],
-            autogenModules = [],
-            defaultLanguage = Nothing,
-            otherLanguages = [],
-            defaultExtensions = [],
-            otherExtensions = [],
-            oldExtensions = [],
-            extraLibs = [],
-            extraLibsStatic = [],
-            extraGHCiLibs = [],
-            extraBundledLibs = [],
-            extraLibFlavours = [],
-            extraDynLibFlavours = [],
-            extraLibDirs = [],
-            extraLibDirsStatic = [],
-            includeDirs = [],
-            includes = [],
-            autogenIncludes = [],
-            installIncludes = [],
-            options = PerCompilerFlavor
-              []
-              [],
-            profOptions = PerCompilerFlavor
-              []
-              [],
-            sharedOptions =
-            PerCompilerFlavor [] [],
-            profSharedOptions =
-            PerCompilerFlavor [] [],
-            staticOptions =
-            PerCompilerFlavor [] [],
-            customFieldsBI = [],
-            targetBuildDepends = [
-              Dependency
-                (PackageName "base")
-                (IntersectVersionRanges
+  condSubLibraries = Map.fromList
+    [],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [],
+  condTestSuites = Map.fromList
+    [
+      _×_
+        (UnqualComponentName "readme")
+        CondNode {
+          condTreeData = TestSuite {
+            testInterface = TestSuiteExeV10
+              (mkVersion [1, 0])
+              (SymbolicPath "README.lhs"),
+            testBuildInfo = BuildInfo {
+              buildable = True,
+              buildTools = [],
+              buildToolDepends = [],
+              cppOptions = [],
+              asmOptions = [],
+              cmmOptions = [],
+              ccOptions = [],
+              cxxOptions = [],
+              jsppOptions = [],
+              ldOptions = [],
+              hsc2hsOptions = [],
+              pkgconfigDepends = [],
+              frameworks = [],
+              extraFrameworkDirs = [],
+              asmSources = [],
+              cmmSources = [],
+              cSources = [],
+              cxxSources = [],
+              jsSources = [],
+              hsSourceDirs = [],
+              otherModules = [],
+              virtualModules = [],
+              autogenModules = [],
+              defaultLanguage = Nothing,
+              otherLanguages = [],
+              defaultExtensions = [],
+              otherExtensions = [],
+              oldExtensions = [],
+              extraLibs = [],
+              extraLibsStatic = [],
+              extraGHCiLibs = [],
+              extraBundledLibs = [],
+              extraLibFlavours = [],
+              extraDynLibFlavours = [],
+              extraLibDirs = [],
+              extraLibDirsStatic = [],
+              includeDirs = [],
+              includes = [],
+              autogenIncludes = [],
+              installIncludes = [],
+              options = PerCompilerFlavor
+                ["-pgmL", "markdown-unlit"]
+                [],
+              profOptions = PerCompilerFlavor
+                []
+                [],
+              sharedOptions =
+              PerCompilerFlavor [] [],
+              profSharedOptions =
+              PerCompilerFlavor [] [],
+              staticOptions =
+              PerCompilerFlavor [] [],
+              customFieldsBI = [],
+              targetBuildDepends = [
+                Dependency
+                  (PackageName "base")
+                  (IntersectVersionRanges
+                    (OrLaterVersion
+                      (mkVersion [4, 0]))
+                    (EarlierVersion
+                      (mkVersion [4, 7])))
+                  mainLibSet,
+                Dependency
+                  (PackageName "AC-Vector")
                   (OrLaterVersion
-                    (mkVersion [4, 0]))
-                  (EarlierVersion
-                    (mkVersion [4, 7])))
-                mainLibSet,
-              Dependency
-                (PackageName "AC-Vector")
-                (OrLaterVersion
-                  (mkVersion [2, 3, 0]))
-                mainLibSet,
-              Dependency
-                (PackageName "QuickCheck")
-                (OrLaterVersion
-                  (mkVersion [2, 4, 0]))
-                mainLibSet],
-            mixins = []},
-          testCodeGenerators = []},
-        condTreeComponents = []},
-    _×_
-      (UnqualComponentName "readme")
-      CondNode {
-        condTreeData = TestSuite {
-          testName = UnqualComponentName
-            "",
-          testInterface = TestSuiteExeV10
-            (mkVersion [1, 0])
-            (SymbolicPath "README.lhs"),
-          testBuildInfo = BuildInfo {
-            buildable = True,
-            buildTools = [],
-            buildToolDepends = [],
-            cppOptions = [],
-            asmOptions = [],
-            cmmOptions = [],
-            ccOptions = [],
-            cxxOptions = [],
-            jsppOptions = [],
-            ldOptions = [],
-            hsc2hsOptions = [],
-            pkgconfigDepends = [],
-            frameworks = [],
-            extraFrameworkDirs = [],
-            asmSources = [],
-            cmmSources = [],
-            cSources = [],
-            cxxSources = [],
-            jsSources = [],
-            hsSourceDirs = [],
-            otherModules = [],
-            virtualModules = [],
-            autogenModules = [],
-            defaultLanguage = Nothing,
-            otherLanguages = [],
-            defaultExtensions = [],
-            otherExtensions = [],
-            oldExtensions = [],
-            extraLibs = [],
-            extraLibsStatic = [],
-            extraGHCiLibs = [],
-            extraBundledLibs = [],
-            extraLibFlavours = [],
-            extraDynLibFlavours = [],
-            extraLibDirs = [],
-            extraLibDirsStatic = [],
-            includeDirs = [],
-            includes = [],
-            autogenIncludes = [],
-            installIncludes = [],
-            options = PerCompilerFlavor
-              ["-pgmL", "markdown-unlit"]
-              [],
-            profOptions = PerCompilerFlavor
-              []
-              [],
-            sharedOptions =
-            PerCompilerFlavor [] [],
-            profSharedOptions =
-            PerCompilerFlavor [] [],
-            staticOptions =
-            PerCompilerFlavor [] [],
-            customFieldsBI = [],
-            targetBuildDepends = [
-              Dependency
-                (PackageName "base")
-                (IntersectVersionRanges
+                    (mkVersion [2, 3, 0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "QuickCheck")
                   (OrLaterVersion
-                    (mkVersion [4, 0]))
-                  (EarlierVersion
-                    (mkVersion [4, 7])))
-                mainLibSet,
-              Dependency
-                (PackageName "AC-Vector")
-                (OrLaterVersion
-                  (mkVersion [2, 3, 0]))
-                mainLibSet,
-              Dependency
-                (PackageName "QuickCheck")
-                (OrLaterVersion
-                  (mkVersion [2, 4, 0]))
-                mainLibSet,
-              Dependency
-                (PackageName "markdown-unlit")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet],
-            mixins = []},
-          testCodeGenerators = []},
-        condTreeComponents = []}],
-  condBenchmarks = []}
+                    (mkVersion [2, 4, 0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "markdown-unlit")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet],
+              mixins = []},
+            testCodeGenerators = []},
+          condTreeComponents = []},
+      _×_
+        (UnqualComponentName
+          "test_Octree")
+        CondNode {
+          condTreeData = TestSuite {
+            testInterface = TestSuiteExeV10
+              (mkVersion [1, 0])
+              (SymbolicPath
+                "tests/test_Octree.hs"),
+            testBuildInfo = BuildInfo {
+              buildable = True,
+              buildTools = [],
+              buildToolDepends = [],
+              cppOptions = [],
+              asmOptions = [],
+              cmmOptions = [],
+              ccOptions = [],
+              cxxOptions = [],
+              jsppOptions = [],
+              ldOptions = [],
+              hsc2hsOptions = [],
+              pkgconfigDepends = [],
+              frameworks = [],
+              extraFrameworkDirs = [],
+              asmSources = [],
+              cmmSources = [],
+              cSources = [],
+              cxxSources = [],
+              jsSources = [],
+              hsSourceDirs = [],
+              otherModules = [],
+              virtualModules = [],
+              autogenModules = [],
+              defaultLanguage = Nothing,
+              otherLanguages = [],
+              defaultExtensions = [],
+              otherExtensions = [],
+              oldExtensions = [],
+              extraLibs = [],
+              extraLibsStatic = [],
+              extraGHCiLibs = [],
+              extraBundledLibs = [],
+              extraLibFlavours = [],
+              extraDynLibFlavours = [],
+              extraLibDirs = [],
+              extraLibDirsStatic = [],
+              includeDirs = [],
+              includes = [],
+              autogenIncludes = [],
+              installIncludes = [],
+              options = PerCompilerFlavor
+                []
+                [],
+              profOptions = PerCompilerFlavor
+                []
+                [],
+              sharedOptions =
+              PerCompilerFlavor [] [],
+              profSharedOptions =
+              PerCompilerFlavor [] [],
+              staticOptions =
+              PerCompilerFlavor [] [],
+              customFieldsBI = [],
+              targetBuildDepends = [
+                Dependency
+                  (PackageName "base")
+                  (IntersectVersionRanges
+                    (OrLaterVersion
+                      (mkVersion [4, 0]))
+                    (EarlierVersion
+                      (mkVersion [4, 7])))
+                  mainLibSet,
+                Dependency
+                  (PackageName "AC-Vector")
+                  (OrLaterVersion
+                    (mkVersion [2, 3, 0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "QuickCheck")
+                  (OrLaterVersion
+                    (mkVersion [2, 4, 0]))
+                  mainLibSet],
+              mixins = []},
+            testCodeGenerators = []},
+          condTreeComponents = []}],
+  condBenchmarks = Map.fromList
+    []}
