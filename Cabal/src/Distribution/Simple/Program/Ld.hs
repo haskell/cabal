@@ -21,7 +21,8 @@ import Distribution.Simple.Flag
   )
 import Distribution.Simple.LocalBuildInfo (LocalBuildInfo (..), mbWorkDirLBI)
 import Distribution.Simple.Program.ResponseFile
-  ( withResponseFile
+  ( toolchainResponseFileEncoding
+  , withResponseFile
   )
 import Distribution.Simple.Program.Run
   ( ProgramInvocation
@@ -100,7 +101,9 @@ combineObjectFiles verbosity lbi ldProg target files = do
 
   if oldVersionManualOverride || responseArgumentsNotSupported
     then run $ multiStageProgramInvocation simple (initial, middle, final) (map getSymbolicPath files)
-    else withResponseFile verbosity defaultTempFileOptions "ld.rsp" Nothing (map getSymbolicPath files) $
-      \path -> runProgramInvocation verbosity $ invokeWithResponseFile path
+    else do
+      encoding <- toolchainResponseFileEncoding (compiler lbi)
+      withResponseFile verbosity defaultTempFileOptions "ld.rsp" encoding (map getSymbolicPath files) $
+        \path -> runProgramInvocation verbosity $ invokeWithResponseFile path
   where
     tmpfile = target <.> "tmp" -- perhaps should use a proper temp file

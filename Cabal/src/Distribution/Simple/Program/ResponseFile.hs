@@ -7,15 +7,35 @@
 --
 -- Maintainer  :  cabal-devel@haskell.org
 -- Created     :  23 July 2017
-module Distribution.Simple.Program.ResponseFile (withResponseFile) where
+module Distribution.Simple.Program.ResponseFile
+  ( withResponseFile
+  , toolchainResponseFileEncoding
+  ) where
 
-import System.IO (TextEncoding, hClose, hPutStr, hSetEncoding)
+import GHC.IO.Encoding (getFileSystemEncoding)
+import System.IO (TextEncoding, hClose, hPutStr, hSetEncoding, utf8)
 import Prelude ()
 
 import Distribution.Compat.Prelude
+import Distribution.Compiler (CompilerFlavor (GHC))
+import Distribution.Simple.Compiler (Compiler, compilerCompatVersion)
 import Distribution.Simple.Utils (TempFileOptions, debug, withTempFileEx)
+import Distribution.System (OS (Windows), buildOS)
 import Distribution.Utils.Path
 import Distribution.Verbosity
+import Distribution.Version (mkVersion)
+
+-- | The encoding the @ar@ and @ld@ of a GHC toolchain read a response file in.
+--
+-- On Windows, the LLVM tools that GHC ships since 9.4 read UTF-8 whatever the
+-- code page is, and the older GNU tools read the code page ('Nothing').
+-- Elsewhere the tools take the bytes as they are, and the file system encoding
+-- turns a file name back into those bytes.
+toolchainResponseFileEncoding :: Compiler -> IO (Maybe TextEncoding)
+toolchainResponseFileEncoding comp
+  | buildOS /= Windows = Just <$> getFileSystemEncoding
+  | compilerCompatVersion GHC comp >= Just (mkVersion [9, 4]) = pure (Just utf8)
+  | otherwise = pure Nothing
 
 withResponseFile
   :: Verbosity
