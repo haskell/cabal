@@ -504,6 +504,17 @@ them when they no longer apply:
 [label-one]: https://github.com/haskell/cabal/pulls?q=is%3Apr+is%3Aopen+label%3A%22%3Aone%3A+more+approval+needed%22
 
 
+### Give and take
+
+For each pull request you open, please review two others. Every pull request
+needs two approvals, so two reviews is what yours asks of other contributors.
+
+Good places to start are the pull requests [with no reviews yet][label-ghost]
+and those [needing one more approval][label-one]. You don't need to know the
+whole codebase to review. Following the QA notes to try a change out, or
+reading its documentation and changelog entry, helps too.
+
+
 ### Pull Requests & Issues
 
 A pull request *fixes* a problem that is *described* in an issue. Make sure to
