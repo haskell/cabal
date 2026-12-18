@@ -3140,8 +3140,10 @@ checkPackageProblems
   -> PackageDescription
   -> IO ()
 checkPackageProblems verbosity dir gpkg pkg = do
-  ioChecks <- checkPackageFiles verbosity pkg dir
-  let pureChecks = checkPackage gpkg
+  -- Only the checks that matter for building, the others would be dropped by
+  -- 'classEW' anyway and can be costly (#12545).
+  ioChecks <- checkPackageFilesForBuild pkg dir
+  let pureChecks = checkPackageForBuild gpkg
       (errors, warnings) =
         partitionEithers (M.mapMaybe classEW $ pureChecks ++ ioChecks)
   if null errors
