@@ -329,7 +329,7 @@ localComponentId lbi =
 -- | Extract the 'PackageIdentifier' of a 'LocalBuildInfo'.
 -- This is a "safe" use of 'localPkgDescr'
 localPackage :: LocalBuildInfo -> PackageId
-localPackage (LocalBuildInfo{localPkgDescr = pkg}) = package pkg
+localPackage (LocalBuildInfo{localPkgDescr = pkg}) = package (packageHeader pkg)
 
 -- | Extract the 'UnitId' from the library component of a
 -- 'LocalBuildInfo' if it exists, or make a fake unit ID based on
@@ -361,7 +361,7 @@ mkTargetInfo pkg_descr _lbi clbi =
     , -- NB: @pkg_descr@, not @localPkgDescr lbi@!
       targetComponent =
         getComponent
-          pkg_descr
+          (packageComponents pkg_descr)
           (componentLocalName clbi)
     }
 

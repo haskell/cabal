@@ -145,16 +145,16 @@ build numJobs verbHandles pkg_descr pbci = do
         -- The implementation below means we will get 'Nothing' when the
         -- current component is a 'detailed-0.9' test-suite, which is fine
         -- as nothing can depend on a test-suite.
-        Just revDepComp <- [lookupComponent pkg_descr $ componentLocalName revDepCLBI]
+        Just revDepComp <- [lookupComponent (packageComponents pkg_descr) $ componentLocalName revDepCLBI]
         ]
 
       defaultGhcWay = compilerBuildWay (buildCompiler pbci)
       wantedModBuildWays = case comp of
-        CLib _ -> wantedLibWays isIndef
-        CFLib fl -> [wantedFLibWay (withDynFLib fl)]
-        CExe _ -> [wantedExeWay]
-        CTest _ -> [wantedExeWay]
-        CBench _ -> [wantedExeWay]
+        CLib _ _ -> wantedLibWays isIndef
+        CFLib _ fl -> [wantedFLibWay (withDynFLib fl)]
+        CExe _ _ -> [wantedExeWay]
+        CTest _ _ -> [wantedExeWay]
+        CBench _ _ -> [wantedExeWay]
       finalModBuildWays =
         wantedModBuildWays
           ++ [defaultGhcWay | doingTH && defaultGhcWay `notElem` wantedModBuildWays]
@@ -165,11 +165,11 @@ build numJobs verbHandles pkg_descr pbci = do
   -- We need a separate build and link phase, and C sources must be compiled
   -- after Haskell modules, because C sources may depend on stub headers
   -- generated from compiling Haskell modules (#842, #3294).
-  (mbMainFile, inputModules) <- componentInputs buildTargetDir verbHandles pkg_descr pbci
+  (mbMainFile, inputModules) <- componentInputs buildTargetDir verbHandles (PD.packageHeader pkg_descr) pbci
   let (hsMainFile, nonHsMainFile) =
         case mbMainFile of
           Just mainFile
-            | PD.package pkg_descr == fakePackageId
+            | PD.package (PD.packageHeader pkg_descr) == fakePackageId
                 || isHaskell (getSymbolicPath mainFile) ->
                 (Just mainFile, Nothing)
             | otherwise ->

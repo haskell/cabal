@@ -1,3 +1,5 @@
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -freduction-depth=0 #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 module Data.TreeDiff.Instances.Cabal () where
@@ -62,30 +64,22 @@ instance ToExpr a => ToExpr (InstallDirs a)
 instance ToExpr GenericPackageDescription where
   toExpr
     ( GenericPackageDescription
-      { packageDescription
+      { gpdPackageHeader
       , gpdScannedVersion
       , genPackageFlags
-      , condLibrary
-      , condSubLibraries
-      , condForeignLibs
-      , condExecutables
-      , condTestSuites
-      , condBenchmarks
+      , gpdComponents
       }
     ) = Rec
           "GenericPackageDescription"
           ( OMap.fromList
-              [ ("packageDescription", toExpr packageDescription)
+              [ ("gpdPackageHeader", toExpr gpdPackageHeader)
               , ("gpdScannedVersion", toExpr gpdScannedVersion)
               , ("genPackageFlags", toExpr genPackageFlags)
-              , ("condLibrary", toExpr condLibrary)
-              , ("condSubLibraries", toExpr condSubLibraries)
-              , ("condForeignLibs", toExpr condForeignLibs)
-              , ("condExecutables", toExpr condExecutables)
-              , ("condTestSuites", toExpr condTestSuites)
-              , ("condBenchmarks", toExpr condBenchmarks)
+              , ("gpdComponents", toExpr gpdComponents)
               ]
           )
+
+instance ForAllComponents ToExpr f => ToExpr (PackageComponents f)
 
 instance (ToExpr ann) => ToExpr (Comment ann)
 instance (ToExpr ann) => ToExpr (WithComments ann)
@@ -135,6 +129,7 @@ instance ToExpr OpenModule
 instance ToExpr OpenUnitId
 instance ToExpr OptimisationLevel
 instance ToExpr PackageDescription
+instance ToExpr PackageHeader
 instance ToExpr PackageFlag
 instance ToExpr PackageIdentifier
 instance ToExpr PackageName
@@ -158,6 +153,10 @@ instance ToExpr TestSuiteInterface
 instance ToExpr TestType
 instance ToExpr UnitId
 instance ToExpr UnqualComponentName
+
+-- | Transparent, so that typing component names does not change the goldens.
+instance ToExpr (ComponentNameOf k) where
+  toExpr = toExpr . componentNameOfUnqual
 instance ToExpr VerbosityFlags
 instance ToExpr VerbosityFlag
 instance ToExpr VerbosityLevel
