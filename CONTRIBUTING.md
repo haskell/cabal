@@ -507,9 +507,9 @@ them when they no longer apply:
 ### Give and take
 
 We welcome pull requests but sorely need more reviews. Sadly, some pull requests
-sit unreviewed for ages and every one needs two approvals, so two reviews for
-each pull request you raise is fair. If you are short on time, pick small ones
-to review.  If not, we label those [with no reviews yet][label-ghost] or
+sit unreviewed for ages. Every one needs two approvals, so two reviews for each
+pull request you raise is fair. If you are short on time, pick small ones to
+review. Otherwise, start with those [with no reviews yet][label-ghost] or
 [needing one more approval][label-one]. You don't need to know the whole
 codebase. Trying a change out by its QA notes, or reading its documentation and
 changelog entry, helps too.
@@ -520,8 +520,9 @@ review, questioning and shortening what the LLM wrote and putting it in your own
 words.
 
 Documentation gets stale. Our user guide often explains the v2 commands and
-settings in terms of v1 behaviour so please check and flag sections of the guide
-that seem out-of-date when reviewing.
+settings in terms of v1 behaviour, so when reviewing, please check the sections
+of the guide a change touches and flag any that seem out of date to the author
+or in an issue.
 
 
 ### Pull Requests & Issues
