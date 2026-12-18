@@ -1,0 +1,11 @@
+cabal-version: 3.0
+name: pkg
+version: 0.1
+build-type: Simple
+
+test-suite pkg-test
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  hs-source-dirs: test
+  build-depends: base
+  default-language: Haskell2010
