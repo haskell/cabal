@@ -1,7 +1,7 @@
 ---
 synopsis: Write the response files of ar and ld in the encoding the tools read
 packages: [Cabal]
-prs: 0
+prs: 12780
 issues: 12769
 ---
 
