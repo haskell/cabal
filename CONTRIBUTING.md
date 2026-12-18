@@ -521,9 +521,22 @@ words.
 
 An LLM can help you review. Our [discussion of AI-assisted reviews][ai-reviews]
 covers some options, including [GlaHiCo][glahico], our port of the tool used to
-review GHC merge requests. If you post a generated review, check its findings
-first and put it inside `<details>` tags so that it does not flood the review
-thread.
+review GHC merge requests. GlaHiCo uses your own LLM tokens and by default posts
+its review outside the pull request, so you will need to link to that review.
+Other tools post their reviews in the pull request threads. With those, check
+the findings, summarise them and put the lengthy detail inside `<details>` tags,
+like this:
+
+```markdown
+The parser change looks right, but two of the findings below need a fix.
+
+<details>
+<summary>LLM review findings</summary>
+
+The lengthy generated text goes here.
+
+</details>
+```
 
 [ai-reviews]: https://github.com/haskell/cabal/discussions/12461
 [glahico]: https://github.com/cabalism/GlaHiCo
