@@ -15,7 +15,7 @@ import Distribution.Fields                         (pwarning)
 import Distribution.Fields.Parser                  (readFieldsConcrete')
 import Distribution.PackageDescription
   ( GenericPackageDescription
-  , packageDescription
+  , gpdPackageHeader
   , gpdScannedVersion
   , genPackageFlags
   , condLibrary
@@ -328,7 +328,7 @@ formatRoundTripTest fp = testCase "roundtrip" $ do
                 ]
 #endif
     sequence_
-      [ checkField packageDescription
+      [ checkField gpdPackageHeader
       , checkField gpdScannedVersion
       , checkField genPackageFlags
       , checkField condLibrary

@@ -22,6 +22,8 @@ module Distribution.Client.InstallSymlink
 import Distribution.Client.Compat.Prelude hiding (ioError)
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Client.InstallPlan (InstallPlan)
 import qualified Distribution.Client.InstallPlan as InstallPlan
 import Distribution.Client.Setup
@@ -65,7 +67,6 @@ import Distribution.System
 import Distribution.Types.DependencySatisfaction
   ( DependencySatisfaction (..)
   )
-import Distribution.Types.UnqualComponentName
 
 import System.Directory
   ( canonicalizePath
@@ -125,7 +126,7 @@ symlinkBinaries
   -> InstallFlags
   -> InstallPlan
   -> BuildOutcomes
-  -> IO [(PackageIdentifier, UnqualComponentName, FilePath)]
+  -> IO [(PackageIdentifier, ExecutableName, FilePath)]
 symlinkBinaries
   platform
   comp
@@ -170,7 +171,7 @@ symlinkBinaries
                       -- This is a bit dodgy; probably won't work for Backpack packages
                       ipid = installedUnitId rpkg
                       publicExeName = PackageDescription.exeName exe
-                      privateExeName = prefix ++ unUnqualComponentName publicExeName ++ suffix
+                      privateExeName = prefix ++ unComponentNameOf publicExeName ++ suffix
                       prefix = substTemplate pkgid ipid prefixTemplate
                       suffix = substTemplate pkgid ipid suffixTemplate
                 ]

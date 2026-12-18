@@ -18,7 +18,7 @@ import GHC.Generics                    (Generic)
 import System.Environment              (getArgs)
 import System.Exit                     (exitFailure)
 
-import Distribution.PackageDescription.FieldGrammar (buildInfoFieldGrammar, packageDescriptionFieldGrammar, testSuiteFieldGrammar)
+import Distribution.PackageDescription.FieldGrammar (buildInfoFieldGrammar, packageHeaderFieldGrammar, testSuiteFieldGrammar)
 
 import qualified Data.Map.Strict  as Map
 import qualified Text.PrettyPrint as PP
@@ -45,7 +45,7 @@ main = do
             run <- Z.parseAndCompileTemplateIO tmpl
             contents <- run $ Z
                 { zBuildInfoFields          = fromReference buildInfoFieldGrammar
-                , zPackageDescriptionFields = fromReference packageDescriptionFieldGrammar
+                , zPackageDescriptionFields = fromReference packageHeaderFieldGrammar
                 , zTestSuiteFields          = fromReference $ testSuiteFieldGrammar // buildInfoFieldGrammar
                 , zProductions              =
                     [ zproduction "hs-string"       reHsString

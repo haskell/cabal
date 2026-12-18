@@ -10,11 +10,11 @@ import Prelude ()
 import Distribution.Types.Benchmark (Benchmark)
 import Distribution.Types.BenchmarkInterface (BenchmarkInterface)
 import Distribution.Types.BuildInfo (BuildInfo)
-import Distribution.Types.UnqualComponentName (UnqualComponentName)
+import Distribution.Types.ComponentNameOf (BenchmarkName)
 
 import qualified Distribution.Types.Benchmark as T
 
-benchmarkName :: Lens' Benchmark UnqualComponentName
+benchmarkName :: Lens' Benchmark BenchmarkName
 benchmarkName f s = fmap (\x -> s{T.benchmarkName = x}) (f (T.benchmarkName s))
 {-# INLINE benchmarkName #-}
 
@@ -25,3 +25,6 @@ benchmarkInterface f s = fmap (\x -> s{T.benchmarkInterface = x}) (f (T.benchmar
 benchmarkBuildInfo :: Lens' Benchmark BuildInfo
 benchmarkBuildInfo f s = fmap (\x -> s{T.benchmarkBuildInfo = x}) (f (T.benchmarkBuildInfo s))
 {-# INLINE benchmarkBuildInfo #-}
+
+class HasBenchmarks a where
+  traverseBenchmarks :: Traversal' a Benchmark

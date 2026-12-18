@@ -65,7 +65,7 @@ import qualified Distribution.Types.BuildInfo.Lens as L
 import qualified Distribution.Types.Executable.Lens as L
 import qualified Distribution.Types.ForeignLib.Lens as L
 import qualified Distribution.Types.GenericPackageDescription.Lens as L
-import qualified Distribution.Types.PackageDescription.Lens as L
+import qualified Distribution.Types.PackageHeader.Lens as L
 import qualified Distribution.Types.SetupBuildInfo.Lens as L
 import qualified Text.Parsec as P
 
@@ -186,7 +186,7 @@ parseGenericPackageDescription' scannedVer lexWarnings utf8WarnPos fs = do
   setCabalSpecVersion (Just specVer')
 
   -- Package description
-  pd <- parseFieldGrammar specVer fields packageDescriptionFieldGrammar
+  pd <- parseFieldGrammar specVer fields packageHeaderFieldGrammar
 
   -- Check that scanned and parsed versions match.
   unless (specVer == specVersion pd) $
@@ -201,7 +201,7 @@ parseGenericPackageDescription' scannedVer lexWarnings utf8WarnPos fs = do
   -- Sections
   let gpd =
         emptyGenericPackageDescription
-          & L.packageDescription .~ pd
+          & L.packageHeader .~ pd
   gpd1 <- view stateGpd <$> execStateT (goSections specVer sectionFields) (SectionS gpd Map.empty)
 
   let gpd2 = postProcessInternalDeps specVer gpd1
@@ -221,7 +221,7 @@ parseGenericPackageDescription' scannedVer lexWarnings utf8WarnPos fs = do
     newSyntaxVersion :: CabalSpecVersion
     newSyntaxVersion = CabalSpecV1_2
 
-    maybeWarnCabalVersion :: Syntax -> PackageDescription -> ParseResult src ()
+    maybeWarnCabalVersion :: Syntax -> PackageHeader -> ParseResult src ()
     maybeWarnCabalVersion syntax pkg
       | syntax == NewSyntax && specVersion pkg < newSyntaxVersion =
           parseWarning zeroPos PWTNewSyntax $
@@ -298,7 +298,7 @@ goSections specVer = traverse_ process
       -- TODO: check cabal-version
       | name == "library" = do
           commonStanzas <- use stateCommonStanzas
-          name' <- parseUnqualComponentName pos args
+          name' <- ComponentNameOf <$> parseUnqualComponentName pos args
           let name'' = LSubLibName name'
           lib <- lift $ parseCondTree' (libraryFieldGrammar name'') (libraryFromBuildInfo name'') commonStanzas fields
           -- TODO check duplicate name here?
@@ -308,7 +308,7 @@ goSections specVer = traverse_ process
       | name == "foreign-library" = do
           commonStanzas <- use stateCommonStanzas
           name' <- parseUnqualComponentName pos args
-          flib <- lift $ parseCondTree' (foreignLibFieldGrammar name') (fromBuildInfo' name') commonStanzas fields
+          flib <- lift $ parseCondTree' (foreignLibFieldGrammar (ComponentNameOf name')) (fromBuildInfo' name') commonStanzas fields
 
           let hasType ts = foreignLibType ts /= foreignLibType mempty
           unless (onAllBranches hasType flib) $
@@ -323,13 +323,13 @@ goSections specVer = traverse_ process
                   ]
 
           -- TODO check duplicate name here?
-          stateGpd . L.condForeignLibs %= snoc (name', flib)
+          stateGpd . L.condForeignLibs %= snoc (ComponentNameOf name', flib)
       | name == "executable" = do
           commonStanzas <- use stateCommonStanzas
           name' <- parseUnqualComponentName pos args
-          exe <- lift $ parseCondTree' (executableFieldGrammar name') (fromBuildInfo' name') commonStanzas fields
+          exe <- lift $ parseCondTree' (executableFieldGrammar (ComponentNameOf name')) (fromBuildInfo' name') commonStanzas fields
           -- TODO check duplicate name here?
-          stateGpd . L.condExecutables %= snoc (name', exe)
+          stateGpd . L.condExecutables %= snoc (ComponentNameOf name', exe)
       | name == "test-suite" = do
           commonStanzas <- use stateCommonStanzas
           name' <- parseUnqualComponentName pos args
@@ -357,7 +357,7 @@ goSections specVer = traverse_ process
                   ]
 
           -- TODO check duplicate name here?
-          stateGpd . L.condTestSuites %= snoc (name', testSuite)
+          stateGpd . L.condTestSuites %= snoc (ComponentNameOf name', testSuite)
       | name == "benchmark" = do
           commonStanzas <- use stateCommonStanzas
           name' <- parseUnqualComponentName pos args
@@ -385,7 +385,7 @@ goSections specVer = traverse_ process
                   ]
 
           -- TODO check duplicate name here?
-          stateGpd . L.condBenchmarks %= snoc (name', bench)
+          stateGpd . L.condBenchmarks %= snoc (ComponentNameOf name', bench)
       | name == "flag" = do
           name' <- parseNameBS pos args
           name'' <- lift $ runFieldParser' [pos] parsec specVer (fieldLineStreamFromBS name') `recoverWith` mkFlagName ""
@@ -394,7 +394,7 @@ goSections specVer = traverse_ process
           stateGpd . L.genPackageFlags %= snoc flag
       | name == "custom-setup" && null args = do
           sbi <- lift $ parseFields specVer fields (setupBInfoFieldGrammar False)
-          stateGpd . L.packageDescription . L.setupBuildInfo ?= sbi
+          stateGpd . L.packageHeader . L.setupBuildInfo ?= sbi
       | name == "source-repository" = do
           kind <- lift $ case args of
             [SecArgName spos secName] ->
@@ -407,7 +407,7 @@ goSections specVer = traverse_ process
               pure RepoHead
 
           sr <- lift $ parseFields specVer fields (sourceRepoFieldGrammar kind)
-          stateGpd . L.packageDescription . L.sourceRepos %= snoc sr
+          stateGpd . L.packageHeader . L.sourceRepos %= snoc sr
       | otherwise =
           lift $
             parseWarning pos PWTUnknownSection $
@@ -612,8 +612,8 @@ libraryFromBuildInfo n bi =
     }
 
 instance FromBuildInfo BuildInfo where fromBuildInfo' _ = id
-instance FromBuildInfo ForeignLib where fromBuildInfo' n bi = set L.foreignLibName n $ set L.buildInfo bi emptyForeignLib
-instance FromBuildInfo Executable where fromBuildInfo' n bi = set L.exeName n $ set L.buildInfo bi emptyExecutable
+instance FromBuildInfo ForeignLib where fromBuildInfo' n bi = set L.foreignLibName (ComponentNameOf n) $ set L.buildInfo bi emptyForeignLib
+instance FromBuildInfo Executable where fromBuildInfo' n bi = set L.exeName (ComponentNameOf n) $ set L.buildInfo bi emptyExecutable
 
 instance FromBuildInfo TestSuiteStanza where
   fromBuildInfo' _ bi = TestSuiteStanza Nothing Nothing Nothing bi []
@@ -754,7 +754,7 @@ checkForUndefinedFlags gpd = do
 -- Let us require it.
 checkForUndefinedCustomSetup :: GenericPackageDescription -> ParseResult src ()
 checkForUndefinedCustomSetup gpd = do
-  let pd = packageDescription gpd
+  let pd = gpdPackageHeader gpd
   let csv = specVersion pd
 
   when (buildType pd == Custom && isNothing (setupBuildInfo pd)) $
@@ -850,7 +850,7 @@ postProcessInternalDeps specVer gpd
             Nothing -> [dep]
             Just ln' -> [dep, Dependency pn vr ln']
       where
-        uqn = packageNameToUnqualComponentName pn
+        uqn = ComponentNameOf (packageNameToUnqualComponentName pn)
         dep = Dependency thisPn vr (NES.singleton (LSubLibName uqn))
     transformD d = [d]
 
@@ -859,13 +859,13 @@ postProcessInternalDeps specVer gpd
       | uqn `Set.member` internalLibs =
           mkMixin thisPn (LSubLibName uqn) incl
       where
-        uqn = packageNameToUnqualComponentName pn
+        uqn = ComponentNameOf (packageNameToUnqualComponentName pn)
     transformM m = m
 
     thisPn :: PackageName
-    thisPn = pkgName (package (packageDescription gpd))
+    thisPn = pkgName (package (gpdPackageHeader gpd))
 
-    internalLibs :: Set UnqualComponentName
+    internalLibs :: Set SubLibraryName
     internalLibs =
       Set.fromList
         [ n
@@ -971,10 +971,10 @@ parseHookedBuildInfo' lexWarnings fs = do
       | Map.null fields = pure Nothing
       | otherwise = Just <$> parseFieldGrammar cabalSpecLatest fields buildInfoFieldGrammar
 
-    parseExe :: (UnqualComponentName, Fields Position) -> ParseResult src (UnqualComponentName, BuildInfo)
+    parseExe :: (UnqualComponentName, Fields Position) -> ParseResult src (ExecutableName, BuildInfo)
     parseExe (n, fields) = do
       bi <- parseFieldGrammar cabalSpecLatest fields buildInfoFieldGrammar
-      pure (n, bi)
+      pure (ComponentNameOf n, bi)
 
     stanzas :: [Field Position] -> ParseResult src (Fields Position, [(UnqualComponentName, Fields Position)])
     stanzas fields = do

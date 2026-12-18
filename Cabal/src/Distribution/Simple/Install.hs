@@ -29,7 +29,6 @@ import Distribution.Types.ForeignLib
 import Distribution.Types.LocalBuildInfo
 import Distribution.Types.PackageDescription
 import Distribution.Types.TargetInfo
-import Distribution.Types.UnqualComponentName
 
 import Distribution.Package
 import Distribution.PackageDescription
@@ -169,7 +168,7 @@ copyPackage verbosity pkg_descr lbi distPref copydest = do
     i = interpretSymbolicPath mbWorkDir -- See Note [Symbolic paths] in Distribution.Utils.Path
 
   -- Install (package-global) data files
-  installDataFiles verbosity mbWorkDir pkg_descr $ makeSymbolicPath dataPref
+  installDataFiles verbosity mbWorkDir (packageHeader pkg_descr) $ makeSymbolicPath dataPref
 
   -- Install (package-global) Haddock files
   -- TODO: these should be done per-library
@@ -197,8 +196,8 @@ copyPackage verbosity pkg_descr lbi distPref copydest = do
     -- copy in htmlPref first.
     let haddockInterfaceFileSrc =
           haddockPref ForDevelopment distPref pkg_descr
-            </> makeRelativePathEx (haddockPath pkg_descr)
-        haddockInterfaceFileDest = interfacePref </> haddockPath pkg_descr
+            </> makeRelativePathEx (haddockPath (packageHeader pkg_descr))
+        haddockInterfaceFileDest = interfacePref </> haddockPath (packageHeader pkg_descr)
     -- We only generate the haddock interface file for libs, So if the
     -- package consists only of executables there will not be one:
     exists <- doesFileExist $ i haddockInterfaceFileSrc
@@ -209,7 +208,7 @@ copyPackage verbosity pkg_descr lbi distPref copydest = do
         (i haddockInterfaceFileSrc)
         haddockInterfaceFileDest
 
-  let lfiles = licenseFiles pkg_descr
+  let lfiles = licenseFiles (packageHeader pkg_descr)
   unless (null lfiles) $ do
     createDirectoryIfMissingVerbose verbosity True docPref
     for_ lfiles $ \lfile -> do
@@ -245,7 +244,7 @@ copyComponent verbosity pkg_descr lbi (CLib lib) clbi copydest = do
   installIncludeFiles verbosity (libBuildInfo lib) lbi clbi incPref
 
   case compilerFlavor (compiler lbi) of
-    GHC -> GHC.installLib verbosity lbi libPref dynlibPref bytecodeLibPref buildPref pkg_descr lib clbi
+    GHC -> GHC.installLib verbosity lbi libPref dynlibPref bytecodeLibPref buildPref (packageHeader pkg_descr) lib clbi
     _ ->
       dieWithException verbosity $ CompilerNotInstalled (compilerFlavor (compiler lbi))
 copyComponent verbosity pkg_descr lbi (CFLib flib) clbi copydest = do
@@ -255,7 +254,7 @@ copyComponent verbosity pkg_descr lbi (CFLib flib) clbi copydest = do
         } = absoluteComponentInstallDirs pkg_descr lbi (componentUnitId clbi) copydest
       buildPref = interpretSymbolicPathLBI lbi $ componentBuildDir lbi clbi
 
-  noticeNoWrap verbosity ("Installing foreign library " ++ unUnqualComponentName (foreignLibName flib) ++ " in " ++ flibPref)
+  noticeNoWrap verbosity ("Installing foreign library " ++ unComponentNameOf (foreignLibName flib) ++ " in " ++ flibPref)
   installIncludeFiles verbosity (foreignLibBuildInfo flib) lbi clbi incPref
 
   case compilerFlavor (compiler lbi) of
@@ -302,7 +301,7 @@ copyComponent _ _ _ (CTest _) _ _ = return ()
 installDataFiles
   :: Verbosity
   -> Maybe (SymbolicPath CWD (Dir Pkg))
-  -> PackageDescription
+  -> PackageHeader
   -> SymbolicPath Pkg (Dir DataDir)
   -> IO ()
 installDataFiles verbosity mbWorkDir pkg_descr destDataDir =

@@ -15,7 +15,7 @@ main = setupAndCabalTest $ do
         =<< setup' "configure" ["--enable-tests"]
     lbi <- getLocalBuildInfoM
     let gotTestSuite = head $ testSuites (localPkgDescr lbi)
-    assertEqual "testName"  (mkUnqualComponentName "dummy")
+    assertEqual "testName"  (mkComponentNameOf "dummy")
                             (testName gotTestSuite)
     assertEqual "testInterface" (TestSuiteExeV10 (mkVersion [1,0])
 #if MIN_VERSION_Cabal(3,11,0)
