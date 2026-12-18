@@ -984,7 +984,7 @@ assertOn isIn NeedleHaystack{..} (txFwd txNeedle -> needle) (txFwd txHaystack . 
                 then "\nin output:\n" ++ txBwd txHaystack output
                 else ""
       else
-        when (needle `isInfixOf` output) $
+        when (needle `isIn` output) $
           assertFailure $
             "unexpected:\n"
               ++ txBwd txNeedle needle
