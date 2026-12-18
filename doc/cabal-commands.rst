@@ -888,8 +888,13 @@ build are executed.
 .. option:: --only-dependencies
             --dependencies-only
 
-    Install only the dependencies necessary to build the given packages.
-    Not accepted by the ``repl`` command.
+    Build only the target dependencies. Only the ``build`` and ``install``
+    commands act on this option.
+
+    .. warning::
+
+        Of the other commands, some quietly ignore this option and others
+        reject it outright.
 
 .. tip::
 
