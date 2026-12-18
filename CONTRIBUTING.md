@@ -506,13 +506,31 @@ them when they no longer apply:
 
 ### Give and take
 
-For each pull request you open, please review two others. Every pull request
-needs two approvals, so two reviews is what yours asks of other contributors.
+We welcome pull requests but sorely need more reviews. Pull requests can sit
+unreviewed for ages. We even have automatically Mergify-applied labels to flag
+pull requests that are sitting neglected.
+
+Every pull request needs two approvals, so if you are able, two reviews for each
+raised pull request would be fair. If you are short on time, pick the smaller
+ones to review.
 
 Good places to start are the pull requests [with no reviews yet][label-ghost]
 and those [needing one more approval][label-one]. You don't need to know the
 whole codebase to review. Following the QA notes to try a change out, or
 reading its documentation and changelog entry, helps too.
+
+Before AI assistance, writing a pull request could take far longer than
+reviewing it. With an LLM, a first draft of either takes moments. The labour
+left is the same for author and reviewer. It is in understanding the code,
+understanding the review, shortening what the LLM wrote and writing it up in
+your own words.
+
+A lot of our documentation is a bit stale and some of it very stale, often
+explaining v2 in terms of v1 behaviour. If you find documentation that is wrong
+while working on your pull request, please update it there or in a separate pull
+request. Documentation-only changes are often easy to review. If you find a
+documentation problem while reviewing, please mention it to the pull request
+author or open another pull request or issue.
 
 
 ### Pull Requests & Issues
