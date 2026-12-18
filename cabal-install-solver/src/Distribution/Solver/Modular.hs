@@ -67,11 +67,10 @@ import Distribution.Solver.Types.SummarizedMessage
 import Distribution.Solver.Types.Variable ( Variable(..) )
 import Distribution.System
          ( Platform(..) )
-import Distribution.Simple.Setup
+import Distribution.Solver.Types.Settings
          ( BooleanFlag(..) )
-import Distribution.Simple.Utils
+import Distribution.Utils.Generic
     ( ordNubBy )
-import Distribution.Verbosity
 import Distribution.Solver.Modular.Message ( renderSummarizedMessage )
 
 -- | Ties the two worlds together: classic cabal-install vs. the modular
@@ -201,7 +200,7 @@ solve' sc cinfo idx pkgConfigDB pprefs gcs pns =
 
       in unlines ("Could not resolve dependencies:" : map renderSummarizedMessage (messages (toProgress (runSolver True sc'))))
 
-    printFullLog = solverVerbosity sc >= Verbose
+    printFullLog = verboseFailures sc
 
     messages :: Progress step fail done -> [step]
     messages = foldProgress (:) (const []) (const [])
@@ -342,7 +341,7 @@ finalErrorMsg sc failure =
           ++ showCS cm cs
           ++ flagSuggestion
         where
-          showCS = if solverVerbosity sc > Normal
+          showCS = if verboseFailures sc
                    then CS.showCSWithFrequency
                    else CS.showCSSortedByFrequency
           flagSuggestion =

@@ -98,6 +98,7 @@ module Distribution.Client.ProjectPlanning
   ) where
 
 import Distribution.Client.Compat.Prelude
+import Distribution.Client.PkgConfigDb (getPkgConfigDbDirs, readPkgConfigDb)
 import Text.PrettyPrint
   ( colon
   , comma

@@ -16,7 +16,7 @@ import qualified Distribution.Compat.Graph as Graph
 import qualified Distribution.Compat.NonEmptySet as NES
 import Distribution.Package
 import Distribution.PackageDescription
-import Distribution.Simple.BuildToolDepends
+import Distribution.PackageDescription.BuildToolDepends
 import Distribution.Simple.LocalBuildInfo
 import Distribution.Types.ComponentRequestedSpec
 import Distribution.Utils.Generic

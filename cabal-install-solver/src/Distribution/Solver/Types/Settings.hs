@@ -12,17 +12,24 @@ module Distribution.Solver.Types.Settings
     , CountConflicts(..)
     , FineGrainedConflicts(..)
     , SolveExecutables(..)
+    , BooleanFlag(..)
     ) where
 
 import Distribution.Solver.Compat.Prelude
 import Prelude ()
 
-import Distribution.Simple.Setup ( BooleanFlag(..) )
 import Distribution.Pretty ( Pretty(pretty) )
 import Distribution.Parsec ( Parsec(parsec) )
 
 import qualified Distribution.Compat.CharParsing as P
 import qualified Text.PrettyPrint as PP
+
+-- | Types that represent boolean flags.
+class BooleanFlag a where
+  asBool :: a -> Bool
+
+instance BooleanFlag Bool where
+  asBool = id
 
 newtype ReorderGoals = ReorderGoals Bool
   deriving (BooleanFlag, Eq, Generic, Show)

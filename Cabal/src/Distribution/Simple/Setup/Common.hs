@@ -40,7 +40,6 @@ module Distribution.Simple.Setup.Common
   , flagToMaybe
   , flagToList
   , maybeToFlag
-  , BooleanFlag (..)
   , boolOpt
   , boolOpt'
   , trueArg

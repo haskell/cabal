@@ -29,6 +29,7 @@ module Distribution.Client.Install
   ) where
 
 import Distribution.Client.Compat.Prelude
+import Distribution.Client.PkgConfigDb (readPkgConfigDb)
 import Distribution.Utils.Generic (safeLast)
 import Prelude ()
 
@@ -133,7 +134,6 @@ import Distribution.Solver.Types.OptionalStanza
 import qualified Distribution.Solver.Types.PackageIndex as SourcePackageIndex
 import Distribution.Solver.Types.PkgConfigDb
   ( PkgConfigDb
-  , readPkgConfigDb
   )
 import Distribution.Solver.Types.Settings
 import Distribution.Solver.Types.SourcePackage as SourcePackage

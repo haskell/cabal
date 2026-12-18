@@ -218,6 +218,7 @@ library
     Distribution.ModuleName,
     Distribution.Package,
     Distribution.PackageDescription,
+    Distribution.PackageDescription.BuildToolDepends,
     Distribution.PackageDescription.Configuration,
     Distribution.PackageDescription.FieldGrammar,
     Distribution.PackageDescription.Parsec,
