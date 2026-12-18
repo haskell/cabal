@@ -519,6 +519,13 @@ labour left, for author and reviewer alike, is understanding the code and the
 review, questioning and shortening what the LLM wrote and putting it in your own
 words.
 
+An LLM can help you review. Our [discussion of AI-assisted reviews][ai-reviews]
+covers some options, including GlaHiCo, the tool used to review GHC merge
+requests. If you post a generated review, check its findings first and put it
+inside `<details>` tags so that it does not flood the review thread.
+
+[ai-reviews]: https://github.com/haskell/cabal/discussions/12461
+
 Documentation gets stale. Our user guide often explains the v2 commands and
 settings in terms of v1 behaviour, so when reviewing, please check the sections
 of the guide a change touches and flag any that seem out of date to the author
