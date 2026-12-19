@@ -24,7 +24,7 @@ import Distribution.Package
   , packageVersion
   , unPackageName
   )
-import Distribution.Types.PackageDescription (PackageDescription (..))
+import Distribution.Types.PackageHeader (PackageHeader (..))
 import Distribution.Types.Version (versionNumbers)
 
 import qualified Data.Text as Text
@@ -36,7 +36,7 @@ import qualified Distribution.Simple.Build.PackageInfoModule.Z as Z
 
 -- ------------------------------------------------------------
 
-generatePackageInfoModule :: PackageDescription -> String
+generatePackageInfoModule :: PackageHeader -> String
 generatePackageInfoModule pkg_descr =
   Z.render
     Z.Z

@@ -96,7 +96,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
     newPath <- programSearchPathAsPATHVar pathVar
 
     -- Run test executable
-    let opts = map (testOption pkg_descr lbi suite) $ testOptions flags
+    let opts = map (testOption (PD.packageHeader pkg_descr) lbi suite) $ testOptions flags
         tixFile = i $ tixFilePath distPref way testName'
 
     shellEnv <-
@@ -149,7 +149,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
           interpretSymbolicPath mbWorkDir testLogDir
             </> testSuiteLogPath
               (fromFlag $ testHumanLog flags)
-              pkg_descr
+              (PD.packageHeader pkg_descr)
               lbi
               (unUnqualComponentName $ testSuiteName l)
               (testLogs l)
@@ -197,7 +197,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
     when (null $ PD.allLibraries pkg_descr) $
       dieWithException verbosity TestCoverageSupport
 
-    markupPackage verbosity hpcMarkupInfo lbi distPref pkg_descr [suite]
+    markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) [suite]
 
   return suiteLog
   where
@@ -216,7 +216,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
 -- TODO: This is abusing the notion of a 'PathTemplate'.  The result isn't
 -- necessarily a path.
 testOption
-  :: PD.PackageDescription
+  :: PD.PackageHeader
   -> LBI.LocalBuildInfo
   -> PD.TestSuite
   -> PathTemplate

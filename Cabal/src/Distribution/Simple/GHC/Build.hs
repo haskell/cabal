@@ -165,11 +165,11 @@ build numJobs verbHandles pkg_descr pbci = do
   -- We need a separate build and link phase, and C sources must be compiled
   -- after Haskell modules, because C sources may depend on stub headers
   -- generated from compiling Haskell modules (#842, #3294).
-  (mbMainFile, inputModules) <- componentInputs buildTargetDir verbHandles pkg_descr pbci
+  (mbMainFile, inputModules) <- componentInputs buildTargetDir verbHandles (PD.packageHeader pkg_descr) pbci
   let (hsMainFile, nonHsMainFile) =
         case mbMainFile of
           Just mainFile
-            | PD.package pkg_descr == fakePackageId
+            | PD.package (PD.packageHeader pkg_descr) == fakePackageId
                 || isHaskell (getSymbolicPath mainFile) ->
                 (Just mainFile, Nothing)
             | otherwise ->

@@ -89,6 +89,7 @@ instance NoThunks ModuleName
 instance NoThunks OS
 instance NoThunks PackageDescription
 instance NoThunks PackageFlag
+instance NoThunks PackageHeader
 instance NoThunks PackageIdentifier
 instance NoThunks PackageName
 instance NoThunks LegacyExeDependency
