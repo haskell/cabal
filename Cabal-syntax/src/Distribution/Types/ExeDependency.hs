@@ -9,8 +9,8 @@ import Prelude ()
 import Distribution.Parsec
 import Distribution.Pretty
 import Distribution.Types.ComponentName
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.PackageName
-import Distribution.Types.UnqualComponentName
 import Distribution.Version (VersionRange, anyVersion, isAnyVersion)
 
 import qualified Distribution.Compat.CharParsing as P
@@ -20,7 +20,7 @@ import qualified Text.PrettyPrint as PP
 data ExeDependency
   = ExeDependency
       PackageName
-      UnqualComponentName -- name of executable component of package
+      ExecutableName -- name of executable component of package
       VersionRange
   deriving (Generic, Read, Show, Eq, Ord, Data)
 
@@ -41,13 +41,13 @@ instance Pretty ExeDependency where
 -- Examples
 --
 -- >>> simpleParsec "happy:happy" :: Maybe ExeDependency
--- Just (ExeDependency (PackageName "happy") (UnqualComponentName "happy") (OrLaterVersion (mkVersion [0])))
+-- Just (ExeDependency (PackageName "happy") (ComponentNameOf (UnqualComponentName "happy")) (OrLaterVersion (mkVersion [0])))
 --
 -- >>> simpleParsec "happy:happy >= 1.19.12" :: Maybe ExeDependency
--- Just (ExeDependency (PackageName "happy") (UnqualComponentName "happy") (OrLaterVersion (mkVersion [1,19,12])))
+-- Just (ExeDependency (PackageName "happy") (ComponentNameOf (UnqualComponentName "happy")) (OrLaterVersion (mkVersion [1,19,12])))
 --
 -- >>> simpleParsec "happy:happy>=1.19.12" :: Maybe ExeDependency
--- Just (ExeDependency (PackageName "happy") (UnqualComponentName "happy") (OrLaterVersion (mkVersion [1,19,12])))
+-- Just (ExeDependency (PackageName "happy") (ComponentNameOf (UnqualComponentName "happy")) (OrLaterVersion (mkVersion [1,19,12])))
 --
 -- >>> simpleParsec "happy : happy >= 1.19.12" :: Maybe ExeDependency
 -- Nothing

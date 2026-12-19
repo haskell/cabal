@@ -121,30 +121,32 @@ registerWithHandles verbHandles pkg_descr lbi0 flags = do
   (_, ipi_mbs) <-
     mapAccumM `flip` installedPkgs lbi0 `flip` componentsToRegister $ \index tgt ->
       case targetComponent tgt of
-        CLib lib -> do
+        CLib libName_ lib -> do
           let clbi = targetCLBI tgt
               lbi = lbi0{installedPkgs = index}
-          ipi <- generateOne verbHandles pkg_descr lib lbi clbi flags
+          ipi <- generateOne verbHandles pkg_descr libName_ lib lbi clbi flags
           return (Index.insert ipi index, Just ipi)
         _ -> return (index, Nothing)
 
-  registerAll verbHandles pkg_descr lbi0 flags (catMaybes ipi_mbs)
+  registerAll verbHandles (packageHeader pkg_descr) lbi0 flags (catMaybes ipi_mbs)
 
 generateOne
   :: VerbosityHandles
   -> PackageDescription
+  -> LibraryName
   -> Library
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo
   -> RegisterFlags
   -> IO InstalledPackageInfo
-generateOne verbHandles pkg lib lbi clbi regFlags =
+generateOne verbHandles pkg libName_ lib lbi clbi regFlags =
   do
     absPackageDBs <- absolutePackageDBPaths mbWorkDir packageDbs
     installedPkgInfo <-
       generateRegistrationInfo
         verbosity
         pkg
+        libName_
         lib
         lbi
         clbi
@@ -171,7 +173,7 @@ generateOne verbHandles pkg lib lbi clbi regFlags =
 
 registerAll
   :: VerbosityHandles
-  -> PackageDescription
+  -> PackageHeader
   -> LocalBuildInfo
   -> RegisterFlags
   -> [InstalledPackageInfo]
@@ -261,6 +263,7 @@ registerAll verbHandles pkg lbi regFlags ipis =
 generateRegistrationInfo
   :: Verbosity
   -> PackageDescription
+  -> LibraryName
   -> Library
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo
@@ -269,7 +272,7 @@ generateRegistrationInfo
   -> SymbolicPath Pkg (Dir Dist)
   -> PackageDB
   -> IO InstalledPackageInfo
-generateRegistrationInfo verbosity pkg lib lbi clbi inplace reloc distPref packageDb = do
+generateRegistrationInfo verbosity pkg libName_ lib lbi clbi inplace reloc distPref packageDb = do
   inplaceDir <- absoluteWorkingDirLBI lbi
   installedPkgInfo <-
     if inplace
@@ -284,6 +287,7 @@ generateRegistrationInfo verbosity pkg lib lbi clbi inplace reloc distPref packa
               distPref
               pkg
               (mkAbiHash "inplace")
+              libName_
               lib
               lbi
               clbi
@@ -295,6 +299,7 @@ generateRegistrationInfo verbosity pkg lib lbi clbi inplace reloc distPref packa
             relocRegistrationInfo
               verbosity
               pkg
+              libName_
               lib
               lbi
               clbi
@@ -305,6 +310,7 @@ generateRegistrationInfo verbosity pkg lib lbi clbi inplace reloc distPref packa
               ( absoluteInstalledPackageInfo
                   pkg
                   abi_hash
+                  libName_
                   lib
                   lbi
                   clbi
@@ -337,13 +343,14 @@ abiHash verbosity pkg distPref lbi lib clbi =
 relocRegistrationInfo
   :: Verbosity
   -> PackageDescription
+  -> LibraryName
   -> Library
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo
   -> AbiHash
   -> PackageDB
   -> IO InstalledPackageInfo
-relocRegistrationInfo verbosity pkg lib lbi clbi abi_hash packageDb =
+relocRegistrationInfo verbosity pkg libName_ lib lbi clbi abi_hash packageDb =
   case compilerFlavor (compiler lbi) of
     GHC -> do
       fs <- GHC.pkgRoot verbosity lbi packageDb
@@ -351,6 +358,7 @@ relocRegistrationInfo verbosity pkg lib lbi clbi abi_hash packageDb =
         ( relocatableInstalledPackageInfo
             pkg
             abi_hash
+            libName_
             lib
             lbi
             clbi
@@ -477,33 +485,34 @@ generalInstalledPackageInfo
   -- absolute paths.
   -> PackageDescription
   -> AbiHash
+  -> LibraryName
   -> Library
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo
   -> InstallDirs FilePath
   -> InstalledPackageInfo
-generalInstalledPackageInfo adjustRelIncDirs pkg abi_hash lib lbi clbi installDirs =
+generalInstalledPackageInfo adjustRelIncDirs pkg abi_hash libName_ lib lbi clbi installDirs =
   IPI.InstalledPackageInfo
     { IPI.sourcePackageId = packageId pkg
     , IPI.installedUnitId = componentUnitId clbi
     , IPI.installedComponentId_ = componentComponentId clbi
     , IPI.instantiatedWith = expectLibraryComponent (maybeComponentInstantiatedWith clbi)
-    , IPI.sourceLibName = libName lib
+    , IPI.sourceLibName = libName_
     , IPI.compatPackageKey = expectLibraryComponent (fmap T.pack (maybeComponentCompatPackageKey clbi))
     , -- If GHC >= 8.4 we register with SDPX, otherwise with legacy license
       IPI.license =
         if ghc84
-          then Left $ either id licenseToSPDX $ licenseRaw pkg
-          else Right $ either licenseFromSPDX id $ licenseRaw pkg
-    , IPI.copyright = copyright pkg
-    , IPI.maintainer = maintainer pkg
-    , IPI.author = author pkg
-    , IPI.stability = stability pkg
-    , IPI.homepage = homepage pkg
-    , IPI.pkgUrl = pkgUrl pkg
-    , IPI.synopsis = synopsis pkg
-    , IPI.description = description pkg
-    , IPI.category = category pkg
+          then Left $ either id licenseToSPDX $ licenseRaw (packageHeader pkg)
+          else Right $ either licenseFromSPDX id $ licenseRaw (packageHeader pkg)
+    , IPI.copyright = copyright (packageHeader pkg)
+    , IPI.maintainer = maintainer (packageHeader pkg)
+    , IPI.author = author (packageHeader pkg)
+    , IPI.stability = stability (packageHeader pkg)
+    , IPI.homepage = homepage (packageHeader pkg)
+    , IPI.pkgUrl = pkgUrl (packageHeader pkg)
+    , IPI.synopsis = synopsis (packageHeader pkg)
+    , IPI.description = description (packageHeader pkg)
+    , IPI.category = category (packageHeader pkg)
     , IPI.abiHash = abi_hash
     , IPI.indefinite = componentIsIndefinite clbi
     , IPI.exposed = libExposed lib
@@ -539,7 +548,7 @@ generalInstalledPackageInfo adjustRelIncDirs pkg abi_hash lib lbi clbi installDi
     , IPI.frameworks = map (T.pack . getSymbolicPath) $ frameworks bi
     , IPI.frameworkDirs = map getSymbolicPath $ extraFrameworkDirs bi
     , IPI.haddockInterfaces =
-        [haddockdir installDirs </> haddockLibraryPath pkg lib | hasModules]
+        [haddockdir installDirs </> haddockLibraryPath (packageHeader pkg) libName_ | hasModules]
     , IPI.haddockHTMLs = [htmldir installDirs | hasModules]
     , IPI.pkgRoot = Nothing
     , IPI.libVisibility = libVisibility lib
@@ -608,15 +617,17 @@ inplaceInstalledPackageInfo
   -- ^ location of the dist tree
   -> PackageDescription
   -> AbiHash
+  -> LibraryName
   -> Library
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo
   -> InstalledPackageInfo
-inplaceInstalledPackageInfo haddockTarget inplaceDir distPref pkg abi_hash lib lbi clbi =
+inplaceInstalledPackageInfo haddockTarget inplaceDir distPref pkg abi_hash libName_ lib lbi clbi =
   generalInstalledPackageInfo
     adjustRelativeIncludeDirs
     pkg
     abi_hash
+    libName_
     lib
     lbi
     clbi
@@ -634,7 +645,7 @@ inplaceInstalledPackageInfo haddockTarget inplaceDir distPref pkg abi_hash lib l
         , dynlibdir = i libTargetDir
         , bytecodelibdir = i libTargetDir
         , datadir =
-            let rawDataDir = dataDir pkg
+            let rawDataDir = dataDir (packageHeader pkg)
              in if null $ getSymbolicPath rawDataDir
                   then i sameDirectory
                   else i rawDataDir
@@ -646,7 +657,7 @@ inplaceInstalledPackageInfo haddockTarget inplaceDir distPref pkg abi_hash lib l
     inplaceHtmldir =
       i $
         (inplaceDocdir </> makeRelativePathEx "html")
-          </> makeRelativePathEx (haddockLibraryDirPath haddockTarget pkg lib)
+          </> makeRelativePathEx (haddockLibraryDirPath haddockTarget pkg libName_)
 
 -- | Construct 'InstalledPackageInfo' for the final install location of a
 -- library package.
@@ -655,15 +666,17 @@ inplaceInstalledPackageInfo haddockTarget inplaceDir distPref pkg abi_hash lib l
 absoluteInstalledPackageInfo
   :: PackageDescription
   -> AbiHash
+  -> LibraryName
   -> Library
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo
   -> InstalledPackageInfo
-absoluteInstalledPackageInfo pkg abi_hash lib lbi clbi =
+absoluteInstalledPackageInfo pkg abi_hash libName_ lib lbi clbi =
   generalInstalledPackageInfo
     adjustReativeIncludeDirs
     pkg
     abi_hash
+    libName_
     lib
     lbi
     clbi
@@ -680,16 +693,18 @@ absoluteInstalledPackageInfo pkg abi_hash lib lbi clbi =
 relocatableInstalledPackageInfo
   :: PackageDescription
   -> AbiHash
+  -> LibraryName
   -> Library
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo
   -> SymbolicPath CWD ('Dir Pkg)
   -> InstalledPackageInfo
-relocatableInstalledPackageInfo pkg abi_hash lib lbi clbi pkgroot =
+relocatableInstalledPackageInfo pkg abi_hash libName_ lib lbi clbi pkgroot =
   generalInstalledPackageInfo
     adjustReativeIncludeDirs
     pkg
     abi_hash
+    libName_
     lib
     lbi
     clbi
@@ -708,10 +723,10 @@ relocatableInstalledPackageInfo pkg abi_hash lib lbi clbi pkgroot =
 -- -----------------------------------------------------------------------------
 -- Unregistration
 
-unregister :: PackageDescription -> LocalBuildInfo -> RegisterFlags -> IO ()
+unregister :: PackageHeader -> LocalBuildInfo -> RegisterFlags -> IO ()
 unregister = unregisterWithHandles defaultVerbosityHandles
 
-unregisterWithHandles :: VerbosityHandles -> PackageDescription -> LocalBuildInfo -> RegisterFlags -> IO ()
+unregisterWithHandles :: VerbosityHandles -> PackageHeader -> LocalBuildInfo -> RegisterFlags -> IO ()
 unregisterWithHandles verbHandles pkg lbi regFlags = do
   let pkgid = packageId pkg
       common = registerCommonFlags regFlags

@@ -533,80 +533,72 @@ newtype ComponentDiff = ComponentDiff {componentDiff :: Component}
 emptyComponentDiff :: ComponentName -> ComponentDiff
 emptyComponentDiff name = ComponentDiff $
   case name of
-    CLibName{} -> CLib emptyLibrary
-    CFLibName{} -> CFLib emptyForeignLib
-    CExeName{} -> CExe emptyExecutable
-    CTestName{} -> CTest emptyTestSuite
-    CBenchName{} -> CBench emptyBenchmark
+    CLibName n -> CLib n emptyLibrary
+    CFLibName n -> CFLib n emptyForeignLib
+    CExeName n -> CExe n emptyExecutable
+    CTestName n -> CTest n emptyTestSuite
+    CBenchName n -> CBench n emptyBenchmark
 
 buildInfoComponentDiff :: ComponentName -> BuildInfo -> ComponentDiff
 buildInfoComponentDiff name bi = ComponentDiff $
   BI.buildInfo .~ bi $
     case name of
-      CLibName{} -> CLib emptyLibrary
-      CFLibName{} -> CFLib emptyForeignLib
-      CExeName{} -> CExe emptyExecutable
-      CTestName{} -> CTest emptyTestSuite
-      CBenchName{} -> CBench emptyBenchmark
+      CLibName n -> CLib n emptyLibrary
+      CFLibName n -> CFLib n emptyForeignLib
+      CExeName n -> CExe n emptyExecutable
+      CTestName n -> CTest n emptyTestSuite
+      CBenchName n -> CBench n emptyBenchmark
 
-applyLibraryDiff :: Verbosity -> Library -> LibraryDiff -> IO Library
-applyLibraryDiff verbosity lib diff =
-  case illegalLibraryDiffReasons lib diff of
+applyLibraryDiff :: Verbosity -> LibraryName -> Library -> LibraryName -> LibraryDiff -> IO Library
+applyLibraryDiff verbosity name lib diffName diff =
+  case [CannotChangeName | diffName /= name] ++ illegalLibraryDiffReasons lib diff of
     [] -> return $ lib <> diff
     (r : rs) ->
       dieWithException verbosity $
         SetupHooksException $
           CannotApplyComponentDiff $
-            IllegalComponentDiff (CLib lib) (r NE.:| rs)
+            IllegalComponentDiff (CLib name lib) (r NE.:| rs)
 
 illegalLibraryDiffReasons :: Library -> LibraryDiff -> [IllegalComponentDiffReason]
 illegalLibraryDiffReasons
   lib
   Library
-    { libName = nm
-    , libExposed = e
+    { libExposed = e
     , libVisibility = vis
     , libBuildInfo = bi
     } =
-    [ CannotChangeName
-    | not $ nm == libName emptyLibrary || nm == libName lib
+    [ CannotChangeComponentField "libExposed"
+    | not $ e == libExposed emptyLibrary || e == libExposed lib
     ]
-      ++ [ CannotChangeComponentField "libExposed"
-         | not $ e == libExposed emptyLibrary || e == libExposed lib
-         ]
       ++ [ CannotChangeComponentField "libVisibility"
          | not $ vis == libVisibility emptyLibrary || vis == libVisibility lib
          ]
       ++ illegalBuildInfoDiffReasons (libBuildInfo lib) bi
 
-applyForeignLibDiff :: Verbosity -> ForeignLib -> ForeignLibDiff -> IO ForeignLib
-applyForeignLibDiff verbosity flib diff =
-  case illegalForeignLibDiffReasons flib diff of
+applyForeignLibDiff :: Verbosity -> ForeignLibName -> ForeignLib -> ForeignLibName -> ForeignLibDiff -> IO ForeignLib
+applyForeignLibDiff verbosity name flib diffName diff =
+  case [CannotChangeName | diffName /= name] ++ illegalForeignLibDiffReasons flib diff of
     [] -> return $ flib <> diff
     (r : rs) ->
       dieWithException verbosity $
         SetupHooksException $
           CannotApplyComponentDiff $
-            IllegalComponentDiff (CFLib flib) (r NE.:| rs)
+            IllegalComponentDiff (CFLib name flib) (r NE.:| rs)
 
 illegalForeignLibDiffReasons :: ForeignLib -> ForeignLibDiff -> [IllegalComponentDiffReason]
 illegalForeignLibDiffReasons
   flib
   ForeignLib
-    { foreignLibName = nm
-    , foreignLibType = ty
+    { foreignLibType = ty
     , foreignLibOptions = opts
     , foreignLibVersionInfo = vi
     , foreignLibVersionLinux = linux
     , foreignLibModDefFile = defs
     , foreignLibBuildInfo = bi
     } =
-    [ CannotChangeName
-    | not $ nm == foreignLibName emptyForeignLib || nm == foreignLibName flib
+    [ CannotChangeComponentField "foreignLibType"
+    | not $ ty == foreignLibType emptyForeignLib || ty == foreignLibType flib
     ]
-      ++ [ CannotChangeComponentField "foreignLibType"
-         | not $ ty == foreignLibType emptyForeignLib || ty == foreignLibType flib
-         ]
       ++ [ CannotChangeComponentField "foreignLibOptions"
          | not $ opts == foreignLibOptions emptyForeignLib || opts == foreignLibOptions flib
          ]
@@ -621,90 +613,78 @@ illegalForeignLibDiffReasons
          ]
       ++ illegalBuildInfoDiffReasons (foreignLibBuildInfo flib) bi
 
-applyExecutableDiff :: Verbosity -> Executable -> ExecutableDiff -> IO Executable
-applyExecutableDiff verbosity exe diff =
-  case illegalExecutableDiffReasons exe diff of
+applyExecutableDiff :: Verbosity -> ExecutableName -> Executable -> ExecutableName -> ExecutableDiff -> IO Executable
+applyExecutableDiff verbosity name exe diffName diff =
+  case [CannotChangeName | diffName /= name] ++ illegalExecutableDiffReasons exe diff of
     [] -> return $ exe <> diff
     (r : rs) ->
       dieWithException verbosity $
         SetupHooksException $
           CannotApplyComponentDiff $
-            IllegalComponentDiff (CExe exe) (r NE.:| rs)
+            IllegalComponentDiff (CExe name exe) (r NE.:| rs)
 
 illegalExecutableDiffReasons :: Executable -> ExecutableDiff -> [IllegalComponentDiffReason]
 illegalExecutableDiffReasons
   exe
   Executable
-    { exeName = nm
-    , modulePath = path
+    { modulePath = path
     , exeScope = scope
     , buildInfo = bi
     } =
-    [ CannotChangeName
-    | not $ nm == exeName emptyExecutable || nm == exeName exe
+    [ CannotChangeComponentField "modulePath"
+    | not $ path == modulePath emptyExecutable || path == modulePath exe
     ]
-      ++ [ CannotChangeComponentField "modulePath"
-         | not $ path == modulePath emptyExecutable || path == modulePath exe
-         ]
       ++ [ CannotChangeComponentField "exeScope"
          | not $ scope == exeScope emptyExecutable || scope == exeScope exe
          ]
       ++ illegalBuildInfoDiffReasons (buildInfo exe) bi
 
-applyTestSuiteDiff :: Verbosity -> TestSuite -> TestSuiteDiff -> IO TestSuite
-applyTestSuiteDiff verbosity test diff =
-  case illegalTestSuiteDiffReasons test diff of
+applyTestSuiteDiff :: Verbosity -> TestSuiteName -> TestSuite -> TestSuiteName -> TestSuiteDiff -> IO TestSuite
+applyTestSuiteDiff verbosity name test diffName diff =
+  case [CannotChangeName | diffName /= name] ++ illegalTestSuiteDiffReasons test diff of
     [] -> return $ test <> diff
     (r : rs) ->
       dieWithException verbosity $
         SetupHooksException $
           CannotApplyComponentDiff $
-            IllegalComponentDiff (CTest test) (r NE.:| rs)
+            IllegalComponentDiff (CTest name test) (r NE.:| rs)
 
 illegalTestSuiteDiffReasons :: TestSuite -> TestSuiteDiff -> [IllegalComponentDiffReason]
 illegalTestSuiteDiffReasons
   test
   TestSuite
-    { testName = nm
-    , testInterface = iface
+    { testInterface = iface
     , testCodeGenerators = gens
     , testBuildInfo = bi
     } =
-    [ CannotChangeName
-    | not $ nm == testName emptyTestSuite || nm == testName test
+    [ CannotChangeComponentField "testInterface"
+    | not $ iface == testInterface emptyTestSuite || iface == testInterface test
     ]
-      ++ [ CannotChangeComponentField "testInterface"
-         | not $ iface == testInterface emptyTestSuite || iface == testInterface test
-         ]
       ++ [ CannotChangeComponentField "testCodeGenerators"
          | not $ gens == testCodeGenerators emptyTestSuite || gens == testCodeGenerators test
          ]
       ++ illegalBuildInfoDiffReasons (testBuildInfo test) bi
 
-applyBenchmarkDiff :: Verbosity -> Benchmark -> BenchmarkDiff -> IO Benchmark
-applyBenchmarkDiff verbosity bench diff =
-  case illegalBenchmarkDiffReasons bench diff of
+applyBenchmarkDiff :: Verbosity -> BenchmarkName -> Benchmark -> BenchmarkName -> BenchmarkDiff -> IO Benchmark
+applyBenchmarkDiff verbosity name bench diffName diff =
+  case [CannotChangeName | diffName /= name] ++ illegalBenchmarkDiffReasons bench diff of
     [] -> return $ bench <> diff
     (r : rs) ->
       dieWithException verbosity $
         SetupHooksException $
           CannotApplyComponentDiff $
-            IllegalComponentDiff (CBench bench) (r NE.:| rs)
+            IllegalComponentDiff (CBench name bench) (r NE.:| rs)
 
 illegalBenchmarkDiffReasons :: Benchmark -> BenchmarkDiff -> [IllegalComponentDiffReason]
 illegalBenchmarkDiffReasons
   bench
   Benchmark
-    { benchmarkName = nm
-    , benchmarkInterface = iface
+    { benchmarkInterface = iface
     , benchmarkBuildInfo = bi
     } =
-    [ CannotChangeName
-    | not $ nm == benchmarkName emptyBenchmark || nm == benchmarkName bench
+    [ CannotChangeComponentField "benchmarkInterface"
+    | not $ iface == benchmarkInterface emptyBenchmark || iface == benchmarkInterface bench
     ]
-      ++ [ CannotChangeComponentField "benchmarkInterface"
-         | not $ iface == benchmarkInterface emptyBenchmark || iface == benchmarkInterface bench
-         ]
       ++ illegalBuildInfoDiffReasons (benchmarkBuildInfo bench) bi
 
 illegalBuildInfoDiffReasons :: BuildInfo -> BuildInfoDiff -> [IllegalComponentDiffReason]
@@ -741,7 +721,8 @@ illegalBuildInfoDiffReasons
 -- | Traverse the components of a 'PackageDescription'.
 --
 -- The function must preserve the component type, i.e. map a 'CLib' to a 'CLib',
--- a 'CExe' to a 'CExe', etc.
+-- a 'CExe' to a 'CExe', etc. The name it returns is ignored: a component
+-- keeps its name.
 traverseComponents
   :: Applicative m
   => (Component -> m Component)
@@ -749,28 +730,21 @@ traverseComponents
   -> m PackageDescription
 traverseComponents f pd =
   upd_pd
-    <$> traverse f_lib (library pd)
-    <*> traverse f_lib (subLibraries pd)
-    <*> traverse f_flib (foreignLibs pd)
-    <*> traverse f_exe (executables pd)
-    <*> traverse f_test (testSuites pd)
-    <*> traverse f_bench (benchmarks pd)
+    <$> traverse (f_lib LMainLibName) (library (packageComponents pd))
+    <*> Map.traverseWithKey (f_lib . LSubLibName) (subLibraries (packageComponents pd))
+    <*> Map.traverseWithKey f_flib (foreignLibs (packageComponents pd))
+    <*> Map.traverseWithKey f_exe (executables (packageComponents pd))
+    <*> Map.traverseWithKey f_test (testSuites (packageComponents pd))
+    <*> Map.traverseWithKey f_bench (benchmarks (packageComponents pd))
   where
-    f_lib lib = \case { CLib lib' -> lib'; c -> mismatch (CLib lib) c } <$> f (CLib lib)
-    f_flib flib = \case { CFLib flib' -> flib'; c -> mismatch (CFLib flib) c } <$> f (CFLib flib)
-    f_exe exe = \case { CExe exe' -> exe'; c -> mismatch (CExe exe) c } <$> f (CExe exe)
-    f_test test = \case { CTest test' -> test'; c -> mismatch (CTest test) c } <$> f (CTest test)
-    f_bench bench = \case { CBench bench' -> bench'; c -> mismatch (CBench bench) c } <$> f (CBench bench)
+    f_lib n lib = \case { CLib _ lib' -> lib'; c -> mismatch (CLib n lib) c } <$> f (CLib n lib)
+    f_flib n flib = \case { CFLib _ flib' -> flib'; c -> mismatch (CFLib n flib) c } <$> f (CFLib n flib)
+    f_exe n exe = \case { CExe _ exe' -> exe'; c -> mismatch (CExe n exe) c } <$> f (CExe n exe)
+    f_test n test = \case { CTest _ test' -> test'; c -> mismatch (CTest n test) c } <$> f (CTest n test)
+    f_bench n bench = \case { CBench _ bench' -> bench'; c -> mismatch (CBench n bench) c } <$> f (CBench n bench)
 
     upd_pd lib sublibs flibs exes tests benchs =
-      pd
-        { library = lib
-        , subLibraries = sublibs
-        , foreignLibs = flibs
-        , executables = exes
-        , testSuites = tests
-        , benchmarks = benchs
-        }
+      pd{packageComponents = PackageComponents lib sublibs flibs exes tests benchs}
 
     -- This is a panic, because we maintain this invariant elsewhere:
     -- see 'componentDiffError' in 'applyComponentDiff', which catches an
@@ -807,26 +781,27 @@ applyComponentDiff
   -> ComponentDiff
   -> IO Component
 applyComponentDiff verbosity comp (ComponentDiff diff)
-  | CLib lib <- comp
-  , CLib lib_diff <- diff =
-      CLib <$> applyLibraryDiff verbosity lib lib_diff
-  | CFLib flib <- comp
-  , CFLib flib_diff <- diff =
-      CFLib <$> applyForeignLibDiff verbosity flib flib_diff
-  | CExe exe <- comp
-  , CExe exe_diff <- diff =
-      CExe <$> applyExecutableDiff verbosity exe exe_diff
-  | CTest test <- comp
-  , CTest test_diff <- diff =
-      CTest <$> applyTestSuiteDiff verbosity test test_diff
-  | CBench bench <- comp
-  , CBench bench_diff <- diff =
-      CBench <$> applyBenchmarkDiff verbosity bench bench_diff
+  | CLib name lib <- comp
+  , CLib name' lib_diff <- diff =
+      CLib name <$> applyLibraryDiff verbosity name lib name' lib_diff
+  | CFLib name flib <- comp
+  , CFLib name' flib_diff <- diff =
+      CFLib name <$> applyForeignLibDiff verbosity name flib name' flib_diff
+  | CExe name exe <- comp
+  , CExe name' exe_diff <- diff =
+      CExe name <$> applyExecutableDiff verbosity name exe name' exe_diff
+  | CTest name test <- comp
+  , CTest name' test_diff <- diff =
+      CTest name <$> applyTestSuiteDiff verbosity name test name' test_diff
+  | CBench name bench <- comp
+  , CBench name' bench_diff <- diff =
+      CBench name <$> applyBenchmarkDiff verbosity name bench name' bench_diff
   | otherwise =
       componentDiffError $ MismatchedComponentTypes comp diff
   where
     -- The per-component configure hook specified a diff of the wrong type,
     -- e.g. tried to apply an executable diff to a library.
+    componentDiffError :: CannotApplyComponentDiffReason -> IO x
     componentDiffError err =
       dieWithException verbosity $
         SetupHooksException $
@@ -1245,11 +1220,11 @@ hookedBuildInfoComponentDiff_maybe (mb_mainlib, exes) comp_nm =
   case comp_nm of
     CLibName lib_nm ->
       case lib_nm of
-        LMainLibName -> return . ComponentDiff . CLib . buildInfoLibraryDiff <$> mb_mainlib
+        LMainLibName -> return . ComponentDiff . CLib LMainLibName . buildInfoLibraryDiff <$> mb_mainlib
         LSubLibName{} -> Nothing
     CExeName exe_nm ->
       let mb_exe = lookup exe_nm exes
-       in return . ComponentDiff . CExe . buildInfoExecutableDiff <$> mb_exe
+       in return . ComponentDiff . CExe exe_nm . buildInfoExecutableDiff <$> mb_exe
     CFLibName{} -> Nothing
     CTestName{} -> Nothing
     CBenchName{} -> Nothing

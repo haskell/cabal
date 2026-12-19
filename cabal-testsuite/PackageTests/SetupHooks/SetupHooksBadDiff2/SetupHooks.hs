@@ -17,10 +17,9 @@ setupHooks =
 pccHook :: PreConfComponentHook
 pccHook _ = return $
   -- Make invalid changes to a library
-  PreConfComponentOutputs $ ComponentDiff $ CLib $
+  PreConfComponentOutputs $ ComponentDiff $ CLib (LSubLibName "hocus-pocus") $
     emptyLibrary
-      { libName = LSubLibName "hocus-pocus"
-      , libExposed = False
+      { libExposed = False
       , libBuildInfo =
           emptyBuildInfo
             { buildable = False }

@@ -20,6 +20,9 @@ module Distribution.Simple.Test
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
+import qualified Data.Map as Map
 import qualified Distribution.PackageDescription as PD
 import Distribution.Pretty
 import Distribution.Simple.Build (addInternalBuildTools)
@@ -35,7 +38,6 @@ import Distribution.Simple.UserHooks
 import Distribution.Simple.Utils
 import Distribution.TestSuite
 import qualified Distribution.Types.LocalBuildInfo as LBI
-import Distribution.Types.UnqualComponentName
 import Distribution.Utils.Path
 import Distribution.Verbosity
 
@@ -73,7 +75,7 @@ test args verbHandles pkg_descr lbi0 flags = do
       machineTemplate = fromFlag $ testMachineLog flags
       testLogDir = distPref </> makeRelativePathEx "test"
       testNames = args
-      pkgTests = PD.testSuites pkg_descr
+      pkgTests = PD.testSuites (PD.packageComponents pkg_descr)
       enabledTests = LBI.enabledTestLBIs pkg_descr lbi
       -- We must add the internalPkgDB to the package database stack to lookup
       -- the path to HPC dirs of libraries local to this package
@@ -82,11 +84,10 @@ test args verbHandles pkg_descr lbi0 flags = do
 
       doTest
         :: HPCMarkupInfo
-        -> ( (PD.TestSuite, LBI.ComponentLocalBuildInfo)
-           , Maybe TestSuiteLog
-           )
+        -> TestSuiteName
+        -> (PD.TestSuite, LBI.ComponentLocalBuildInfo)
         -> IO TestSuiteLog
-      doTest hpcMarkupInfo ((suite, clbi), _) = do
+      doTest hpcMarkupInfo suiteName (suite, clbi) = do
         let lbiForTest =
               lbi
                 { withPrograms =
@@ -100,16 +101,16 @@ test args verbHandles pkg_descr lbi0 flags = do
                 }
         case PD.testInterface suite of
           PD.TestSuiteExeV10 _ _ ->
-            ExeV10.runTest verbHandles pkg_descr lbiForTest clbi hpcMarkupInfo flags suite
+            ExeV10.runTest verbHandles pkg_descr lbiForTest clbi hpcMarkupInfo flags suiteName suite
           PD.TestSuiteLibV09 _ _ ->
-            LibV09.runTest verbHandles pkg_descr lbiForTest clbi hpcMarkupInfo flags suite
+            LibV09.runTest verbHandles pkg_descr lbiForTest clbi hpcMarkupInfo flags suiteName suite
           _ ->
             return
               TestSuiteLog
-                { testSuiteName = PD.testName suite
+                { testSuiteName = componentNameOfUnqual suiteName
                 , testLogs =
                     TestLog
-                      { testName = unUnqualComponentName $ PD.testName suite
+                      { testName = unComponentNameOf suiteName
                       , testOptionsReturned = []
                       , testResult =
                           Error $
@@ -119,24 +120,21 @@ test args verbHandles pkg_descr lbi0 flags = do
                 , logFile = ""
                 }
 
-  unless (PD.hasTests pkg_descr) $ do
+  unless (PD.hasTests (PD.packageComponents pkg_descr)) $ do
     notice verbosity "Package has no test suites."
     exitSuccess
 
-  when (PD.hasTests pkg_descr && null enabledTests) $
+  when (PD.hasTests (PD.packageComponents pkg_descr) && null enabledTests) $
     dieWithException verbosity NoTestSuitesEnabled
 
   testsToRun <- case testNames of
-    [] -> return $ map (,Nothing) enabledTests
-    names -> for names $ \tName ->
-      let testMap = zip enabledNames enabledTests
-          enabledNames = map (PD.testName . fst) enabledTests
-          allNames = map PD.testName pkgTests
-          tCompName = mkUnqualComponentName tName
-       in case lookup tCompName testMap of
-            Just t -> return (t, Nothing)
+    [] -> return enabledTests
+    names -> fmap Map.fromList $ for names $ \tName ->
+      let tCompName = mkComponentNameOf tName
+       in case Map.lookup tCompName enabledTests of
+            Just t -> return (tCompName, t)
             _
-              | tCompName `elem` allNames ->
+              | tCompName `Map.member` pkgTests ->
                   dieWithException verbosity $ TestNameDisabled tName
               | otherwise -> dieWithException verbosity $ NoSuchTest tName
 
@@ -172,23 +170,23 @@ test args verbHandles pkg_descr lbi0 flags = do
 
   let totalSuites = length testsToRun
   notice verbosity $ "Running " ++ show totalSuites ++ " test suites..."
-  suites <- traverse (doTest hpcMarkupInfo) testsToRun
-  let packageLog = (localPackageLog pkg_descr lbi){testSuites = suites}
+  suites <- Map.elems <$> Map.traverseWithKey (doTest hpcMarkupInfo) testsToRun
+  let packageLog = (localPackageLog (PD.packageHeader pkg_descr) lbi){testSuites = suites}
       packageLogFile =
         i testLogDir
-          </> packageLogPath machineTemplate pkg_descr lbi
+          </> packageLogPath machineTemplate (PD.packageHeader pkg_descr) lbi
   allOk <- summarizePackage verbosity packageLog
   writeFile packageLogFile $ show packageLog
 
   when (LBI.testCoverage lbi) $
-    markupPackage verbosity hpcMarkupInfo lbi distPref pkg_descr $
-      map (fst . fst) testsToRun
+    markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) $
+      fst <$> testsToRun
 
   unless allOk exitFailure
 
 packageLogPath
   :: PathTemplate
-  -> PD.PackageDescription
+  -> PD.PackageHeader
   -> LBI.LocalBuildInfo
   -> FilePath
 packageLogPath template pkg_descr lbi =

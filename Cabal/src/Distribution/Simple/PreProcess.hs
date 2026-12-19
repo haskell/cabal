@@ -42,6 +42,8 @@ module Distribution.Simple.PreProcess
 where
 
 import Distribution.Compat.Prelude
+
+import qualified Data.Map as Map
 import Distribution.Compat.Stack
 import Prelude ()
 
@@ -132,7 +134,7 @@ type PPSuffixHandler =
 --
 -- XXX: This is terrible
 preprocessComponent
-  :: PackageDescription
+  :: PackageHeader
   -> Component
   -> LocalBuildInfo
   -> ComponentLocalBuildInfo
@@ -153,7 +155,7 @@ preprocessComponent pd comp lbi clbi isSrcDist verbosity handlers =
       (componentLocalName clbi)
       (Nothing :: Maybe [(ModuleName, Module)])
     case comp of
-      (CLib lib@Library{libBuildInfo = bi}) -> do
+      (CLib _ lib@Library{libBuildInfo = bi}) -> do
         let dirs =
               hsSourceDirs bi
                 ++ [autogenComponentModulesDir lbi clbi, autogenPackageModulesDir lbi]
@@ -161,8 +163,8 @@ preprocessComponent pd comp lbi clbi isSrcDist verbosity handlers =
         mods <- orderingFromHandlers verbosity dirs hndlrs (allLibModules lib clbi)
         for_ (map moduleNameSymbolicPath mods) $
           pre dirs (componentBuildDir lbi clbi) hndlrs
-      (CFLib flib@ForeignLib{foreignLibBuildInfo = bi}) -> do
-        let flibDir = flibBuildDir lbi flib
+      (CFLib flibName flib@ForeignLib{foreignLibBuildInfo = bi}) -> do
+        let flibDir = flibBuildDir lbi flibName
             dirs =
               hsSourceDirs bi
                 ++ [ autogenComponentModulesDir lbi clbi
@@ -172,8 +174,8 @@ preprocessComponent pd comp lbi clbi isSrcDist verbosity handlers =
         mods <- orderingFromHandlers verbosity dirs hndlrs (foreignLibModules flib)
         for_ (map moduleNameSymbolicPath mods) $
           pre dirs flibDir hndlrs
-      (CExe exe@Executable{buildInfo = bi}) -> do
-        let exeDir = exeBuildDir lbi exe
+      (CExe exeName exe@Executable{buildInfo = bi}) -> do
+        let exeDir = exeBuildDir lbi exeName
             dirs =
               hsSourceDirs bi
                 ++ [ autogenComponentModulesDir lbi clbi
@@ -185,18 +187,18 @@ preprocessComponent pd comp lbi clbi isSrcDist verbosity handlers =
           pre dirs exeDir hndlrs
         pre (hsSourceDirs bi) exeDir (localHandlers bi) $
           dropExtensionsSymbolicPath (modulePath exe)
-      CTest test@TestSuite{} -> do
-        let testDir = testBuildDir lbi test
+      CTest testName test@TestSuite{} -> do
+        let testDir = testBuildDir lbi testName test
         case testInterface test of
           TestSuiteExeV10 _ f ->
             preProcessTest test f testDir
           TestSuiteLibV09 _ _ -> do
-            writeSimpleTestStub test (i testDir)
-            preProcessTest test (makeRelativePathEx $ stubFilePath test) testDir
+            writeSimpleTestStub testName test (i testDir)
+            preProcessTest test (makeRelativePathEx $ stubFilePath testName) testDir
           TestSuiteUnsupported tt ->
             dieWithException verbosity $ NoSupportForPreProcessingTest tt
-      CBench bm@Benchmark{} -> do
-        let benchDir = benchmarkBuildDir lbi bm
+      CBench bmName bm@Benchmark{} -> do
+        let benchDir = benchmarkBuildDir lbi bmName
         case benchmarkInterface bm of
           BenchmarkExeV10 _ f ->
             preProcessBench bm f benchDir
@@ -856,19 +858,19 @@ preprocessExtras
   -> LocalBuildInfo
   -> IO [SymbolicPath Pkg File]
 preprocessExtras verbosity comp lbi = case comp of
-  CLib _ -> pp $ buildDir lbi
-  (CExe exe@Executable{}) -> pp $ exeBuildDir lbi exe
-  (CFLib flib@ForeignLib{}) -> pp $ flibBuildDir lbi flib
-  CTest test ->
+  CLib _ _ -> pp $ buildDir lbi
+  CExe exeName _ -> pp $ exeBuildDir lbi exeName
+  CFLib flibName _ -> pp $ flibBuildDir lbi flibName
+  CTest testName test ->
     case testInterface test of
       TestSuiteUnsupported tt ->
         dieWithException verbosity $ NoSupportPreProcessingTestExtras tt
-      _ -> pp $ testBuildDir lbi test
-  CBench bm ->
+      _ -> pp $ testBuildDir lbi testName test
+  CBench bmName bm ->
     case benchmarkInterface bm of
       BenchmarkUnsupported tt ->
         dieWithException verbosity $ NoSupportPreProcessingBenchmarkExtras tt
-      _ -> pp $ benchmarkBuildDir lbi bm
+      _ -> pp $ benchmarkBuildDir lbi bmName
   where
     pp :: SymbolicPath Pkg (Dir Build) -> IO [SymbolicPath Pkg File]
     pp builddir = do
@@ -896,11 +898,10 @@ preprocessExtras verbosity comp lbi = case comp of
     -- foobar/foo.c, this test will incorrectly exclude it.  But I
     -- didn't want to break BC...
     not_sub p = and [not (pre `isPrefixOf` p) | pre <- component_dirs]
-    component_dirs = component_names (localPkgDescr lbi)
+    component_dirs = component_names (packageComponents (localPkgDescr lbi))
     -- TODO: libify me
     component_names pkg_descr =
-      fmap unUnqualComponentName $
-        mapMaybe (libraryNameString . libName) (subLibraries pkg_descr)
-          ++ map exeName (executables pkg_descr)
-          ++ map testName (testSuites pkg_descr)
-          ++ map benchmarkName (benchmarks pkg_descr)
+      map unComponentNameOf (Map.keys (subLibraries pkg_descr))
+        ++ map unComponentNameOf (Map.keys (executables pkg_descr))
+        ++ map unComponentNameOf (Map.keys (testSuites pkg_descr))
+        ++ map unComponentNameOf (Map.keys (benchmarks pkg_descr))

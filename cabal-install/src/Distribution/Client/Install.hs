@@ -1886,7 +1886,7 @@ installUnpackedPackage
             { Cabal.copyDest = toFlag InstallDirs.NoCopyDest
             , copyCommonFlags = commonFlags vers
             }
-        shouldRegister = PackageDescription.hasLibs pkg
+        shouldRegister = PackageDescription.hasLibs (PackageDescription.packageComponents pkg)
         registerFlags vers =
           Cabal.emptyRegisterFlags
             { registerCommonFlags = commonFlags vers
@@ -1920,7 +1920,7 @@ installUnpackedPackage
 
           -- Tests phase
           onFailure TestsFailed $ do
-            when (testsEnabled && PackageDescription.hasTests pkg) $
+            when (testsEnabled && PackageDescription.hasTests (PackageDescription.packageComponents pkg)) $
               setup Cabal.testCommand (return . testFlags') mLogPath
 
             let testsResult
@@ -2104,7 +2104,7 @@ withWin32SelfUpgrade verbosity uid configFlags cinfo platform pkg action = do
   defaultDirs <-
     InstallDirs.defaultInstallDirs
       (fromFlagOrDefault defaultUserInstall (configUserInstall configFlags))
-      (PackageDescription.hasLibs pkg)
+      (PackageDescription.hasLibs (PackageDescription.packageComponents pkg))
 
   Win32SelfUpgrade.possibleSelfUpgrade
     verbosity
@@ -2115,9 +2115,9 @@ withWin32SelfUpgrade verbosity uid configFlags cinfo platform pkg action = do
 
     exeInstallPaths defaultDirs =
       [ InstallDirs.bindir absoluteDirs </> exeName <.> exeExtension buildPlatform
-      | exe <- PackageDescription.executables pkg
+      | (name, exe) <- Map.toList (PackageDescription.executables (PackageDescription.packageComponents pkg))
       , PackageDescription.buildable (PackageDescription.buildInfo exe)
-      , let exeName = prefix ++ prettyShow (PackageDescription.exeName exe) ++ suffix
+      , let exeName = prefix ++ prettyShow name ++ suffix
             prefix = substTemplate prefixTemplate
             suffix = substTemplate suffixTemplate
       ]

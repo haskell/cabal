@@ -63,7 +63,7 @@ generatePathsModule pkg_descr lbi clbi =
   where
     -- In several cases we cannot make relocatable installations
     absolute =
-      hasLibs pkg_descr -- we can only make progs relocatable
+      hasLibs (packageComponents pkg_descr) -- we can only make progs relocatable
         || isNothing flat_bindirrel -- if the bin dir is an absolute path
         || not (supportsRelocatableProgs (compilerFlavor (compiler lbi)))
 
@@ -142,7 +142,7 @@ generatePathsModule pkg_descr lbi clbi =
 -- Note: The format of these strings is part of Cabal's public API;
 -- changing this function constitutes a *backwards-compatibility* break.
 pkgPathEnvVar
-  :: PackageDescription
+  :: PackageHeader
   -> String
   -- ^ path component; one of \"bindir\", \"libdir\", -- \"datadir\", \"libexecdir\", or \"sysconfdir\"
   -> String

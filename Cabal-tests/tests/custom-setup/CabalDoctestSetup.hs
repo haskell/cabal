@@ -137,12 +137,28 @@ import Distribution.Types.MungedPackageId
        (MungedPackageId)
 import Distribution.Types.UnqualComponentName
        (unUnqualComponentName)
+#if MIN_VERSION_Cabal(3,19,0)
+import qualified Data.Map as Map
+#endif
+#if MIN_VERSION_Cabal(3,19,0)
+import Distribution.Types.ComponentLocalBuildInfo
+       (componentLocalName)
+import Distribution.Types.ComponentName
+       (componentNameRaw, componentNameString)
+#endif
 
 -- For amendGPD
 import Distribution.PackageDescription
        (CondTree (..))
+#if MIN_VERSION_Cabal(3,19,0)
+import Distribution.Types.GenericPackageDescription
+       (GenericPackageDescription (gpdComponents))
+import Distribution.Types.PackageComponents
+       (PackageComponents (testSuites))
+#else
 import Distribution.Types.GenericPackageDescription
        (GenericPackageDescription (condTestSuites))
+#endif
 
 import Distribution.Version
        (mkVersion)
@@ -335,7 +351,7 @@ generateBuildModule testSuiteName flags pkg lbi = do
         | ghcCanBeToldToIgnorePkgEnvs = [ "-package-env=-" ]
         | otherwise = []
 
-  withTestLBI pkg lbi $ \suite suitecfg -> when (testName suite == fromString testSuiteName) $ do
+  withTestLBI pkg lbi $ \suite suitecfg -> when (testSuiteNameOf suite suitecfg == fromString testSuiteName) $ do
     let testAutogenDir = toFilePath $
 #if MIN_VERSION_Cabal(1,25,0)
           autogenComponentModulesDir lbi suitecfg
@@ -433,7 +449,7 @@ generateBuildModule testSuiteName flags pkg lbi = do
                              ++ maybeToList mainIsPath
 
            let component = Component
-                (mbCompName comp)
+                (mbCompName comp compCfg)
                 (formatDeps $ testDeps compCfg suitecfg)
                 (concat
                   [ iArgs
@@ -452,7 +468,7 @@ generateBuildModule testSuiteName flags pkg lbi = do
 
     -- For now, we only check for doctests in libraries and executables.
     getBuildDoctests withLibLBI mbLibraryName           exposedModules (const Nothing)     libBuildInfo
-    getBuildDoctests withExeLBI (NameExe . executableName) (const []) (Just . toFilePath . modulePath) buildInfo
+    getBuildDoctests withExeLBI (\e c -> NameExe (executableName e c)) (const []) (Just . toFilePath . modulePath) buildInfo
 
     components <- readIORef componentsRef
     F.for_ components $ \(Component cmpName cmpPkgs cmpFlags cmpSources) -> do
@@ -556,23 +572,37 @@ generateBuildModule testSuiteName flags pkg lbi = do
        isSpecific (SpecificPackageDB _) = True
        isSpecific _                     = False
 
-    mbLibraryName :: Library -> Name
-#if MIN_VERSION_Cabal(3,0,0)
-    mbLibraryName = NameLib . fmap unUnqualComponentName . libraryNameString . libName
+    mbLibraryName :: Library -> ComponentLocalBuildInfo -> Name
+#if MIN_VERSION_Cabal(3,19,0)
+    -- Since Cabal-3.19, components don't contain their names.
+    mbLibraryName _ = NameLib . fmap unUnqualComponentName . componentNameString . componentLocalName
+#elif MIN_VERSION_Cabal(3,0,0)
+    mbLibraryName lib _ = NameLib . fmap unUnqualComponentName . libraryNameString $ libName lib
 #elif MIN_VERSION_Cabal(2,0,0)
     -- Cabal-2.0 introduced internal libraries, which are named.
-    mbLibraryName = NameLib . fmap unUnqualComponentName . libName
+    mbLibraryName lib _ = NameLib . fmap unUnqualComponentName $ libName lib
 #else
     -- Before that, there was only ever at most one library per
     -- .cabal file, which has no name.
-    mbLibraryName _ = NameLib Nothing
+    mbLibraryName _ _ = NameLib Nothing
 #endif
 
-    executableName :: Executable -> String
-#if MIN_VERSION_Cabal(2,0,0)
-    executableName = unUnqualComponentName . exeName
+    executableName :: Executable -> ComponentLocalBuildInfo -> String
+#if MIN_VERSION_Cabal(3,19,0)
+    executableName _ = componentNameRaw . componentLocalName
+#elif MIN_VERSION_Cabal(2,0,0)
+    executableName exe _ = unUnqualComponentName (exeName exe)
 #else
-    executableName = exeName
+    executableName exe _ = exeName exe
+#endif
+
+    testSuiteNameOf :: TestSuite -> ComponentLocalBuildInfo -> String
+#if MIN_VERSION_Cabal(3,19,0)
+    testSuiteNameOf _ = componentNameRaw . componentLocalName
+#elif MIN_VERSION_Cabal(2,0,0)
+    testSuiteNameOf suite _ = unUnqualComponentName (testName suite)
+#else
+    testSuiteNameOf suite _ = testName suite
 #endif
 {- FOURMOLU_ENABLE -}
 
@@ -593,7 +623,13 @@ amendGPD
 amendGPD _ gpd = gpd
 #else
 amendGPD testSuiteName gpd = gpd
+#if MIN_VERSION_Cabal(3,19,0)
+    { gpdComponents = (gpdComponents gpd)
+        { testSuites = Map.mapWithKey (\n t -> snd (f (n, t))) (testSuites (gpdComponents gpd))
+        }
+#else
     { condTestSuites = map f (condTestSuites gpd)
+#endif
     }
   where
     f (name, condTree)

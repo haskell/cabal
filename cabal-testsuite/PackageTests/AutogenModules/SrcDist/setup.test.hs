@@ -2,6 +2,7 @@
 import Test.Cabal.Prelude
 
 import Control.Monad.IO.Class
+import Data.Foldable (toList)
 import Distribution.ModuleName hiding (main)
 import Distribution.Simple.LocalBuildInfo
 import Distribution.PackageDescription
@@ -20,10 +21,10 @@ main = setupAndCabalTest $ do
 
         -- Now check that all the correct modules were parsed.
         lbi <- getLocalBuildInfoM
-        let Just gotLibrary = library (localPkgDescr lbi)
-        let gotExecutable = head $ executables (localPkgDescr lbi)
-        let gotTestSuite  = head $ testSuites  (localPkgDescr lbi)
-        let gotBenchmark  = head $ benchmarks  (localPkgDescr lbi)
+        let Just gotLibrary = library (packageComponents (localPkgDescr lbi))
+        let gotExecutable = head $ toList $ executables (packageComponents (localPkgDescr lbi))
+        let gotTestSuite  = head $ toList $ testSuites  (packageComponents (localPkgDescr lbi))
+        let gotBenchmark  = head $ toList $ benchmarks  (packageComponents (localPkgDescr lbi))
         assertEqual "library 'autogen-modules' field does not match expected"
                 [fromString "PackageInfo_AutogenModules", fromString "Paths_AutogenModules", fromString "MyLibHelperModule"]
                 (libModulesAutogen gotLibrary)
