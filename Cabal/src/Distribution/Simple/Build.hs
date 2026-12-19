@@ -951,6 +951,7 @@ addInternalBuildTools pwd pkg lbi bi progs =
         { programOverrideEnv = [pkgDataDirVar]
         }
       | toolName <- getAllInternalToolDependencies pkg bi
+      , not (null (componentNameTargets' pkg lbi (CExeName toolName)))
       , let toolName' = unUnqualComponentName toolName
       , let toolLocation =
               interpretSymbolicPathLBI lbi $

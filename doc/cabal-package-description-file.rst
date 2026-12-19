@@ -1152,7 +1152,8 @@ the :pkg-field:`test-module` field.
 
     A list of executables (possibly brought into scope by
     :pkg-field:`build-tool-depends`) that are run after all other
-    preprocessors. These executables are invoked as so: ``exe-name
+    preprocessors. An executable can also come from the same package, listed
+    in :pkg-field:`build-tool-depends` as ``pkg:exe``. These executables are invoked as so: ``exe-name
     TARGETDIR [SOURCEDIRS] -- [GHCOPTIONS]``. The arguments are, in order a target dir for
     output, a sequence of all source directories with source files of
     local lib components that the given test stanza depends on, and
