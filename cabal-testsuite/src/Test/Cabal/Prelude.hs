@@ -750,10 +750,12 @@ withRepoNoUpdate repo_dir m = do
            )
           (escapeURIString isAllowedInURI $ testRepoDir env)
 
--- | Given a directory (relative to the 'testCurrentDir') containing
--- a series of directories representing packages, generate an
--- external repository corresponding to all of these packages
-withRepo :: FilePath -> TestM a -> TestM a
+-- | Generate an external repository.
+withRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM a
+  -> TestM a
 withRepo repo_dir m = do
   withRepoNoUpdate repo_dir $ do
     -- Update our local index
@@ -761,11 +763,12 @@ withRepo repo_dir m = do
     cabal "v2-update" ["-z"]
     m
 
--- | Given a directory (relative to the 'testCurrentDir') containing a series
--- of directories representing packages, generate a secure repository of these
--- packages in 'testRepoDir' with @hackage-repo-tool@. Returns the directory of
--- the repository.
-createSecureRepo :: FilePath -> TestM FilePath
+-- | Generate a secure repository in 'testRepoDir' with @hackage-repo-tool@.
+createSecureRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM FilePath
+  -- ^ The directory of the repository.
 createSecureRepo repoDir = do
   env <- getTestEnv
 
@@ -805,11 +808,14 @@ createSecureRepo repoDir = do
 
   return workDir
 
--- | Given a directory (relative to the 'testCurrentDir') containing a series
--- of directories representing packages, generate a secure repository of these
--- packages that cabal reads from the file system, with a @file:@ URL. The path
--- in the URL is percent-encoded. This needs POSIX paths.
-withSecureFileRepo :: FilePath -> TestM a -> TestM a
+-- | Generate a secure repository that cabal reads from the file system, with
+-- a @file:@ URL. The path in the URL is percent-encoded. This needs POSIX
+-- paths.
+withSecureFileRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM a
+  -> TestM a
 withSecureFileRepo repoDir m = do
   -- we rely on hackage-repo-tool to set up the secure repository
   skipUnless "no hackage-repo-tool" =<< isAvailableProgram hackageRepoToolProgram
@@ -837,10 +843,12 @@ withSecureFileRepo repoDir m = do
 
   withReaderT (\env' -> env'{testHaveRepo = True}) m
 
--- | Given a directory (relative to the 'testCurrentDir') containing
--- a series of directories representing packages, generate an
--- remote repository corresponding to all of these packages
-withRemoteRepo :: FilePath -> TestM a -> TestM a
+-- | Generate a remote repository.
+withRemoteRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM a
+  -> TestM a
 withRemoteRepo repoDir m = do
   -- we rely on the presence of python3 for a simple http server
   skipUnless "no python3" =<< isAvailableProgram python3Program
@@ -1029,7 +1037,7 @@ assertOn isIn NeedleHaystack{..} (txFwd txNeedle -> needle) (txFwd txHaystack . 
                 then "\nin output:\n" ++ txBwd txHaystack output
                 else ""
       else
-        when (needle `isInfixOf` output) $
+        when (needle `isIn` output) $
           assertFailure $
             "unexpected:\n"
               ++ txBwd txNeedle needle

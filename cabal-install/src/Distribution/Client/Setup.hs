@@ -2669,7 +2669,7 @@ installOptions showOrParseArgs =
        , option
           []
           ["only-dependencies"]
-          "Install only the dependencies necessary to build the given packages"
+          "Install only the package dependencies"
           installOnlyDeps
           (\v flags -> flags{installOnlyDeps = v})
           (yesNoOpt showOrParseArgs)

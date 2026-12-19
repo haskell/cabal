@@ -1,0 +1,2 @@
+VERSION: Just (mkVersion [3,0])
+issue-9176.cabal:5:1: The 'main-is' field is required for the exitcode-stdio-1.0 test suite type.

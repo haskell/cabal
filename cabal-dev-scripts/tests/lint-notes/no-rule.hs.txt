@@ -1,0 +1,10 @@
+module NoRule where
+
+-- Note [Heading without a rule]
+--
+-- The heading has no tildes under it, so this is not a definition and
+-- both it and the reference below are references to a missing Note.
+
+-- See Note [Heading without a rule].
+noRule :: ()
+noRule = ()

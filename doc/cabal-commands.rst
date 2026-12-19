@@ -286,7 +286,8 @@ cabal preferences. It is very useful when you are e.g. first configuring
 
   .. option:: --config-file=PATH
 
-      Specify config file path. (default: ``~/.cabal/config``).
+      Specify config file path. The default is the location given by
+      :ref:`config-file-discovery`.
 
   .. option:: -f, --force
 
@@ -836,6 +837,7 @@ and fully-qualified.
     Fully qualified target forms:
      - Cabal-tests:test:check-tests
      - Cabal-tests:test:custom-setup-tests
+     - Cabal-tests:test:detailed-tests
      - Cabal-tests:test:hackage-tests
      - Cabal-tests:test:no-thunks-test
      - Cabal-tests:test:parser-tests
@@ -887,8 +889,13 @@ build are executed.
 .. option:: --only-dependencies
             --dependencies-only
 
-    Install only the dependencies necessary to build the given packages.
-    Not accepted by the ``repl`` command.
+    Build only the target dependencies. Only the ``build`` and ``install``
+    commands act on this option.
+
+    .. warning::
+
+        Of the other commands, some quietly ignore this option and others
+        reject it outright.
 
 .. tip::
 
@@ -1349,8 +1356,7 @@ package executable block, and the project metadata block is optional and
 contains fields that would be in the cabal.project file in a regular project.
 
 Only some fields are supported in the metadata blocks, and these fields are
-currently not validated. See
-`#8024 <https://github.com/haskell/cabal/issues/8024>`__ for details.
+currently not validated. See :issue:`8024` for details.
 
 A script can either be executed directly using `cabal` as an interpreter or
 with the command:

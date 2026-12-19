@@ -170,6 +170,7 @@ data CabalException
   | SetupHooksException SetupHooksException
   | MultiReplDoesNotSupportComplexReexportedModules PackageName ComponentName
   | StandaloneBytecodeNotSupportedYet
+  | ShellDirectoryUnexpectedOutput FilePath String
   deriving (Show)
 
 data WhatToFind
@@ -320,6 +321,7 @@ exceptionCode e = case e of
     setupHooksExceptionCode err
   MultiReplDoesNotSupportComplexReexportedModules{} -> 9355
   StandaloneBytecodeNotSupportedYet -> 9356
+  ShellDirectoryUnexpectedOutput{} -> 9357
 
 versionRequirement :: VersionRange -> String
 versionRequirement range
@@ -810,3 +812,9 @@ exceptionMessage e = case e of
       [ "The ecosystem doesn't support building packages with just bytecode libraries yet."
       , "If you have run into this error, please comment on issue #<TODO>"
       ]
+  ShellDirectoryUnexpectedOutput dir out ->
+    "./configure failed: 'sh' could not resolve the directory "
+      ++ show dir
+      ++ "; it printed "
+      ++ show out
+      ++ "."

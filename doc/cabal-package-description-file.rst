@@ -1,5 +1,5 @@
-Package Description — <package>.cabal File
-==========================================
+Package Description
+===================
 
 The package description file, commonly known as "the Cabal file", describes the
 contents of a package. The Cabal package is the unit of distribution. When
@@ -39,8 +39,9 @@ Creating a package
 ------------------
 
 Suppose you have a directory hierarchy containing the source files that
-make up your package. You will need to add two more files to the root
-directory of the package:
+make up your package. You will need to add one more file to the root
+directory of the package, and, depending on the package's
+:pkg-field:`build-type`, a second one:
 
 :file:`{package-name}.cabal`
     a Unicode UTF-8 text file containing a package description. For
@@ -55,6 +56,13 @@ directory of the package:
     this file is determined by the :pkg-field:`build-type` setting in the
     ``.cabal`` file. In most cases it will be trivial, calling on the Cabal
     library to do most of the work.
+
+    This file is optional if the :pkg-field:`build-type` is ``Simple`` or
+    ``Hooks`` (a ``Hooks`` package provides ``SetupHooks.hs`` instead):
+    ``cabal`` does not need it to build such a package, and ``cabal check``
+    does not require it. It is required for ``Configure`` and ``Custom``,
+    and for any use of the package that relies on the ``Setup`` interface
+    directly, such as ``runhaskell Setup.hs``.
 
 Once you have these, you can create a source bundle of this directory
 for distribution. Building of the package is demonstrated in the section
@@ -442,14 +450,17 @@ describe the package as a whole:
      - For lower :pkg-field:`cabal-version` values, the default is
        ``Custom`` unconditionally.
 
-    If the build type is anything other than ``Custom``, then the
-    ``Setup.hs`` file *must* be exactly the standardized content
+    If the build type is anything other than ``Custom``, then a
+    ``Setup.hs`` file, if present, *must* be exactly the standardized content
     discussed below. This is because in these cases, ``cabal`` will
     ignore the ``Setup.hs`` file completely, whereas other methods of
     package management, such as ``runhaskell Setup.hs [CMD]``, still
     rely on the ``Setup.hs`` file.
 
-    For build type ``Simple``, the contents of ``Setup.hs`` must be:
+    A ``Setup.hs`` file is optional for build types ``Simple`` and
+    ``Hooks``, but required for build types ``Configure`` and ``Custom``.
+
+    For build type ``Simple``, the contents of ``Setup.hs``, if present, must be:
 
     .. code-block:: haskell
 
@@ -675,7 +686,7 @@ describe the package as a whole:
           GHC == 9.6.5
 
     However, this alternative might
-    `disappear <https://github.com/haskell/cabal/issues/4894#issuecomment-909008657>`__
+    :issue:`disappear <4894#issuecomment-909008657>`
     in the future.
 
     Starting with :pkg-field:`cabal-version` 3.0,
@@ -753,7 +764,7 @@ describe the package as a whole:
     their own folder.
 
     ``**`` wildcards are available starting in Cabal 2.4
-    and `bug-free since Cabal 3.0 <https://github.com/haskell/cabal/issues/6125#issuecomment-1379878419>`_.
+    and :issue:`bug-free since Cabal 3.0 <6125#issuecomment-1379878419>`.
 
 .. pkg-field:: data-dir: directory
 
@@ -1133,23 +1144,24 @@ the :pkg-field:`test-module` field.
 
     The module exporting the ``tests`` symbol.
 
-.. pkg-field:: code-generators
+.. pkg-field:: code-generators: program list
+    :since: 3.8
 
     An optional list of preprocessors which can generate new modules
     for use in the test-suite.
 
- A list of executables (possibly brought into scope by
- :pkg-field:`build-tool-depends`) that are run after all other
- preprocessors. These executables are invoked as so: ``exe-name
- TARGETDIR [SOURCEDIRS] -- [GHCOPTIONS]``. The arguments are, in order a target dir for
- output, a sequence of all source directories with source files of
- local lib components that the given test stanza depends on, and
- following a double dash, all options cabal would pass to ghc for a
- build. They are expected to output a newline-separated list of
- generated modules which have been written to the targetdir
- (excepting, if written, the main module). This can
- be used for driving doctests and other discover-style tests generated
- from source code.
+    A list of executables (possibly brought into scope by
+    :pkg-field:`build-tool-depends`) that are run after all other
+    preprocessors. These executables are invoked as so: ``exe-name
+    TARGETDIR [SOURCEDIRS] -- [GHCOPTIONS]``. The arguments are, in order a target dir for
+    output, a sequence of all source directories with source files of
+    local lib components that the given test stanza depends on, and
+    following a double dash, all options cabal would pass to ghc for a
+    build. They are expected to output a newline-separated list of
+    generated modules which have been written to the targetdir
+    (excepting, if written, the main module). This can
+    be used for driving doctests and other discover-style tests generated
+    from source code.
 
 
 Example: Package using ``exitcode-stdio-1.0`` interface
