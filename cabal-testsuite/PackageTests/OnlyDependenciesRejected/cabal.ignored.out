@@ -1,0 +1,16 @@
+# cabal v2-target
+Resolving dependencies...
+Fully qualified target forms:
+ - only-deps:exe:app
+ - only-deps:lib:only-deps
+Found 2 targets matching all.
+# cabal v2-freeze
+Wrote freeze file: <ROOT>/cabal.project.freeze
+# cabal v2-gen-bounds
+Resolving dependencies...
+All bounds up-to-date
+# cabal v2-outdated
+All dependencies are up to date.
+# cabal v2-update
+No remote repositories configured
+# cabal v2-configure
