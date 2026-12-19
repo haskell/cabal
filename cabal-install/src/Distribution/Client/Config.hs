@@ -744,6 +744,7 @@ initialSavedConfig = do
             { cinstInstalldir = toFlag installPath
             }
       }
+      
 -- | Issue a warning if both @$XDG_CONFIG_HOME/cabal/config@ and
 warnOnTwoConfigs :: Verbosity -> IO ()
 warnOnTwoConfigs verbosity = do
