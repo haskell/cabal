@@ -29,7 +29,8 @@ import Distribution.Simple.Program
   , requireProgram
   )
 import Distribution.Simple.Program.ResponseFile
-  ( withResponseFile
+  ( toolchainResponseFileEncoding
+  , withResponseFile
   )
 import Distribution.Simple.Program.Run
   ( multiStageProgramInvocation
@@ -150,8 +151,10 @@ createArLibArchive verbosity lbi targetPath files = do
                 (initial, middle, final)
                 (map getSymbolicPath files)
           ]
-      else withResponseFile verbosity defaultTempFileOptions "ar.rsp" Nothing (map getSymbolicPath files) $
-        \path -> runProgramInvocation verbosity $ invokeWithResponseFile path
+      else do
+        encoding <- toolchainResponseFileEncoding (compiler lbi)
+        withResponseFile verbosity defaultTempFileOptions "ar.rsp" encoding (map getSymbolicPath files) $
+          \path -> runProgramInvocation verbosity $ invokeWithResponseFile path
 
     unless
       ( hostArch == Arm -- See #1537
