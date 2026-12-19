@@ -1,6 +1,7 @@
 ---
 synopsis: Allow a code generator from the same package as the test suite
 packages: [Cabal]
+prs: 12787
 issues: 8421
 ---
 
