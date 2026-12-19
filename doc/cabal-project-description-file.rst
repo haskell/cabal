@@ -1457,8 +1457,11 @@ Dynamic linking options
     passing ``-fprefer-byte-code``. This option currently requires GHC
     9.15 or newer; older compilers ignore the flag.
 
-    Profiled bytecode libraries are not currently supported. Bytecode files are always
-    produced alongside a vanilla object format.
+    With this option enabled, ``cabal repl`` writes bytecode (``.gbc``) and
+    interface files for library modules. GHCi can reuse these files in
+    subsequent sessions, including multi-component REPL sessions.
+
+    Profiled bytecode libraries are not currently supported.
 
     The command line variant of this flag is
     ``--enable-library-bytecode`` and ``--disable-library-bytecode``.
