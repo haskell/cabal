@@ -94,13 +94,16 @@ import Distribution.Simple.PackageIndex as PackageIndex
   ( InstalledPackageIndex
   , lookupPackageName
   )
-import Distribution.Simple.Program (ProgramDb)
+import Distribution.Simple.Program
+  ( ProgramDb
+  , ProgramSearchPathEntry (..)
+  , getProgramSearchPath
+  )
 import Distribution.Simple.Setup
   ( CommonSetupFlags (..)
   , ConfigFlags (..)
   , flagToMaybe
   , fromFlagOrDefault
-  , maybeToFlag
   , toFlag
   )
 import Distribution.Simple.Utils as Utils
@@ -203,7 +206,6 @@ configure
           (setupScriptOptions installedPkgIndex Nothing)
           Nothing
           configureCommand
-          configCommonFlags
           (const (return configFlags))
           (const extraArgs)
           NotInLibrary
@@ -285,7 +287,9 @@ configureSetupScript
       , useDistPref = distPref
       , useLoggingHandle = Nothing
       , useWorkingDir = Nothing
-      , useExtraPathEnv = []
+      , -- The program DB was made by 'mkProgramDb', so we can recover the
+        -- program search dirs by looking there.
+        useProgramSearchDirs = [dir | ProgramSearchPathDir dir <- getProgramSearchPath progdb]
       , useExtraEnvOverrides = []
       , setupCacheLock = lock
       , useWin32CleanHack = False
@@ -504,7 +508,6 @@ configurePackage
       scriptOptions
       (Just pkg)
       configureCommand
-      configCommonFlags
       (return . configureFlags)
       (const extraArgs)
       NotInLibrary
@@ -518,7 +521,6 @@ configurePackage
             { configCommonFlags =
                 (configCommonFlags configFlags)
                   { setupVerbosity = toFlag $ verbosityFlags verbosity
-                  , setupWorkingDir = maybeToFlag $ useWorkingDir scriptOptions
                   }
             , configIPID =
                 if isJust (flagToMaybe (configIPID configFlags))

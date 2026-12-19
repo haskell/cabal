@@ -1,0 +1,9 @@
+cabal-version: 2.4
+name: fake-hsc2hs
+version: 0.1
+build-type: Simple
+
+executable hsc2hs
+  main-is: Main.hs
+  build-depends: base
+  default-language: Haskell2010

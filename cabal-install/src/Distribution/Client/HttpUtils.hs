@@ -19,6 +19,7 @@ import qualified Control.Exception as Exception
 import Distribution.Client.Types
   ( RemoteRepo (..)
   , unRepoName
+  , urlDecode
   )
 import Distribution.Client.Types.Credentials (Auth)
 import Distribution.Client.Utils
@@ -149,7 +150,9 @@ downloadURI
   -- ^ Where to put it
   -> IO DownloadResult
 downloadURI _transport verbosity uri path | uriScheme uri == "file:" = do
-  copyFileVerbose verbosity (uriPath uri) path
+  -- The path of a URI is percent-encoded. Decode it to get the file path, so
+  -- that paths with spaces or non-ASCII characters can be found.
+  copyFileVerbose verbosity (urlDecode $ uriPath uri) path
   return (FileDownloaded path)
 -- Can we store the hash of the file so we can safely return path when the
 -- hash matches to avoid unnecessary computation?

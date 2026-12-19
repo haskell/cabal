@@ -1,4 +1,5 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 -- |
 -- Module      :  Distribution.Simple.GHC.Internal
@@ -11,6 +12,7 @@
 -- and GHC-derived compilers.
 module Distribution.Simple.GHC.Internal
   ( configureToolchain
+  , toolchainInfoFields
   , getLanguages
   , getExtensions
   , targetPlatform
@@ -50,9 +52,9 @@ import Distribution.Compat.Prelude
 import Prelude ()
 
 import Data.Bool (bool)
-import qualified Data.ByteString.Lazy.Char8 as BS
 import qualified Data.Map as Map
 import qualified Data.Set as Set
+import Data.Text (Text)
 import qualified Data.Text as Text
 import Distribution.Backpack
 import Distribution.Compat.Stack
@@ -98,6 +100,23 @@ import System.IO (hClose, hPutStrLn)
 targetPlatform :: [(String, String)] -> Maybe Platform
 targetPlatform ghcInfo = platformFromTriple =<< lookup "Target platform" ghcInfo
 
+-- | The programs that Cabal locates using the GHC settings, each with the
+-- field of @ghc --info@ that gives its location.
+toolchainInfoFields :: [(Program, String)]
+toolchainInfoFields =
+  [ (gccProgram, "C compiler command")
+  , (gppProgram, "C++ compiler command")
+  , (ldProgram, "ld command")
+  , (arProgram, "ar command")
+  , (stripProgram, "strip command")
+  ]
+
+toolchainInfoLocation :: Map String String -> String -> Maybe FilePath
+toolchainInfoLocation ghcInfo field =
+  case Map.lookup field ghcInfo of
+    Just location | not (null location) -> Just location
+    _ -> Nothing
+
 -- | Adjust the way we find and configure gcc and ld
 configureToolchain
   :: GhcImplInfo
@@ -105,69 +124,34 @@ configureToolchain
   -> Map String String
   -> ProgramDb
   -> ProgramDb
-configureToolchain _implInfo ghcProg ghcInfo =
-  addKnownProgram
-    gccProgram
-      { programFindLocation = findProg gccProgramName extraGccPath
-      , programPostConf = configureGcc
+configureToolchain _implInfo ghcProg ghcInfo progdb =
+  foldl'
+    (flip addKnownProgram)
+    progdb
+    [ prog
+      { programFindLocation = findProg (maybeName prog mbLocation) (mkExtraPath mbLocation)
+      , programPostConf = postConf prog
       }
-    . addKnownProgram
-      gppProgram
-        { programFindLocation = findProg gppProgramName extraGppPath
-        , programPostConf = configureGpp
-        }
-    . addKnownProgram
-      ldProgram
-        { programFindLocation = findProg ldProgramName extraLdPath
-        , programPostConf = ldPostConf
-        }
-    . addKnownProgram
-      arProgram
-        { programFindLocation = findProg arProgramName extraArPath
-        }
-    . addKnownProgram
-      stripProgram
-        { programFindLocation = findProg stripProgramName extraStripPath
-        }
+    | (prog, field) <- toolchainInfoFields
+    , let mbLocation = toolchainInfoLocation ghcInfo field
+    ]
   where
     compilerDir, base_dir, mingwBinDir :: FilePath
     compilerDir = takeDirectory (programPath ghcProg)
     base_dir = takeDirectory compilerDir
-    mingwBinDir = base_dir </> "mingw" </> "bin"
+    mingwBinDir = base_dir </> ("mingw" :: String) </> "bin"
     isWindows = case buildOS of Windows -> True; _ -> False
-    binPrefix = ""
 
     maybeName :: Program -> Maybe FilePath -> String
     maybeName prog = maybe (programName prog) (dropExeExtension . takeFileName)
 
-    gccProgramName = maybeName gccProgram mbGccLocation
-    gppProgramName = maybeName gppProgram mbGppLocation
-    ldProgramName = maybeName ldProgram mbLdLocation
-    arProgramName = maybeName arProgram mbArLocation
-    stripProgramName = maybeName stripProgram mbStripLocation
-
-    mkExtraPath :: Maybe FilePath -> FilePath -> [FilePath]
-    mkExtraPath mbPath mingwPath
-      | isWindows = mbDir ++ [mingwPath]
+    -- on Windows finding and configuring ghc's gcc & binutils is a bit special
+    mkExtraPath :: Maybe FilePath -> [FilePath]
+    mkExtraPath mbPath
+      | isWindows = mbDir ++ [mingwBinDir]
       | otherwise = mbDir
       where
         mbDir = maybeToList . fmap takeDirectory $ mbPath
-
-    extraGccPath = mkExtraPath mbGccLocation windowsExtraGccDir
-    extraGppPath = mkExtraPath mbGppLocation windowsExtraGppDir
-    extraLdPath = mkExtraPath mbLdLocation windowsExtraLdDir
-    extraArPath = mkExtraPath mbArLocation windowsExtraArDir
-    extraStripPath = mkExtraPath mbStripLocation windowsExtraStripDir
-
-    -- on Windows finding and configuring ghc's gcc & binutils is a bit special
-    ( windowsExtraGccDir
-      , windowsExtraGppDir
-      , windowsExtraLdDir
-      , windowsExtraArDir
-      , windowsExtraStripDir
-      ) =
-        let b = mingwBinDir </> binPrefix
-         in (b, b, b, b, b)
 
     findProg
       :: String
@@ -180,13 +164,12 @@ configureToolchain _implInfo ghcProg ghcInfo =
       where
         searchpath' = map ProgramSearchPathDir extraPath ++ searchpath
 
-    -- Read tool locations from the 'ghc --info' output. Useful when
-    -- cross-compiling.
-    mbGccLocation = Map.lookup "C compiler command" ghcInfo
-    mbGppLocation = Map.lookup "C++ compiler command" ghcInfo
-    mbLdLocation = Map.lookup "ld command" ghcInfo
-    mbArLocation = Map.lookup "ar command" ghcInfo
-    mbStripLocation = Map.lookup "strip command" ghcInfo
+    postConf :: Program -> Verbosity -> ConfiguredProgram -> IO ConfiguredProgram
+    postConf prog
+      | programName prog == programName gccProgram = configureGcc
+      | programName prog == programName gppProgram = configureGpp
+      | programName prog == programName ldProgram = ldPostConf
+      | otherwise = programPostConf prog
 
     ccFlags = getFlags "C compiler flags"
     cxxFlags = getFlags "C++ compiler flags"
@@ -256,7 +239,7 @@ configureToolchain _implInfo ghcProg ghcInfo =
           hClose testohnd
           runProgram
             verbosity
-            ghcProg
+            (suppressOverrideArgs ghcProg)
             [ "-hide-all-packages"
             , "-c"
             , testcfile
@@ -366,38 +349,39 @@ splitCandCxxOptions source verbosity lbi bi clbi odir filename = case source of
     -- old GHCs there's no -optcxx flag — all options go through -optc.
     -- Without this reset, C-specific flags (ccOptions) would leak into
     -- C++ compilation via -optc, which is wrong.
-    setGppProgram $ setCcOptions $ sourcesGhcOptions verbosity lbi bi clbi odir filename
+    -- On GHC >= 8.10 the reset is a no-op: GHC ignores -optc flags for
+    -- C++ sources.
+    setGppProgram
+      opts
+        { -- C++ compiler options: GHC >= 8.10 requires -optcxx, older requires -optc
+          -- we want to be able to support cxx-options and cc-options separately
+          -- https://gitlab.haskell.org/ghc/ghc/-/issues/16477
+          -- see example in cabal-testsuite/PackageTests/FFI/ForeignOptsCxx
+          ghcOptCxxOptions = optimizationCFlagsText lbi ++ cxxOptions bi
+        , -- reset, see above
+          ghcOptCcOptions = []
+        }
   CcProgram ->
     -- For C sources: reset cxxOptions for GHC < 8.10, because on those
     -- old GHCs there's no -optcxx flag — all options go through -optc.
     -- Without this reset, C++-specific flags (cxxOptions) would leak into
     -- C compilation via -optc, which is wrong.
-    setCcProgram $ setCxxOptions $ sourcesGhcOptions verbosity lbi bi clbi odir filename
-  where
-    setCcOptions xxx =
-      xxx
-        { -- C compiler options: GHC >= 8.10 requires -optcxx, older requires -optc
-          -- we want to be able to support cxx-options and cc-options separately
-          -- https://gitlab.haskell.org/ghc/ghc/-/issues/16477
-          -- see example in cabal-testsuite/PackageTests/FFI/ForeignOptsCxx
-          ghcOptCcOptions =
-            ghcOptionsSince
-              (mkVersion [8, 10])
-              (compiler lbi)
-              (optimizationCFlags lbi ++ map Text.unpack (ccOptions bi))
-        }
-    setCxxOptions xxx =
-      xxx
-        { -- C++ compiler options: GHC >= 8.10 requires -optcxx, older requires -optc
-          -- we want to be able to support cxx-options and cc-options separately
+    -- On GHC >= 8.10 the reset is a no-op: GHC ignores -optcxx flags for
+    -- C sources.
+    setCcProgram
+      opts
+        { -- C compiler options always go via -optc on all supported GHCs.
+          --
+          -- We want to be able to support cxx-options and cc-options separately
           -- https://gitlab.haskell.org/ghc/ghc/-/issues/16477
           -- see example in cabal-testsuite/PackageTests/FFI/ForeignOptsC
-          ghcOptCxxOptions =
-            ghcOptionsSince
-              (mkVersion [8, 10])
-              (compiler lbi)
-              (optimizationCFlags lbi ++ map Text.unpack (cxxOptions bi))
+          ghcOptCcOptions = optimizationCFlagsText lbi ++ ccOptions bi
+        , -- Reduce any risk of confusion by resetting C++ options.
+          ghcOptCxxOptions = []
         }
+  where
+    opts = sourcesGhcOptions verbosity lbi bi clbi odir filename
+
     setCcProgram xxx =
       xxx
         { -- We pass -pgmc to ensure that GHC respects cc-options and ld-options (#4435, #9801).
@@ -413,7 +397,8 @@ splitCandCxxOptions source verbosity lbi bi clbi odir filename = case source of
           --    the -no-pie check to -pgml, but scoping -pgmc exclusively to C/C++ compilation
           --    protects older GHC versions from this link-time breakage.
           -- see example in cabal-testsuite/PackageTests/FFI/ForeignOptsPgmc
-          ghcOptCcProgram = maybeToFlag $ programPath <$> lookupProgram gccProgram (withPrograms lbi)
+          ghcOptCcProgram =
+            maybeToFlag $ programPath <$> lookupProgram gccProgram (withPrograms lbi)
         }
     setGppProgram xxx =
       xxx
@@ -460,7 +445,10 @@ sourcesGhcOptions verbosity lbi bi clbi odir filename =
     }
 
 optimizationCFlags :: LocalBuildInfo -> [String]
-optimizationCFlags lbi =
+optimizationCFlags = map Text.unpack . optimizationCFlagsText
+
+optimizationCFlagsText :: LocalBuildInfo -> [Text]
+optimizationCFlagsText lbi =
   ( case withOptimization lbi of
       -- see --disable-optimization
       NoOptimisation -> []
@@ -535,26 +523,26 @@ linkGhcOptions verbosity lbi bi clbi =
         { -- Respect -v0, but don't crank up verbosity on GHC if
           -- Cabal verbosity is requested. For that, use --ghc-option=-v instead!
           ghcOptVerbosity = toFlag (min verbosity Normal)
-        , ghcOptCcOptions = map Text.unpack $ ccOptions bi
-        , ghcOptCxxOptions = map Text.unpack $ cxxOptions bi
-        , ghcOptAsmOptions = map Text.unpack $ asmOptions bi
-        , ghcOptLinkOptions = map Text.unpack $ ldOptions bi
-        , ghcOptCppOptions = map Text.unpack $ cppOptions bi
-        , ghcOptJSppOptions = map Text.unpack $ jsppOptions bi
-        , ghcOptExtra = map Text.unpack $ hcOptions GHC bi <> cmmOptions bi
+        , ghcOptCcOptions = ccOptions bi
+        , ghcOptCxxOptions = cxxOptions bi
+        , ghcOptAsmOptions = asmOptions bi
+        , ghcOptLinkOptions = ldOptions bi
+        , ghcOptCppOptions = cppOptions bi
+        , ghcOptJSppOptions = jsppOptions bi
+        , ghcOptExtra = hcOptions GHC bi <> cmmOptions bi
         , ghcOptCabal = toFlag True
         , ghcOptThisUnitId = case clbi of
             LibComponentLocalBuildInfo{componentCompatPackageKey = pk} ->
-              toFlag pk
+              toFlag (Text.pack pk)
             _ | not (unitIdForExes implInfo) -> mempty
             ExeComponentLocalBuildInfo{componentUnitId = uid} ->
-              toFlag (unUnitId uid)
+              toFlag (Text.pack (unUnitId uid))
             TestComponentLocalBuildInfo{componentUnitId = uid} ->
-              toFlag (unUnitId uid)
+              toFlag (Text.pack (unUnitId uid))
             BenchComponentLocalBuildInfo{componentUnitId = uid} ->
-              toFlag (unUnitId uid)
+              toFlag (Text.pack (unUnitId uid))
             FLibComponentLocalBuildInfo{componentUnitId = uid} ->
-              toFlag (unUnitId uid)
+              toFlag (Text.pack (unUnitId uid))
         , ghcOptThisComponentId = case clbi of
             LibComponentLocalBuildInfo
               { componentComponentId = cid
@@ -617,17 +605,21 @@ toGhcOptimisation NormalOptimisation = toFlag GhcNormalOptimisation
 toGhcOptimisation MaximumOptimisation = toFlag GhcMaximumOptimisation
 
 -- | Strip out flags that are not supported in ghci
-filterGhciFlags :: [String] -> [String]
+filterGhciFlags :: [Text] -> [Text]
 filterGhciFlags = filter supported
   where
-    supported ('-' : 'O' : _) = False
-    supported "-debug" = False
-    supported "-threaded" = False
-    supported "-ticky" = False
-    supported "-eventlog" = False
-    supported "-prof" = False
-    supported "-unreg" = False
-    supported _ = True
+    supported flag =
+      not
+        ( "-O" `Text.isPrefixOf` flag
+            || flag
+              `elem` [ "-debug"
+                     , "-threaded"
+                     , "-ticky"
+                     , "-eventlog"
+                     , "-prof"
+                     , "-unreg"
+                     ]
+        )
 
 mkGHCiLibName :: UnitId -> String
 mkGHCiLibName lib = getHSLibraryName lib <.> "o"
@@ -818,7 +810,7 @@ writeGhcEnvironmentFile
   -- ^ the content
   -> IO FilePath
 writeGhcEnvironmentFile directory platform ghcversion entries = do
-  writeFileAtomic envfile . BS.pack . renderGhcEnvironmentFile $ entries
+  writeFileAtomic envfile . toUTF8LBS . renderGhcEnvironmentFile $ entries
   return envfile
   where
     envfile = directory </> ghcEnvironmentFileName platform ghcversion

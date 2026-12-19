@@ -278,6 +278,30 @@ $ hlint --refactor --refactor-options=--inplace <.../filename.hs>
 > not recursive. Any linting failures it introduces will not be fixed until it
 > is run again.
 
+### Notes
+
+Longer explanations in the source go in Notes, in the style GHC uses. A Note is
+a comment headed by `Note [Some name]` with a rule of tildes under the heading,
+and any other `Note [Some name]` in the tree refers to it, usually as
+`See Note [Some name]`, or `See Note [Some name] in Some.Module` when the Note
+is in another module.
+
+```haskell
+{- Note [Some name]
+~~~~~~~~~~~~~~~~~~~
+The explanation.
+-}
+```
+
+CI checks the Notes in the Haskell sources. Every reference must name a Note
+that exists, a reference must not leave out the word Note, and no Note may be
+defined twice. Locally that check is `make lint-notes`, which prints a count of
+the files, Notes and references when it passes. The same tool lists the Notes
+and their references with
+`cabal run --project-file=cabal.meta.project lint-notes -- defs`, or `refs`,
+`unreferenced` or `dump`. The tool has golden tests in
+`cabal-dev-scripts/tests/lint-notes`, run with `make lint-notes-tests`.
+
 
 ## Whitespace Conventions
 
@@ -465,6 +489,20 @@ If your pull request consists of several commits, consider using `squash+merge
 me` instead of `merge me`: the Mergify bot will squash all the commits into one
 and concatenate the commit messages of the commits before merging.
 
+The Mergify bot also sets three status labels on open pull requests and removes
+them when they no longer apply:
+
+* "👻 haunting the review queue", marks a stale pull request that has had no
+  reviews. These pull requests are [where help is most needed][label-ghost].
+* "1️⃣ more approval needed", marks a pull request with one of the two required
+  approvals and no changes requested. These are [the quickest to get over the
+  line][label-one].
+* "🧵 loose review threads", marks a pull request with review threads that are
+  not yet resolved.
+
+[label-ghost]: https://github.com/haskell/cabal/pulls?q=is%3Apr+is%3Aopen+label%3A%22%3Aghost%3A+haunting+the+review+queue%22
+[label-one]: https://github.com/haskell/cabal/pulls?q=is%3Apr+is%3Aopen+label%3A%22%3Aone%3A+more+approval+needed%22
+
 
 ### Pull Requests & Issues
 
@@ -600,7 +638,7 @@ add an entry in `doc/file-format-changelog.rst`.
 ### Is my change `significant`?
 
 Use your best judgement and if unsure ask the
-[maintainers](https://github.com/haskell/cabal-CABAL-MAINTAINERS.md).
+[maintainers](MAINTAINERS.md).
 If your PR fixes a specific ticket, how busy was the discussion there?
 A new command or option most likely warrants a `significance: significant`
 tag, as do command line changes that disrupt the workflow of many users or

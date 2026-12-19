@@ -1,7 +1,7 @@
 .. _cabal-project-file:
 
-Project Description — cabal.project File
-========================================
+Project Description
+===================
 
 ``cabal.project`` files support a variety of options which configure the
 details of your build. The general syntax of a ``cabal.project`` file is
@@ -33,6 +33,8 @@ options):
 3. ``cabal.project.freeze`` (the output of ``cabal freeze``)
 
 4. ``cabal.project.local`` (the output of ``cabal configure``)
+
+5. Command line flags
 
 Any call to ``cabal build`` will consider ``cabal.project*`` files from parent
 directories when there is none in the current directory.
@@ -124,7 +126,7 @@ expects to find one) package in the current directory:
 The following top-level options specify what the local packages of a
 project are:
 
-.. cfg-field:: packages: package location list (space or comma separated)
+.. cfg-field:: packages: package location list (separated by spaces or commas)
     :synopsis: Project packages.
 
     :default: empty
@@ -154,7 +156,7 @@ project are:
     ``cabal.project`` file. The field is appendable which means there would be
     no way to drop the default value if it was included.
 
-.. cfg-field:: optional-packages: package location list (space or comma-separated)
+.. cfg-field:: optional-packages: package location list (separated by spaces or commas)
     :synopsis: Optional project packages.
 
     :default: empty
@@ -168,7 +170,7 @@ project are:
 
     There is no command line variant of this field.
 
-.. cfg-field:: extra-packages: package list with version bounds (comma separated)
+.. cfg-field:: extra-packages: packages with version bounds (comma-separated list)
     :synopsis: Adds external packages as local
 
     Specifies a list of external packages from Hackage, which
@@ -486,7 +488,7 @@ Environment options
 
     Specifies the name of the directory of the global package store.
 
-.. cfg-field:: package-dbs: package DB stack (comma separated)
+.. cfg-field:: package-dbs: package DBs (comma-separated stack)
                --package-db=[clear, global, user, PATH]
     :synopsis: PackageDB stack manipulation
     :since: 3.7
@@ -551,7 +553,7 @@ Solver options
 
 The following settings control the behavior of the dependency solver:
 
-.. cfg-field:: constraints: CONSTRAINT (comma separated list)
+.. cfg-field:: constraints: CONSTRAINT (comma-separated list)
                -c CONSTRAINT or -cCONSTRAINT, --constraint=CONSTRAINT
                --constraint="pkg >= 2.0", -c "pkg >= 2.0"
     :synopsis: Extra dependencies constraints.
@@ -588,7 +590,7 @@ The following settings control the behavior of the dependency solver:
     :option:`runhaskell Setup.hs configure --constraint`
     command line option.
 
-.. cfg-field:: preferences: CONSTRAINT (comma separated list)
+.. cfg-field:: preferences: CONSTRAINT (comma-separated list)
                --preference=CONSTRAINT
                --preference="pkg >= 2.0"
     :synopsis: Preferred dependency versions.
@@ -614,7 +616,7 @@ The following settings control the behavior of the dependency solver:
     ``--preference="pkg >= 2.0"``; to specify multiple preferences, pass
     the flag multiple times.
 
-.. cfg-field:: allow-newer: none, all or list of scoped package names (space or comma separated)
+.. cfg-field:: allow-newer: none, all or list of scoped package names (separated by spaces or commas)
                --allow-newer, --allow-newer=[none,all,[scope:][^]pkg]
     :synopsis: Lift dependencies upper bound constraints.
 
@@ -707,7 +709,7 @@ The following settings control the behavior of the dependency solver:
     The command line variant of this field is e.g. ``--allow-newer=bar``. A
     bare ``--allow-newer`` is equivalent to ``--allow-newer=all``.
 
-.. cfg-field:: allow-older: none, all, list of scoped package names (space or comma separated)
+.. cfg-field:: allow-older: none, all, list of scoped package names (separated by spaces or commas)
                --allow-older, --allow-older=[none,all,[scope:][^]pkg]
     :synopsis: Lift dependency lower bound constraints.
     :since: 2.0
@@ -1007,8 +1009,17 @@ an external dependency) should have the flag ``some-flag`` disabled ::
     package awesome-package
         flags: -some-flag
 
-Note that options at the top level take precedence over those at the ``package``
-stanza for local packages.
+When several of these apply to a package, the most specific one takes
+precedence: a ``package`` stanza for that package over the top level, and the
+top level over a ``package *`` stanza. This holds within one configuration
+source (a project file with the files it imports, or the command line). A later
+source takes precedence over an earlier one whatever the stanza: for example,
+an option given on the command line or in ``cabal.project.local`` takes
+precedence over a ``package`` stanza in ``cabal.project``.
+
+Options that are lists of directories to search (such as
+:cfg-field:`extra-prog-path` or :cfg-field:`extra-lib-dirs`) are combined, and
+the directories of the setting with the highest precedence are searched first.
 
 On the command line, these options are applied to all local packages.
 There is no per-package command line interface.
@@ -1038,7 +1049,7 @@ feature was added.
 
 .. cfg-section:: None
 
-.. cfg-field:: flags: list of +flagname or -flagname (space separated)
+.. cfg-field:: flags: +flagname or -flagname (space-separated list)
                -f FLAGS or -fFLAGS, --flags=FLAGS
                --flags="+foo -bar", -ffoo, -f-bar
     :synopsis: Enable or disable package flags.
@@ -1074,8 +1085,8 @@ feature was added.
 
     Specify the path to a particular compiler to be used. If not an
     absolute path, it will be resolved according to the ``PATH``
-    environment. The type of the compiler (GHC, UHC, etc) must be
-    consistent with the setting of the :cfg-field:`compiler` field.
+    environment. The type of the compiler must be consistent with the
+    setting of the :cfg-field:`compiler` field.
 
     The most common use of this option is to specify a different version
     of your compiler to be used; e.g., if you have ``ghc-7.8`` in your
@@ -1145,7 +1156,7 @@ feature was added.
     equivalent to ``-O``). There are also long-form variants
     ``--enable-optimization`` and ``--disable-optimization``.
 
-.. cfg-field:: configure-options: OPT (space separated list)
+.. cfg-field:: configure-options: OPT (space-separated list)
                --configure-option=OPT
     :synopsis: Options to pass to configure script.
 
@@ -1157,7 +1168,7 @@ feature was added.
     The command line variant of this flag is ``--configure-option=arg``,
     which can be specified multiple times to pass multiple options.
 
-.. cfg-field:: compiler: ghc, jhc, lhc, or uhc
+.. cfg-field:: compiler: ghc
                --compiler=compiler
     :synopsis: Compiler to build with.
 
@@ -1203,16 +1214,22 @@ feature was added.
     ``--disable-benchmarks``.
 
 .. _cmdoption-extra-prog-path:
-.. cfg-field:: extra-prog-path: PATH (newline or comma separated list)
+.. cfg-field:: extra-prog-path: PATH (list separated by newlines or commas)
                --extra-prog-path=PATH
     :synopsis: Add directories to program search path.
     :since: 1.18
 
-    A list of directories to search for extra required programs. Most
-    users should not need this, as programs like ``happy`` and ``alex``
-    will automatically be installed and added to the path. This can be
-    useful if a ``Custom`` setup script relies on an exotic extra
-    program.
+    A list of directories to search for extra required programs, before the
+    directories in ``PATH``. Most users should not need this, as programs like
+    ``happy`` and ``alex`` will automatically be installed, and the build tools
+    of a package (``build-tool-depends``) are found before the programs in
+    these directories.
+
+    The programs that Cabal runs for a package also get these directories in
+    their ``PATH``. They are not added to the ``PATH`` of the ``Setup`` script
+    itself (when it is built against Cabal 3.20 or later): a ``Custom`` setup
+    script that relies on an exotic extra program should look it up in the
+    program database that Cabal configured.
 
     The command line variant of this flag is ``--extra-prog-path=PATH``,
     which can be specified multiple times.
@@ -1489,7 +1506,7 @@ Static linking options
 Foreign function interface options
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-.. cfg-field:: extra-include-dirs: directories (comma or newline separated list)
+.. cfg-field:: extra-include-dirs: directories (list separated by commas or newlines)
                --extra-include-dirs=DIR
     :synopsis: Adds C header search path.
 
@@ -1509,7 +1526,7 @@ Foreign function interface options
     The command line variant of this flag is
     ``--extra-include-dirs=DIR``, which can be specified multiple times.
 
-.. cfg-field:: extra-lib-dirs: directories (comma or newline separated list)
+.. cfg-field:: extra-lib-dirs: directories (list separated by commas or newlines)
                --extra-lib-dirs=DIR
     :synopsis: Adds library search directory.
 
@@ -1518,7 +1535,7 @@ Foreign function interface options
     The command line variant of this flag is ``--extra-lib-dirs=DIR``,
     which can be specified multiple times.
 
-.. cfg-field:: extra-framework-dirs: directories (comma or newline separated list)
+.. cfg-field:: extra-framework-dirs: directories (list separated by commas or newlines)
                --extra-framework-dirs=DIR
     :synopsis: Adds framework search directory (OS X only).
 
@@ -1935,8 +1952,7 @@ Advanced global options
 
     Since Cabal 3.0, defaults to ``never``. Before that, defaulted to
     creating them only when compiling with GHC 8.4.4 and later (GHC
-    8.4.4 `is the first version
-    <https://gitlab.haskell.org/ghc/ghc/-/issues/13753>`_ that supports
+    8.4.4 :ghc-ticket:`is the first version <13753>` that supports
     the ``-package-env -`` option that allows ignoring the package
     environment files).
 

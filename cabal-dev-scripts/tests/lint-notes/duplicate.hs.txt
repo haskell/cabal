@@ -1,0 +1,14 @@
+module Duplicate where
+
+-- Note [Defined twice]
+-- ~~~~~~~~~~~~~~~~~~~~
+-- The first definition.
+
+{- Note [Defined twice]
+~~~~~~~~~~~~~~~~~~~~~~~
+The second definition.
+-}
+
+-- See Note [Defined twice].
+duplicate :: ()
+duplicate = ()

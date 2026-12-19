@@ -42,8 +42,7 @@ import Distribution.Client.DistDirLayout
 import Distribution.Client.FileMonitor
 import Distribution.Client.JobControl
 import Distribution.Client.Setup
-  ( CommonSetupFlags
-  , filterBenchmarkFlags
+  ( filterBenchmarkFlags
   , filterBuildFlags
   , filterConfigureFlags
   , filterCopyFlags
@@ -214,7 +213,6 @@ buildAndRegisterUnpackedPackage
           annotateFailure mlogFile ConfigureFailed $
             setup
               configureCommand
-              Cabal.configCommonFlags
               configureFlags
               configureArgs
               (InLibraryArgs $ InLibraryConfigureArgs pkgshared rpkg ipiTVar)
@@ -225,7 +223,6 @@ buildAndRegisterUnpackedPackage
         annotateFailure mlogFile BuildFailed $ do
           setup
             buildCommand
-            Cabal.buildCommonFlags
             (return . buildFlags)
             buildArgs
             (InLibraryArgs $ InLibraryPostConfigureArgs SBuildPhase mbLBI)
@@ -237,7 +234,6 @@ buildAndRegisterUnpackedPackage
           annotateFailure mlogFile HaddocksFailed $ do
             setup
               haddockCommand
-              Cabal.haddockCommonFlags
               (return . haddockFlags)
               haddockArgs
               (InLibraryArgs $ InLibraryPostConfigureArgs SHaddockPhase mbLBI)
@@ -254,7 +250,6 @@ buildAndRegisterUnpackedPackage
             annotateFailure mlogFile InstallFailed $
               setup
                 Cabal.copyCommand
-                Cabal.copyCommonFlags
                 (return . copyFlags destdir)
                 copyArgs
                 (InLibraryArgs $ InLibraryPostConfigureArgs SCopyPhase mbLBI)
@@ -282,7 +277,6 @@ buildAndRegisterUnpackedPackage
           annotateFailure mlogFile TestsFailed $
             setup
               testCommand
-              Cabal.testCommonFlags
               (return . testFlags)
               testArgs
               (InLibraryArgs $ InLibraryPostConfigureArgs STestPhase mbLBI)
@@ -301,7 +295,6 @@ buildAndRegisterUnpackedPackage
                     annotateFailure mlogFile BenchFailed $
                       setup
                         benchCommand
-                        Cabal.benchmarkCommonFlags
                         (return . benchFlags)
                         benchArgs
                         (InLibraryArgs $ InLibraryPostConfigureArgs SBenchPhase mbLBI)
@@ -313,7 +306,6 @@ buildAndRegisterUnpackedPackage
           annotateFailure mlogFile ReplFailed $
             setupInteractive
               replCommand
-              Cabal.replCommonFlags
               (return . replFlags)
               replArgs
               (InLibraryArgs $ InLibraryPostConfigureArgs SReplPhase mbLBI)
@@ -432,7 +424,6 @@ buildAndRegisterUnpackedPackage
         flip filterHaddockFlags v $
           setupHsHaddockFlags
             pkg
-            pkgshared
             buildTimeSettings
             (commonFlags $ haddockArgs v)
       haddockArgs v =
@@ -452,12 +443,11 @@ buildAndRegisterUnpackedPackage
       setup
         :: (HasCallStack, RightFlagsForPhase flags setupSpec)
         => CommandUI flags
-        -> (flags -> CommonSetupFlags)
         -> (Version -> IO flags)
         -> (Version -> [String])
         -> SetupRunnerArgs setupSpec
         -> IO (SetupRunnerRes setupSpec)
-      setup cmd getCommonFlags flags args wrapperArgs =
+      setup cmd flags args wrapperArgs =
         withLogging $ \mLogFileHandle ->
           setupWrapper
             (setVerbosityHandles mLogFileHandle verbosity)
@@ -470,7 +460,6 @@ buildAndRegisterUnpackedPackage
               }
             (Just (elabPkgDescription pkg))
             cmd
-            getCommonFlags
             flags
             args
             wrapperArgs
@@ -478,7 +467,6 @@ buildAndRegisterUnpackedPackage
       setupInteractive
         :: RightFlagsForPhase flags setupSpec
         => CommandUI flags
-        -> (flags -> CommonSetupFlags)
         -> (Version -> IO flags)
         -> (Version -> [String])
         -> SetupRunnerArgs setupSpec
@@ -504,7 +492,6 @@ buildAndRegisterUnpackedPackage
                       pkgConfDest
             setup
               Cabal.registerCommand
-              Cabal.registerCommonFlags
               (return . registerFlags)
               (const [])
               (InLibraryArgs $ InLibraryPostConfigureArgs SRegisterPhase mbLBI)
@@ -720,7 +707,8 @@ buildInplaceUnpackedPackage
                 let lbi =
                       lbi_wo_programs
                         { Cabal.withPrograms =
-                            restoreProgramDb
+                            Cabal.restoreCompilerProgDb
+                              (Cabal.compiler lbi_wo_programs)
                               builtinPrograms
                               (Cabal.withPrograms lbi_wo_programs)
                         }

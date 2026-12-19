@@ -1,0 +1,4 @@
+packages: p
+
+program-locations
+  gcc-location: mygcc

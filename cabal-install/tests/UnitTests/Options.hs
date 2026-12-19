@@ -1,7 +1,6 @@
 module UnitTests.Options
   ( OptionShowSolverLog (..)
   , OptionMtimeChangeDelay (..)
-  , RunNetworkTests (..)
   , extraOptions
   )
 where
@@ -18,7 +17,6 @@ extraOptions :: [OptionDescription]
 extraOptions =
   [ Option (Proxy :: Proxy OptionShowSolverLog)
   , Option (Proxy :: Proxy OptionMtimeChangeDelay)
-  , Option (Proxy :: Proxy RunNetworkTests)
   ]
 
 newtype OptionShowSolverLog = OptionShowSolverLog Bool
@@ -41,11 +39,3 @@ instance IsOption OptionMtimeChangeDelay where
     return $
       "How long to wait before attempting to detect"
         ++ "file modification, in microseconds"
-
-newtype RunNetworkTests = RunNetworkTests Bool
-
-instance IsOption RunNetworkTests where
-  defaultValue = RunNetworkTests True
-  parseValue = fmap RunNetworkTests . safeReadBool
-  optionName = return "run-network-tests"
-  optionHelp = return "Run tests that need network access (default true)."

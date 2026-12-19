@@ -134,6 +134,7 @@ freezeAction flags extraArgs globalFlags = do
     , cabalDirLayout
     , projectConfig
     , localPackages
+    , localConfigPackages
     , buildSettings
     } <-
     establishProjectBaseContext verbosity cliConfig OtherCommand
@@ -145,6 +146,7 @@ freezeAction flags extraArgs globalFlags = do
       cabalDirLayout
       projectConfig
       localPackages
+      localConfigPackages
       Nothing
 
   let freezeConfig = projectFreezeConfig elaboratedPlan totalIndexState activeRepos

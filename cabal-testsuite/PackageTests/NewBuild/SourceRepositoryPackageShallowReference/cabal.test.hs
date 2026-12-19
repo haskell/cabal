@@ -1,7 +1,3 @@
-import Distribution.System (OS (Windows), buildOS)
-import System.FilePath ((</>))
-import qualified System.FilePath.Posix as Posix
-import qualified System.FilePath.Windows as Windows
 import Test.Cabal.Prelude
 
 -- | A project that takes two packages from the same git repository, each at a
@@ -60,15 +56,3 @@ main = cabalTest $ recordMode DoNotRecord $ do
       case lines (resultOutput result) of
         (commit : _) -> pure commit
         [] -> error "git rev-parse HEAD produced no output"
-
-    -- Git ignores --depth when cloning from a plain local path, so the location
-    -- has to be a URI for the checkouts to be shallow in the first place.
-    fileUri path = "file://" ++ root ++ map toPosixSeparator path
-      where
-        root = case buildOS of
-          Windows -> "/"
-          _ -> ""
-
-    toPosixSeparator c
-      | c == Windows.pathSeparator = Posix.pathSeparator
-      | otherwise = c
