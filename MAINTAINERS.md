@@ -15,6 +15,8 @@ The Cabal Maintainers Team consists of:
 
 * Artem Pelenitsyn ([`@ulysses4ever`](https://github.com/ulysses4ever), a@pelenitsyn.top, [`a31c1bfa09b1f47d`](https://keyserver.ubuntu.com/pks/lookup?op=vindex&search=0xa31c1bfa09b1f47d))
 
+* Phil de Joux ([`@philderbeast`](https://github.com/philderbeast), philderbeast@gmail.com, TBD)
+
 * Brandon Allbery ([`@geekosaur`](https://github.com/geekosaur), allbery.b@gmail.com, [`227ee1942b0bdb95`](https://keyserver.ubuntu.com/pks/lookup?op=vindex&search=0x227ee1942b0bdb95))
 
 The main goal of the team is to ensure that Cabal is keeping up with the ever-evolving Haskell ecosystem. In practical terms this means producing releases of the packages in this repository on a regular basis: we usually have to release at least as often as does GHC due to an intimate connection between the compiler and the build system. Hence, the people listed above (in chronological order by when they joined the team) are those who are currently available for carrying out the release procedures.
