@@ -504,6 +504,49 @@ them when they no longer apply:
 [label-one]: https://github.com/haskell/cabal/pulls?q=is%3Apr+is%3Aopen+label%3A%22%3Aone%3A+more+approval+needed%22
 
 
+### Give and take
+
+We welcome pull requests but sorely need more reviews. Sadly, some pull requests
+sit unreviewed for ages. Every one needs two approvals, so two reviews for each
+pull request you raise is fair. If you are short on time, pick small ones to
+review. Otherwise, start with those [with no reviews yet][label-ghost] or
+[needing one more approval][label-one]. You don't need to know the whole
+codebase. Trying a change out by its QA notes, or reading its documentation and
+changelog entry, helps too.
+
+With an LLM, a first draft of a pull request or a review takes moments. The
+labour left, for author and reviewer alike, is understanding the code and the
+review, questioning and shortening what the LLM wrote and putting it in your own
+words.
+
+An LLM can help you review. Our [discussion of AI-assisted reviews][ai-reviews]
+covers some options, including [GlaHiCo][glahico], our port of the tool used to
+review GHC merge requests. GlaHiCo uses your own LLM tokens and by default posts
+its review outside the pull request, so you will need to link to that review.
+Other tools post their reviews in the pull request threads. With those, check
+the findings, summarise them and put the lengthy detail inside `<details>` tags,
+like this:
+
+```markdown
+The parser change looks right, but two of the findings below need a fix.
+
+<details>
+<summary>LLM review findings</summary>
+
+The lengthy generated text goes here.
+
+</details>
+```
+
+[ai-reviews]: https://github.com/haskell/cabal/discussions/12461
+[glahico]: https://github.com/cabalism/GlaHiCo
+
+Documentation gets stale. Our user guide often explains the v2 commands and
+settings in terms of v1 behaviour, so when reviewing, please check the sections
+of the guide a change touches and flag any that seem out of date to the author
+or in an issue.
+
+
 ### Pull Requests & Issues
 
 A pull request *fixes* a problem that is *described* in an issue. Make sure to
