@@ -1,6 +1,6 @@
 GenericPackageDescription {
-  packageDescription =
-  PackageDescription {
+  gpdPackageHeader =
+  PackageHeader {
     specVersion = CabalSpecV1_18,
     package = PackageIdentifier {
       pkgName = PackageName "shake",
@@ -81,12 +81,6 @@ GenericPackageDescription {
     customFieldsPD = [],
     buildTypeRaw = Just Simple,
     setupBuildInfo = Nothing,
-    library = Nothing,
-    subLibraries = [],
-    executables = [],
-    foreignLibs = [],
-    testSuites = [],
-    benchmarks = [],
     dataFiles = [
       SymbolicPath "html/viz.js",
       SymbolicPath
@@ -162,7 +156,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [
           ModuleName "Development.Shake",
           ModuleName
@@ -394,7 +387,6 @@ GenericPackageDescription {
           `Var (PackageFlag (FlagName "portable"))`,
           condBranchIfTrue = CondNode {
             condTreeData = Library {
-              libName = LMainLibName,
               exposedModules = [],
               reexportedModules = [],
               signatures = [],
@@ -463,7 +455,6 @@ GenericPackageDescription {
                 `Var (Impl GHC (EarlierVersion (mkVersion [7,6])))`,
                 condBranchIfTrue = CondNode {
                   condTreeData = Library {
-                    libName = LMainLibName,
                     exposedModules = [],
                     reexportedModules = [],
                     signatures = [],
@@ -535,7 +526,6 @@ GenericPackageDescription {
           condBranchIfFalse = Just
             CondNode {
               condTreeData = Library {
-                libName = LMainLibName,
                 exposedModules = [],
                 reexportedModules = [],
                 signatures = [],
@@ -604,7 +594,6 @@ GenericPackageDescription {
                   `CNot (Var (OS Windows))`,
                   condBranchIfTrue = CondNode {
                     condTreeData = Library {
-                      libName = LMainLibName,
                       exposedModules = [],
                       reexportedModules = [],
                       signatures = [],
@@ -679,7 +668,6 @@ GenericPackageDescription {
           `CNot (Var (OS Windows))`,
           condBranchIfTrue = CondNode {
             condTreeData = Library {
-              libName = LMainLibName,
               exposedModules = [],
               reexportedModules = [],
               signatures = [],
@@ -748,466 +736,261 @@ GenericPackageDescription {
                 mixins = []}},
             condTreeComponents = []},
           condBranchIfFalse = Nothing}]},
-  condSubLibraries = [],
-  condForeignLibs = [],
-  condExecutables = [
-    _×_
-      (UnqualComponentName "shake")
-      CondNode {
-        condTreeData = Executable {
-          exeName = UnqualComponentName
-            "shake",
-          modulePath = SymbolicPath
-            "Run.hs",
-          exeScope = ExecutablePublic,
-          buildInfo = BuildInfo {
-            buildable = True,
-            buildTools = [],
-            buildToolDepends = [],
-            cppOptions = [],
-            asmOptions = [],
-            cmmOptions = [],
-            ccOptions = [],
-            cxxOptions = [],
-            jsppOptions = [],
-            ldOptions = [],
-            hsc2hsOptions = [],
-            pkgconfigDepends = [],
-            frameworks = [],
-            extraFrameworkDirs = [],
-            asmSources = [],
-            cmmSources = [],
-            cSources = [],
-            cxxSources = [],
-            jsSources = [],
-            hsSourceDirs = [
-              SymbolicPath "src"],
-            otherModules = [
-              ModuleName
-                "Development.Make.All",
-              ModuleName
-                "Development.Make.Env",
-              ModuleName
-                "Development.Make.Parse",
-              ModuleName
-                "Development.Make.Rules",
-              ModuleName
-                "Development.Make.Type",
-              ModuleName
-                "Development.Ninja.All",
-              ModuleName
-                "Development.Ninja.Env",
-              ModuleName
-                "Development.Ninja.Lexer",
-              ModuleName
-                "Development.Ninja.Parse",
-              ModuleName
-                "Development.Ninja.Type",
-              ModuleName "Development.Shake",
-              ModuleName
-                "Development.Shake.Args",
-              ModuleName
-                "Development.Shake.ByteString",
-              ModuleName
-                "Development.Shake.Classes",
-              ModuleName
-                "Development.Shake.CmdOption",
-              ModuleName
-                "Development.Shake.Command",
-              ModuleName
-                "Development.Shake.Core",
-              ModuleName
-                "Development.Shake.Database",
-              ModuleName
-                "Development.Shake.Demo",
-              ModuleName
-                "Development.Shake.Derived",
-              ModuleName
-                "Development.Shake.Errors",
-              ModuleName
-                "Development.Shake.FileInfo",
-              ModuleName
-                "Development.Shake.FilePath",
-              ModuleName
-                "Development.Shake.FilePattern",
-              ModuleName
-                "Development.Shake.Forward",
-              ModuleName
-                "Development.Shake.Monad",
-              ModuleName
-                "Development.Shake.Pool",
-              ModuleName
-                "Development.Shake.Profile",
-              ModuleName
-                "Development.Shake.Progress",
-              ModuleName
-                "Development.Shake.Resource",
-              ModuleName
-                "Development.Shake.Rule",
-              ModuleName
-                "Development.Shake.Rules.Directory",
-              ModuleName
-                "Development.Shake.Rules.File",
-              ModuleName
-                "Development.Shake.Rules.Files",
-              ModuleName
-                "Development.Shake.Rules.Oracle",
-              ModuleName
-                "Development.Shake.Rules.OrderOnly",
-              ModuleName
-                "Development.Shake.Rules.Rerun",
-              ModuleName
-                "Development.Shake.Shake",
-              ModuleName
-                "Development.Shake.Special",
-              ModuleName
-                "Development.Shake.Storage",
-              ModuleName
-                "Development.Shake.Types",
-              ModuleName
-                "Development.Shake.Value",
-              ModuleName "General.Bilist",
-              ModuleName "General.Binary",
-              ModuleName "General.Cleanup",
-              ModuleName "General.Concurrent",
-              ModuleName "General.Extra",
-              ModuleName "General.FileLock",
-              ModuleName "General.Intern",
-              ModuleName "General.Process",
-              ModuleName "General.String",
-              ModuleName "General.Template",
-              ModuleName "General.Timing",
-              ModuleName "Paths_shake",
-              ModuleName "Run"],
-            virtualModules = [],
-            autogenModules = [],
-            defaultLanguage = Just
-              Haskell2010,
-            otherLanguages = [],
-            defaultExtensions = [],
-            otherExtensions = [],
-            oldExtensions = [],
-            extraLibs = [],
-            extraLibsStatic = [],
-            extraGHCiLibs = [],
-            extraBundledLibs = [],
-            extraLibFlavours = [],
-            extraDynLibFlavours = [],
-            extraLibDirs = [],
-            extraLibDirsStatic = [],
-            includeDirs = [],
-            includes = [],
-            autogenIncludes = [],
-            installIncludes = [],
-            options = PerCompilerFlavor
-              [
-                "-main-is",
-                "Run.main",
-                "-rtsopts"]
-              [],
-            profOptions = PerCompilerFlavor
-              []
-              [],
-            sharedOptions =
-            PerCompilerFlavor [] [],
-            profSharedOptions =
-            PerCompilerFlavor [] [],
-            staticOptions =
-            PerCompilerFlavor [] [],
-            customFieldsBI = [],
-            targetBuildDepends = [
-              Dependency
-                (PackageName "base")
-                (IntersectVersionRanges
-                  (OrLaterVersion (mkVersion [4]))
-                  (EarlierVersion
-                    (mkVersion [5])))
-                mainLibSet,
-              Dependency
-                (PackageName "directory")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "hashable")
-                (OrLaterVersion
-                  (mkVersion [1, 1, 2, 3]))
-                mainLibSet,
-              Dependency
-                (PackageName "binary")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "filepath")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "process")
-                (OrLaterVersion
-                  (mkVersion [1, 1]))
-                mainLibSet,
-              Dependency
-                (PackageName
-                  "unordered-containers")
-                (OrLaterVersion
-                  (mkVersion [0, 2, 1]))
-                mainLibSet,
-              Dependency
-                (PackageName "bytestring")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "utf8-string")
-                (OrLaterVersion
-                  (mkVersion [0, 3]))
-                mainLibSet,
-              Dependency
-                (PackageName "time")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "random")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "js-jquery")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "js-flot")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "transformers")
-                (OrLaterVersion
-                  (mkVersion [0, 2]))
-                mainLibSet,
-              Dependency
-                (PackageName "extra")
-                (OrLaterVersion
-                  (mkVersion [1, 4, 8]))
-                mainLibSet,
-              Dependency
-                (PackageName "deepseq")
-                (OrLaterVersion
-                  (mkVersion [1, 1]))
-                mainLibSet,
-              Dependency
-                (PackageName "primitive")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet],
-            mixins = []}},
-        condTreeComponents = [
-          CondBranch {
-            condBranchCondition =
-            `Var (Impl GHC (OrLaterVersion (mkVersion [7,8])))`,
-            condBranchIfTrue = CondNode {
-              condTreeData = Executable {
-                exeName = UnqualComponentName
-                  "shake",
-                modulePath = SymbolicPath "",
-                exeScope = ExecutablePublic,
-                buildInfo = BuildInfo {
-                  buildable = True,
-                  buildTools = [],
-                  buildToolDepends = [],
-                  cppOptions = [],
-                  asmOptions = [],
-                  cmmOptions = [],
-                  ccOptions = [],
-                  cxxOptions = [],
-                  jsppOptions = [],
-                  ldOptions = [],
-                  hsc2hsOptions = [],
-                  pkgconfigDepends = [],
-                  frameworks = [],
-                  extraFrameworkDirs = [],
-                  asmSources = [],
-                  cmmSources = [],
-                  cSources = [],
-                  cxxSources = [],
-                  jsSources = [],
-                  hsSourceDirs = [],
-                  otherModules = [],
-                  virtualModules = [],
-                  autogenModules = [],
-                  defaultLanguage = Nothing,
-                  otherLanguages = [],
-                  defaultExtensions = [],
-                  otherExtensions = [],
-                  oldExtensions = [],
-                  extraLibs = [],
-                  extraLibsStatic = [],
-                  extraGHCiLibs = [],
-                  extraBundledLibs = [],
-                  extraLibFlavours = [],
-                  extraDynLibFlavours = [],
-                  extraLibDirs = [],
-                  extraLibDirsStatic = [],
-                  includeDirs = [],
-                  includes = [],
-                  autogenIncludes = [],
-                  installIncludes = [],
-                  options = PerCompilerFlavor
-                    [
-                      "-threaded",
-                      "-with-rtsopts=-I0 -qg -qb"]
-                    [],
-                  profOptions = PerCompilerFlavor
-                    []
-                    [],
-                  sharedOptions =
-                  PerCompilerFlavor [] [],
-                  profSharedOptions =
-                  PerCompilerFlavor [] [],
-                  staticOptions =
-                  PerCompilerFlavor [] [],
-                  customFieldsBI = [],
-                  targetBuildDepends = [],
-                  mixins = []}},
-              condTreeComponents = []},
-            condBranchIfFalse = Nothing},
-          CondBranch {
-            condBranchCondition =
-            `Var (PackageFlag (FlagName "portable"))`,
-            condBranchIfTrue = CondNode {
-              condTreeData = Executable {
-                exeName = UnqualComponentName
-                  "shake",
-                modulePath = SymbolicPath "",
-                exeScope = ExecutablePublic,
-                buildInfo = BuildInfo {
-                  buildable = True,
-                  buildTools = [],
-                  buildToolDepends = [],
-                  cppOptions = ["-DPORTABLE"],
-                  asmOptions = [],
-                  cmmOptions = [],
-                  ccOptions = [],
-                  cxxOptions = [],
-                  jsppOptions = [],
-                  ldOptions = [],
-                  hsc2hsOptions = [],
-                  pkgconfigDepends = [],
-                  frameworks = [],
-                  extraFrameworkDirs = [],
-                  asmSources = [],
-                  cmmSources = [],
-                  cSources = [],
-                  cxxSources = [],
-                  jsSources = [],
-                  hsSourceDirs = [],
-                  otherModules = [],
-                  virtualModules = [],
-                  autogenModules = [],
-                  defaultLanguage = Nothing,
-                  otherLanguages = [],
-                  defaultExtensions = [],
-                  otherExtensions = [],
-                  oldExtensions = [],
-                  extraLibs = [],
-                  extraLibsStatic = [],
-                  extraGHCiLibs = [],
-                  extraBundledLibs = [],
-                  extraLibFlavours = [],
-                  extraDynLibFlavours = [],
-                  extraLibDirs = [],
-                  extraLibDirsStatic = [],
-                  includeDirs = [],
-                  includes = [],
-                  autogenIncludes = [],
-                  installIncludes = [],
-                  options = PerCompilerFlavor
-                    []
-                    [],
-                  profOptions = PerCompilerFlavor
-                    []
-                    [],
-                  sharedOptions =
-                  PerCompilerFlavor [] [],
-                  profSharedOptions =
-                  PerCompilerFlavor [] [],
-                  staticOptions =
-                  PerCompilerFlavor [] [],
-                  customFieldsBI = [],
-                  targetBuildDepends = [],
-                  mixins = []}},
-              condTreeComponents = [
-                CondBranch {
-                  condBranchCondition =
-                  `Var (Impl GHC (EarlierVersion (mkVersion [7,6])))`,
-                  condBranchIfTrue = CondNode {
-                    condTreeData = Executable {
-                      exeName = UnqualComponentName
-                        "shake",
-                      modulePath = SymbolicPath "",
-                      exeScope = ExecutablePublic,
-                      buildInfo = BuildInfo {
-                        buildable = True,
-                        buildTools = [],
-                        buildToolDepends = [],
-                        cppOptions = [],
-                        asmOptions = [],
-                        cmmOptions = [],
-                        ccOptions = [],
-                        cxxOptions = [],
-                        jsppOptions = [],
-                        ldOptions = [],
-                        hsc2hsOptions = [],
-                        pkgconfigDepends = [],
-                        frameworks = [],
-                        extraFrameworkDirs = [],
-                        asmSources = [],
-                        cmmSources = [],
-                        cSources = [],
-                        cxxSources = [],
-                        jsSources = [],
-                        hsSourceDirs = [],
-                        otherModules = [],
-                        virtualModules = [],
-                        autogenModules = [],
-                        defaultLanguage = Nothing,
-                        otherLanguages = [],
-                        defaultExtensions = [],
-                        otherExtensions = [],
-                        oldExtensions = [],
-                        extraLibs = [],
-                        extraLibsStatic = [],
-                        extraGHCiLibs = [],
-                        extraBundledLibs = [],
-                        extraLibFlavours = [],
-                        extraDynLibFlavours = [],
-                        extraLibDirs = [],
-                        extraLibDirsStatic = [],
-                        includeDirs = [],
-                        includes = [],
-                        autogenIncludes = [],
-                        installIncludes = [],
-                        options = PerCompilerFlavor
-                          []
-                          [],
-                        profOptions = PerCompilerFlavor
-                          []
-                          [],
-                        sharedOptions =
-                        PerCompilerFlavor [] [],
-                        profSharedOptions =
-                        PerCompilerFlavor [] [],
-                        staticOptions =
-                        PerCompilerFlavor [] [],
-                        customFieldsBI = [],
-                        targetBuildDepends = [
-                          Dependency
-                            (PackageName "old-time")
-                            (OrLaterVersion (mkVersion [0]))
-                            mainLibSet],
-                        mixins = []}},
-                    condTreeComponents = []},
-                  condBranchIfFalse = Nothing}]},
-            condBranchIfFalse = Just
-              CondNode {
+  condSubLibraries = Map.fromList
+    [],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [
+      _×_
+        (UnqualComponentName "shake")
+        CondNode {
+          condTreeData = Executable {
+            modulePath = SymbolicPath
+              "Run.hs",
+            exeScope = ExecutablePublic,
+            buildInfo = BuildInfo {
+              buildable = True,
+              buildTools = [],
+              buildToolDepends = [],
+              cppOptions = [],
+              asmOptions = [],
+              cmmOptions = [],
+              ccOptions = [],
+              cxxOptions = [],
+              jsppOptions = [],
+              ldOptions = [],
+              hsc2hsOptions = [],
+              pkgconfigDepends = [],
+              frameworks = [],
+              extraFrameworkDirs = [],
+              asmSources = [],
+              cmmSources = [],
+              cSources = [],
+              cxxSources = [],
+              jsSources = [],
+              hsSourceDirs = [
+                SymbolicPath "src"],
+              otherModules = [
+                ModuleName
+                  "Development.Make.All",
+                ModuleName
+                  "Development.Make.Env",
+                ModuleName
+                  "Development.Make.Parse",
+                ModuleName
+                  "Development.Make.Rules",
+                ModuleName
+                  "Development.Make.Type",
+                ModuleName
+                  "Development.Ninja.All",
+                ModuleName
+                  "Development.Ninja.Env",
+                ModuleName
+                  "Development.Ninja.Lexer",
+                ModuleName
+                  "Development.Ninja.Parse",
+                ModuleName
+                  "Development.Ninja.Type",
+                ModuleName "Development.Shake",
+                ModuleName
+                  "Development.Shake.Args",
+                ModuleName
+                  "Development.Shake.ByteString",
+                ModuleName
+                  "Development.Shake.Classes",
+                ModuleName
+                  "Development.Shake.CmdOption",
+                ModuleName
+                  "Development.Shake.Command",
+                ModuleName
+                  "Development.Shake.Core",
+                ModuleName
+                  "Development.Shake.Database",
+                ModuleName
+                  "Development.Shake.Demo",
+                ModuleName
+                  "Development.Shake.Derived",
+                ModuleName
+                  "Development.Shake.Errors",
+                ModuleName
+                  "Development.Shake.FileInfo",
+                ModuleName
+                  "Development.Shake.FilePath",
+                ModuleName
+                  "Development.Shake.FilePattern",
+                ModuleName
+                  "Development.Shake.Forward",
+                ModuleName
+                  "Development.Shake.Monad",
+                ModuleName
+                  "Development.Shake.Pool",
+                ModuleName
+                  "Development.Shake.Profile",
+                ModuleName
+                  "Development.Shake.Progress",
+                ModuleName
+                  "Development.Shake.Resource",
+                ModuleName
+                  "Development.Shake.Rule",
+                ModuleName
+                  "Development.Shake.Rules.Directory",
+                ModuleName
+                  "Development.Shake.Rules.File",
+                ModuleName
+                  "Development.Shake.Rules.Files",
+                ModuleName
+                  "Development.Shake.Rules.Oracle",
+                ModuleName
+                  "Development.Shake.Rules.OrderOnly",
+                ModuleName
+                  "Development.Shake.Rules.Rerun",
+                ModuleName
+                  "Development.Shake.Shake",
+                ModuleName
+                  "Development.Shake.Special",
+                ModuleName
+                  "Development.Shake.Storage",
+                ModuleName
+                  "Development.Shake.Types",
+                ModuleName
+                  "Development.Shake.Value",
+                ModuleName "General.Bilist",
+                ModuleName "General.Binary",
+                ModuleName "General.Cleanup",
+                ModuleName "General.Concurrent",
+                ModuleName "General.Extra",
+                ModuleName "General.FileLock",
+                ModuleName "General.Intern",
+                ModuleName "General.Process",
+                ModuleName "General.String",
+                ModuleName "General.Template",
+                ModuleName "General.Timing",
+                ModuleName "Paths_shake",
+                ModuleName "Run"],
+              virtualModules = [],
+              autogenModules = [],
+              defaultLanguage = Just
+                Haskell2010,
+              otherLanguages = [],
+              defaultExtensions = [],
+              otherExtensions = [],
+              oldExtensions = [],
+              extraLibs = [],
+              extraLibsStatic = [],
+              extraGHCiLibs = [],
+              extraBundledLibs = [],
+              extraLibFlavours = [],
+              extraDynLibFlavours = [],
+              extraLibDirs = [],
+              extraLibDirsStatic = [],
+              includeDirs = [],
+              includes = [],
+              autogenIncludes = [],
+              installIncludes = [],
+              options = PerCompilerFlavor
+                [
+                  "-main-is",
+                  "Run.main",
+                  "-rtsopts"]
+                [],
+              profOptions = PerCompilerFlavor
+                []
+                [],
+              sharedOptions =
+              PerCompilerFlavor [] [],
+              profSharedOptions =
+              PerCompilerFlavor [] [],
+              staticOptions =
+              PerCompilerFlavor [] [],
+              customFieldsBI = [],
+              targetBuildDepends = [
+                Dependency
+                  (PackageName "base")
+                  (IntersectVersionRanges
+                    (OrLaterVersion (mkVersion [4]))
+                    (EarlierVersion
+                      (mkVersion [5])))
+                  mainLibSet,
+                Dependency
+                  (PackageName "directory")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "hashable")
+                  (OrLaterVersion
+                    (mkVersion [1, 1, 2, 3]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "binary")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "filepath")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "process")
+                  (OrLaterVersion
+                    (mkVersion [1, 1]))
+                  mainLibSet,
+                Dependency
+                  (PackageName
+                    "unordered-containers")
+                  (OrLaterVersion
+                    (mkVersion [0, 2, 1]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "bytestring")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "utf8-string")
+                  (OrLaterVersion
+                    (mkVersion [0, 3]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "time")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "random")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "js-jquery")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "js-flot")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "transformers")
+                  (OrLaterVersion
+                    (mkVersion [0, 2]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "extra")
+                  (OrLaterVersion
+                    (mkVersion [1, 4, 8]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "deepseq")
+                  (OrLaterVersion
+                    (mkVersion [1, 1]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "primitive")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet],
+              mixins = []}},
+          condTreeComponents = [
+            CondBranch {
+              condBranchCondition =
+              `Var (Impl GHC (OrLaterVersion (mkVersion [7,8])))`,
+              condBranchIfTrue = CondNode {
                 condTreeData = Executable {
-                  exeName = UnqualComponentName
-                    "shake",
                   modulePath = SymbolicPath "",
                   exeScope = ExecutablePublic,
                   buildInfo = BuildInfo {
@@ -1215,6 +998,73 @@ GenericPackageDescription {
                     buildTools = [],
                     buildToolDepends = [],
                     cppOptions = [],
+                    asmOptions = [],
+                    cmmOptions = [],
+                    ccOptions = [],
+                    cxxOptions = [],
+                    jsppOptions = [],
+                    ldOptions = [],
+                    hsc2hsOptions = [],
+                    pkgconfigDepends = [],
+                    frameworks = [],
+                    extraFrameworkDirs = [],
+                    asmSources = [],
+                    cmmSources = [],
+                    cSources = [],
+                    cxxSources = [],
+                    jsSources = [],
+                    hsSourceDirs = [],
+                    otherModules = [],
+                    virtualModules = [],
+                    autogenModules = [],
+                    defaultLanguage = Nothing,
+                    otherLanguages = [],
+                    defaultExtensions = [],
+                    otherExtensions = [],
+                    oldExtensions = [],
+                    extraLibs = [],
+                    extraLibsStatic = [],
+                    extraGHCiLibs = [],
+                    extraBundledLibs = [],
+                    extraLibFlavours = [],
+                    extraDynLibFlavours = [],
+                    extraLibDirs = [],
+                    extraLibDirsStatic = [],
+                    includeDirs = [],
+                    includes = [],
+                    autogenIncludes = [],
+                    installIncludes = [],
+                    options = PerCompilerFlavor
+                      [
+                        "-threaded",
+                        "-with-rtsopts=-I0 -qg -qb"]
+                      [],
+                    profOptions = PerCompilerFlavor
+                      []
+                      [],
+                    sharedOptions =
+                    PerCompilerFlavor [] [],
+                    profSharedOptions =
+                    PerCompilerFlavor [] [],
+                    staticOptions =
+                    PerCompilerFlavor [] [],
+                    customFieldsBI = [],
+                    targetBuildDepends = [],
+                    mixins = []}},
+                condTreeComponents = []},
+              condBranchIfFalse = Nothing},
+            CondBranch {
+              condBranchCondition =
+              `Var (PackageFlag (FlagName "portable"))`,
+              condBranchIfTrue = CondNode {
+                condTreeData = Executable {
+                  modulePath = SymbolicPath "",
+                  exeScope = ExecutablePublic,
+                  buildInfo = BuildInfo {
+                    buildable = True,
+                    buildTools = [],
+                    buildToolDepends = [],
+                    cppOptions = ["-DPORTABLE"],
                     asmOptions = [],
                     cmmOptions = [],
                     ccOptions = [],
@@ -1269,11 +1119,9 @@ GenericPackageDescription {
                 condTreeComponents = [
                   CondBranch {
                     condBranchCondition =
-                    `CNot (Var (OS Windows))`,
+                    `Var (Impl GHC (EarlierVersion (mkVersion [7,6])))`,
                     condBranchIfTrue = CondNode {
                       condTreeData = Executable {
-                        exeName = UnqualComponentName
-                          "shake",
                         modulePath = SymbolicPath "",
                         exeScope = ExecutablePublic,
                         buildInfo = BuildInfo {
@@ -1332,669 +1180,510 @@ GenericPackageDescription {
                           customFieldsBI = [],
                           targetBuildDepends = [
                             Dependency
-                              (PackageName "unix")
-                              (OrLaterVersion
-                                (mkVersion [2, 5, 1]))
+                              (PackageName "old-time")
+                              (OrLaterVersion (mkVersion [0]))
                               mainLibSet],
                           mixins = []}},
                       condTreeComponents = []},
-                    condBranchIfFalse = Nothing}]}},
-          CondBranch {
-            condBranchCondition =
-            `CNot (Var (OS Windows))`,
-            condBranchIfTrue = CondNode {
-              condTreeData = Executable {
-                exeName = UnqualComponentName
-                  "shake",
-                modulePath = SymbolicPath "",
-                exeScope = ExecutablePublic,
-                buildInfo = BuildInfo {
-                  buildable = True,
-                  buildTools = [],
-                  buildToolDepends = [],
-                  cppOptions = [],
-                  asmOptions = [],
-                  cmmOptions = [],
-                  ccOptions = [],
-                  cxxOptions = [],
-                  jsppOptions = [],
-                  ldOptions = [],
-                  hsc2hsOptions = [],
-                  pkgconfigDepends = [],
-                  frameworks = [],
-                  extraFrameworkDirs = [],
-                  asmSources = [],
-                  cmmSources = [],
-                  cSources = [],
-                  cxxSources = [],
-                  jsSources = [],
-                  hsSourceDirs = [],
-                  otherModules = [],
-                  virtualModules = [],
-                  autogenModules = [],
-                  defaultLanguage = Nothing,
-                  otherLanguages = [],
-                  defaultExtensions = [],
-                  otherExtensions = [],
-                  oldExtensions = [],
-                  extraLibs = [],
-                  extraLibsStatic = [],
-                  extraGHCiLibs = [],
-                  extraBundledLibs = [],
-                  extraLibFlavours = [],
-                  extraDynLibFlavours = [],
-                  extraLibDirs = [],
-                  extraLibDirsStatic = [],
-                  includeDirs = [],
-                  includes = [],
-                  autogenIncludes = [],
-                  installIncludes = [],
-                  options = PerCompilerFlavor
-                    []
-                    [],
-                  profOptions = PerCompilerFlavor
-                    []
-                    [],
-                  sharedOptions =
-                  PerCompilerFlavor [] [],
-                  profSharedOptions =
-                  PerCompilerFlavor [] [],
-                  staticOptions =
-                  PerCompilerFlavor [] [],
-                  customFieldsBI = [],
-                  targetBuildDepends = [
-                    Dependency
-                      (PackageName "unix")
-                      (OrLaterVersion (mkVersion [0]))
-                      mainLibSet],
-                  mixins = []}},
-              condTreeComponents = []},
-            condBranchIfFalse = Nothing}]}],
-  condTestSuites = [
-    _×_
-      (UnqualComponentName
-        "shake-test")
-      CondNode {
-        condTreeData = TestSuite {
-          testName = UnqualComponentName
-            "",
-          testInterface = TestSuiteExeV10
-            (mkVersion [1, 0])
-            (SymbolicPath "Test.hs"),
-          testBuildInfo = BuildInfo {
-            buildable = True,
-            buildTools = [],
-            buildToolDepends = [],
-            cppOptions = [],
-            asmOptions = [],
-            cmmOptions = [],
-            ccOptions = [],
-            cxxOptions = [],
-            jsppOptions = [],
-            ldOptions = [],
-            hsc2hsOptions = [],
-            pkgconfigDepends = [],
-            frameworks = [],
-            extraFrameworkDirs = [],
-            asmSources = [],
-            cmmSources = [],
-            cSources = [],
-            cxxSources = [],
-            jsSources = [],
-            hsSourceDirs = [
-              SymbolicPath "src"],
-            otherModules = [
-              ModuleName
-                "Development.Make.All",
-              ModuleName
-                "Development.Make.Env",
-              ModuleName
-                "Development.Make.Parse",
-              ModuleName
-                "Development.Make.Rules",
-              ModuleName
-                "Development.Make.Type",
-              ModuleName
-                "Development.Ninja.All",
-              ModuleName
-                "Development.Ninja.Env",
-              ModuleName
-                "Development.Ninja.Lexer",
-              ModuleName
-                "Development.Ninja.Parse",
-              ModuleName
-                "Development.Ninja.Type",
-              ModuleName "Development.Shake",
-              ModuleName
-                "Development.Shake.Args",
-              ModuleName
-                "Development.Shake.ByteString",
-              ModuleName
-                "Development.Shake.Classes",
-              ModuleName
-                "Development.Shake.CmdOption",
-              ModuleName
-                "Development.Shake.Command",
-              ModuleName
-                "Development.Shake.Config",
-              ModuleName
-                "Development.Shake.Core",
-              ModuleName
-                "Development.Shake.Database",
-              ModuleName
-                "Development.Shake.Demo",
-              ModuleName
-                "Development.Shake.Derived",
-              ModuleName
-                "Development.Shake.Errors",
-              ModuleName
-                "Development.Shake.FileInfo",
-              ModuleName
-                "Development.Shake.FilePath",
-              ModuleName
-                "Development.Shake.FilePattern",
-              ModuleName
-                "Development.Shake.Forward",
-              ModuleName
-                "Development.Shake.Monad",
-              ModuleName
-                "Development.Shake.Pool",
-              ModuleName
-                "Development.Shake.Profile",
-              ModuleName
-                "Development.Shake.Progress",
-              ModuleName
-                "Development.Shake.Resource",
-              ModuleName
-                "Development.Shake.Rule",
-              ModuleName
-                "Development.Shake.Rules.Directory",
-              ModuleName
-                "Development.Shake.Rules.File",
-              ModuleName
-                "Development.Shake.Rules.Files",
-              ModuleName
-                "Development.Shake.Rules.Oracle",
-              ModuleName
-                "Development.Shake.Rules.OrderOnly",
-              ModuleName
-                "Development.Shake.Rules.Rerun",
-              ModuleName
-                "Development.Shake.Shake",
-              ModuleName
-                "Development.Shake.Special",
-              ModuleName
-                "Development.Shake.Storage",
-              ModuleName
-                "Development.Shake.Types",
-              ModuleName
-                "Development.Shake.Util",
-              ModuleName
-                "Development.Shake.Value",
-              ModuleName "General.Bilist",
-              ModuleName "General.Binary",
-              ModuleName "General.Cleanup",
-              ModuleName "General.Concurrent",
-              ModuleName "General.Extra",
-              ModuleName "General.FileLock",
-              ModuleName "General.Intern",
-              ModuleName "General.Process",
-              ModuleName "General.String",
-              ModuleName "General.Template",
-              ModuleName "General.Timing",
-              ModuleName "Paths_shake",
-              ModuleName "Run",
-              ModuleName "Test.Assume",
-              ModuleName "Test.Basic",
-              ModuleName "Test.Benchmark",
-              ModuleName "Test.C",
-              ModuleName "Test.Cache",
-              ModuleName "Test.Command",
-              ModuleName "Test.Config",
-              ModuleName "Test.Digest",
-              ModuleName "Test.Directory",
-              ModuleName "Test.Docs",
-              ModuleName "Test.Errors",
-              ModuleName "Test.FileLock",
-              ModuleName "Test.FilePath",
-              ModuleName "Test.FilePattern",
-              ModuleName "Test.Files",
-              ModuleName "Test.Forward",
-              ModuleName "Test.Journal",
-              ModuleName "Test.Lint",
-              ModuleName "Test.Live",
-              ModuleName "Test.Makefile",
-              ModuleName "Test.Manual",
-              ModuleName "Test.Match",
-              ModuleName "Test.Monad",
-              ModuleName "Test.Ninja",
-              ModuleName "Test.Oracle",
-              ModuleName "Test.OrderOnly",
-              ModuleName "Test.Parallel",
-              ModuleName "Test.Pool",
-              ModuleName "Test.Progress",
-              ModuleName "Test.Random",
-              ModuleName "Test.Resources",
-              ModuleName "Test.Self",
-              ModuleName "Test.Tar",
-              ModuleName "Test.Tup",
-              ModuleName "Test.Type",
-              ModuleName "Test.Unicode",
-              ModuleName "Test.Util",
-              ModuleName "Test.Verbosity",
-              ModuleName "Test.Version"],
-            virtualModules = [],
-            autogenModules = [],
-            defaultLanguage = Just
-              Haskell2010,
-            otherLanguages = [],
-            defaultExtensions = [],
-            otherExtensions = [],
-            oldExtensions = [],
-            extraLibs = [],
-            extraLibsStatic = [],
-            extraGHCiLibs = [],
-            extraBundledLibs = [],
-            extraLibFlavours = [],
-            extraDynLibFlavours = [],
-            extraLibDirs = [],
-            extraLibDirsStatic = [],
-            includeDirs = [],
-            includes = [],
-            autogenIncludes = [],
-            installIncludes = [],
-            options = PerCompilerFlavor
-              [
-                "-main-is",
-                "Test.main",
-                "-rtsopts"]
-              [],
-            profOptions = PerCompilerFlavor
-              []
-              [],
-            sharedOptions =
-            PerCompilerFlavor [] [],
-            profSharedOptions =
-            PerCompilerFlavor [] [],
-            staticOptions =
-            PerCompilerFlavor [] [],
-            customFieldsBI = [],
-            targetBuildDepends = [
-              Dependency
-                (PackageName "base")
-                (IntersectVersionRanges
-                  (OrLaterVersion (mkVersion [4]))
-                  (EarlierVersion
-                    (mkVersion [5])))
-                mainLibSet,
-              Dependency
-                (PackageName "directory")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "hashable")
-                (OrLaterVersion
-                  (mkVersion [1, 1, 2, 3]))
-                mainLibSet,
-              Dependency
-                (PackageName "binary")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "filepath")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "process")
-                (OrLaterVersion
-                  (mkVersion [1, 1]))
-                mainLibSet,
-              Dependency
-                (PackageName
-                  "unordered-containers")
-                (OrLaterVersion
-                  (mkVersion [0, 2, 1]))
-                mainLibSet,
-              Dependency
-                (PackageName "bytestring")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "utf8-string")
-                (OrLaterVersion
-                  (mkVersion [0, 3]))
-                mainLibSet,
-              Dependency
-                (PackageName "time")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "random")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "js-jquery")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "js-flot")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "transformers")
-                (OrLaterVersion
-                  (mkVersion [0, 2]))
-                mainLibSet,
-              Dependency
-                (PackageName "deepseq")
-                (OrLaterVersion
-                  (mkVersion [1, 1]))
-                mainLibSet,
-              Dependency
-                (PackageName "extra")
-                (OrLaterVersion
-                  (mkVersion [1, 4, 8]))
-                mainLibSet,
-              Dependency
-                (PackageName "QuickCheck")
-                (OrLaterVersion
-                  (mkVersion [2, 0]))
-                mainLibSet],
-            mixins = []},
-          testCodeGenerators = []},
-        condTreeComponents = [
-          CondBranch {
-            condBranchCondition =
-            `Var (Impl GHC (OrLaterVersion (mkVersion [7,6])))`,
-            condBranchIfTrue = CondNode {
-              condTreeData = TestSuite {
-                testName = UnqualComponentName
-                  "",
-                testInterface =
-                TestSuiteUnsupported
-                  (TestTypeUnknown
-                    ""
-                    (mkVersion [])),
-                testBuildInfo = BuildInfo {
-                  buildable = True,
-                  buildTools = [],
-                  buildToolDepends = [],
-                  cppOptions = [],
-                  asmOptions = [],
-                  cmmOptions = [],
-                  ccOptions = [],
-                  cxxOptions = [],
-                  jsppOptions = [],
-                  ldOptions = [],
-                  hsc2hsOptions = [],
-                  pkgconfigDepends = [],
-                  frameworks = [],
-                  extraFrameworkDirs = [],
-                  asmSources = [],
-                  cmmSources = [],
-                  cSources = [],
-                  cxxSources = [],
-                  jsSources = [],
-                  hsSourceDirs = [],
-                  otherModules = [],
-                  virtualModules = [],
-                  autogenModules = [],
-                  defaultLanguage = Nothing,
-                  otherLanguages = [],
-                  defaultExtensions = [],
-                  otherExtensions = [],
-                  oldExtensions = [],
-                  extraLibs = [],
-                  extraLibsStatic = [],
-                  extraGHCiLibs = [],
-                  extraBundledLibs = [],
-                  extraLibFlavours = [],
-                  extraDynLibFlavours = [],
-                  extraLibDirs = [],
-                  extraLibDirsStatic = [],
-                  includeDirs = [],
-                  includes = [],
-                  autogenIncludes = [],
-                  installIncludes = [],
-                  options = PerCompilerFlavor
-                    ["-with-rtsopts=-K1K"]
-                    [],
-                  profOptions = PerCompilerFlavor
-                    []
-                    [],
-                  sharedOptions =
-                  PerCompilerFlavor [] [],
-                  profSharedOptions =
-                  PerCompilerFlavor [] [],
-                  staticOptions =
-                  PerCompilerFlavor [] [],
-                  customFieldsBI = [],
-                  targetBuildDepends = [],
-                  mixins = []},
-                testCodeGenerators = []},
-              condTreeComponents = []},
-            condBranchIfFalse = Nothing},
-          CondBranch {
-            condBranchCondition =
-            `Var (Impl GHC (OrLaterVersion (mkVersion [7,8])))`,
-            condBranchIfTrue = CondNode {
-              condTreeData = TestSuite {
-                testName = UnqualComponentName
-                  "",
-                testInterface =
-                TestSuiteUnsupported
-                  (TestTypeUnknown
-                    ""
-                    (mkVersion [])),
-                testBuildInfo = BuildInfo {
-                  buildable = True,
-                  buildTools = [],
-                  buildToolDepends = [],
-                  cppOptions = [],
-                  asmOptions = [],
-                  cmmOptions = [],
-                  ccOptions = [],
-                  cxxOptions = [],
-                  jsppOptions = [],
-                  ldOptions = [],
-                  hsc2hsOptions = [],
-                  pkgconfigDepends = [],
-                  frameworks = [],
-                  extraFrameworkDirs = [],
-                  asmSources = [],
-                  cmmSources = [],
-                  cSources = [],
-                  cxxSources = [],
-                  jsSources = [],
-                  hsSourceDirs = [],
-                  otherModules = [],
-                  virtualModules = [],
-                  autogenModules = [],
-                  defaultLanguage = Nothing,
-                  otherLanguages = [],
-                  defaultExtensions = [],
-                  otherExtensions = [],
-                  oldExtensions = [],
-                  extraLibs = [],
-                  extraLibsStatic = [],
-                  extraGHCiLibs = [],
-                  extraBundledLibs = [],
-                  extraLibFlavours = [],
-                  extraDynLibFlavours = [],
-                  extraLibDirs = [],
-                  extraLibDirsStatic = [],
-                  includeDirs = [],
-                  includes = [],
-                  autogenIncludes = [],
-                  installIncludes = [],
-                  options = PerCompilerFlavor
-                    ["-threaded"]
-                    [],
-                  profOptions = PerCompilerFlavor
-                    []
-                    [],
-                  sharedOptions =
-                  PerCompilerFlavor [] [],
-                  profSharedOptions =
-                  PerCompilerFlavor [] [],
-                  staticOptions =
-                  PerCompilerFlavor [] [],
-                  customFieldsBI = [],
-                  targetBuildDepends = [],
-                  mixins = []},
-                testCodeGenerators = []},
-              condTreeComponents = []},
-            condBranchIfFalse = Nothing},
-          CondBranch {
-            condBranchCondition =
-            `Var (PackageFlag (FlagName "portable"))`,
-            condBranchIfTrue = CondNode {
-              condTreeData = TestSuite {
-                testName = UnqualComponentName
-                  "",
-                testInterface =
-                TestSuiteUnsupported
-                  (TestTypeUnknown
-                    ""
-                    (mkVersion [])),
-                testBuildInfo = BuildInfo {
-                  buildable = True,
-                  buildTools = [],
-                  buildToolDepends = [],
-                  cppOptions = ["-DPORTABLE"],
-                  asmOptions = [],
-                  cmmOptions = [],
-                  ccOptions = [],
-                  cxxOptions = [],
-                  jsppOptions = [],
-                  ldOptions = [],
-                  hsc2hsOptions = [],
-                  pkgconfigDepends = [],
-                  frameworks = [],
-                  extraFrameworkDirs = [],
-                  asmSources = [],
-                  cmmSources = [],
-                  cSources = [],
-                  cxxSources = [],
-                  jsSources = [],
-                  hsSourceDirs = [],
-                  otherModules = [],
-                  virtualModules = [],
-                  autogenModules = [],
-                  defaultLanguage = Nothing,
-                  otherLanguages = [],
-                  defaultExtensions = [],
-                  otherExtensions = [],
-                  oldExtensions = [],
-                  extraLibs = [],
-                  extraLibsStatic = [],
-                  extraGHCiLibs = [],
-                  extraBundledLibs = [],
-                  extraLibFlavours = [],
-                  extraDynLibFlavours = [],
-                  extraLibDirs = [],
-                  extraLibDirsStatic = [],
-                  includeDirs = [],
-                  includes = [],
-                  autogenIncludes = [],
-                  installIncludes = [],
-                  options = PerCompilerFlavor
-                    []
-                    [],
-                  profOptions = PerCompilerFlavor
-                    []
-                    [],
-                  sharedOptions =
-                  PerCompilerFlavor [] [],
-                  profSharedOptions =
-                  PerCompilerFlavor [] [],
-                  staticOptions =
-                  PerCompilerFlavor [] [],
-                  customFieldsBI = [],
-                  targetBuildDepends = [],
-                  mixins = []},
-                testCodeGenerators = []},
-              condTreeComponents = [
-                CondBranch {
-                  condBranchCondition =
-                  `Var (Impl GHC (EarlierVersion (mkVersion [7,6])))`,
-                  condBranchIfTrue = CondNode {
-                    condTreeData = TestSuite {
-                      testName = UnqualComponentName
-                        "",
-                      testInterface =
-                      TestSuiteUnsupported
-                        (TestTypeUnknown
-                          ""
-                          (mkVersion [])),
-                      testBuildInfo = BuildInfo {
-                        buildable = True,
-                        buildTools = [],
-                        buildToolDepends = [],
-                        cppOptions = [],
-                        asmOptions = [],
-                        cmmOptions = [],
-                        ccOptions = [],
-                        cxxOptions = [],
-                        jsppOptions = [],
-                        ldOptions = [],
-                        hsc2hsOptions = [],
-                        pkgconfigDepends = [],
-                        frameworks = [],
-                        extraFrameworkDirs = [],
-                        asmSources = [],
-                        cmmSources = [],
-                        cSources = [],
-                        cxxSources = [],
-                        jsSources = [],
-                        hsSourceDirs = [],
-                        otherModules = [],
-                        virtualModules = [],
-                        autogenModules = [],
-                        defaultLanguage = Nothing,
-                        otherLanguages = [],
-                        defaultExtensions = [],
-                        otherExtensions = [],
-                        oldExtensions = [],
-                        extraLibs = [],
-                        extraLibsStatic = [],
-                        extraGHCiLibs = [],
-                        extraBundledLibs = [],
-                        extraLibFlavours = [],
-                        extraDynLibFlavours = [],
-                        extraLibDirs = [],
-                        extraLibDirsStatic = [],
-                        includeDirs = [],
-                        includes = [],
-                        autogenIncludes = [],
-                        installIncludes = [],
-                        options = PerCompilerFlavor
-                          []
-                          [],
-                        profOptions = PerCompilerFlavor
-                          []
-                          [],
-                        sharedOptions =
-                        PerCompilerFlavor [] [],
-                        profSharedOptions =
-                        PerCompilerFlavor [] [],
-                        staticOptions =
-                        PerCompilerFlavor [] [],
-                        customFieldsBI = [],
-                        targetBuildDepends = [
-                          Dependency
-                            (PackageName "old-time")
-                            (OrLaterVersion (mkVersion [0]))
-                            mainLibSet],
-                        mixins = []},
-                      testCodeGenerators = []},
-                    condTreeComponents = []},
-                  condBranchIfFalse = Nothing}]},
-            condBranchIfFalse = Just
-              CondNode {
+                    condBranchIfFalse = Nothing}]},
+              condBranchIfFalse = Just
+                CondNode {
+                  condTreeData = Executable {
+                    modulePath = SymbolicPath "",
+                    exeScope = ExecutablePublic,
+                    buildInfo = BuildInfo {
+                      buildable = True,
+                      buildTools = [],
+                      buildToolDepends = [],
+                      cppOptions = [],
+                      asmOptions = [],
+                      cmmOptions = [],
+                      ccOptions = [],
+                      cxxOptions = [],
+                      jsppOptions = [],
+                      ldOptions = [],
+                      hsc2hsOptions = [],
+                      pkgconfigDepends = [],
+                      frameworks = [],
+                      extraFrameworkDirs = [],
+                      asmSources = [],
+                      cmmSources = [],
+                      cSources = [],
+                      cxxSources = [],
+                      jsSources = [],
+                      hsSourceDirs = [],
+                      otherModules = [],
+                      virtualModules = [],
+                      autogenModules = [],
+                      defaultLanguage = Nothing,
+                      otherLanguages = [],
+                      defaultExtensions = [],
+                      otherExtensions = [],
+                      oldExtensions = [],
+                      extraLibs = [],
+                      extraLibsStatic = [],
+                      extraGHCiLibs = [],
+                      extraBundledLibs = [],
+                      extraLibFlavours = [],
+                      extraDynLibFlavours = [],
+                      extraLibDirs = [],
+                      extraLibDirsStatic = [],
+                      includeDirs = [],
+                      includes = [],
+                      autogenIncludes = [],
+                      installIncludes = [],
+                      options = PerCompilerFlavor
+                        []
+                        [],
+                      profOptions = PerCompilerFlavor
+                        []
+                        [],
+                      sharedOptions =
+                      PerCompilerFlavor [] [],
+                      profSharedOptions =
+                      PerCompilerFlavor [] [],
+                      staticOptions =
+                      PerCompilerFlavor [] [],
+                      customFieldsBI = [],
+                      targetBuildDepends = [],
+                      mixins = []}},
+                  condTreeComponents = [
+                    CondBranch {
+                      condBranchCondition =
+                      `CNot (Var (OS Windows))`,
+                      condBranchIfTrue = CondNode {
+                        condTreeData = Executable {
+                          modulePath = SymbolicPath "",
+                          exeScope = ExecutablePublic,
+                          buildInfo = BuildInfo {
+                            buildable = True,
+                            buildTools = [],
+                            buildToolDepends = [],
+                            cppOptions = [],
+                            asmOptions = [],
+                            cmmOptions = [],
+                            ccOptions = [],
+                            cxxOptions = [],
+                            jsppOptions = [],
+                            ldOptions = [],
+                            hsc2hsOptions = [],
+                            pkgconfigDepends = [],
+                            frameworks = [],
+                            extraFrameworkDirs = [],
+                            asmSources = [],
+                            cmmSources = [],
+                            cSources = [],
+                            cxxSources = [],
+                            jsSources = [],
+                            hsSourceDirs = [],
+                            otherModules = [],
+                            virtualModules = [],
+                            autogenModules = [],
+                            defaultLanguage = Nothing,
+                            otherLanguages = [],
+                            defaultExtensions = [],
+                            otherExtensions = [],
+                            oldExtensions = [],
+                            extraLibs = [],
+                            extraLibsStatic = [],
+                            extraGHCiLibs = [],
+                            extraBundledLibs = [],
+                            extraLibFlavours = [],
+                            extraDynLibFlavours = [],
+                            extraLibDirs = [],
+                            extraLibDirsStatic = [],
+                            includeDirs = [],
+                            includes = [],
+                            autogenIncludes = [],
+                            installIncludes = [],
+                            options = PerCompilerFlavor
+                              []
+                              [],
+                            profOptions = PerCompilerFlavor
+                              []
+                              [],
+                            sharedOptions =
+                            PerCompilerFlavor [] [],
+                            profSharedOptions =
+                            PerCompilerFlavor [] [],
+                            staticOptions =
+                            PerCompilerFlavor [] [],
+                            customFieldsBI = [],
+                            targetBuildDepends = [
+                              Dependency
+                                (PackageName "unix")
+                                (OrLaterVersion
+                                  (mkVersion [2, 5, 1]))
+                                mainLibSet],
+                            mixins = []}},
+                        condTreeComponents = []},
+                      condBranchIfFalse = Nothing}]}},
+            CondBranch {
+              condBranchCondition =
+              `CNot (Var (OS Windows))`,
+              condBranchIfTrue = CondNode {
+                condTreeData = Executable {
+                  modulePath = SymbolicPath "",
+                  exeScope = ExecutablePublic,
+                  buildInfo = BuildInfo {
+                    buildable = True,
+                    buildTools = [],
+                    buildToolDepends = [],
+                    cppOptions = [],
+                    asmOptions = [],
+                    cmmOptions = [],
+                    ccOptions = [],
+                    cxxOptions = [],
+                    jsppOptions = [],
+                    ldOptions = [],
+                    hsc2hsOptions = [],
+                    pkgconfigDepends = [],
+                    frameworks = [],
+                    extraFrameworkDirs = [],
+                    asmSources = [],
+                    cmmSources = [],
+                    cSources = [],
+                    cxxSources = [],
+                    jsSources = [],
+                    hsSourceDirs = [],
+                    otherModules = [],
+                    virtualModules = [],
+                    autogenModules = [],
+                    defaultLanguage = Nothing,
+                    otherLanguages = [],
+                    defaultExtensions = [],
+                    otherExtensions = [],
+                    oldExtensions = [],
+                    extraLibs = [],
+                    extraLibsStatic = [],
+                    extraGHCiLibs = [],
+                    extraBundledLibs = [],
+                    extraLibFlavours = [],
+                    extraDynLibFlavours = [],
+                    extraLibDirs = [],
+                    extraLibDirsStatic = [],
+                    includeDirs = [],
+                    includes = [],
+                    autogenIncludes = [],
+                    installIncludes = [],
+                    options = PerCompilerFlavor
+                      []
+                      [],
+                    profOptions = PerCompilerFlavor
+                      []
+                      [],
+                    sharedOptions =
+                    PerCompilerFlavor [] [],
+                    profSharedOptions =
+                    PerCompilerFlavor [] [],
+                    staticOptions =
+                    PerCompilerFlavor [] [],
+                    customFieldsBI = [],
+                    targetBuildDepends = [
+                      Dependency
+                        (PackageName "unix")
+                        (OrLaterVersion (mkVersion [0]))
+                        mainLibSet],
+                    mixins = []}},
+                condTreeComponents = []},
+              condBranchIfFalse = Nothing}]}],
+  condTestSuites = Map.fromList
+    [
+      _×_
+        (UnqualComponentName
+          "shake-test")
+        CondNode {
+          condTreeData = TestSuite {
+            testInterface = TestSuiteExeV10
+              (mkVersion [1, 0])
+              (SymbolicPath "Test.hs"),
+            testBuildInfo = BuildInfo {
+              buildable = True,
+              buildTools = [],
+              buildToolDepends = [],
+              cppOptions = [],
+              asmOptions = [],
+              cmmOptions = [],
+              ccOptions = [],
+              cxxOptions = [],
+              jsppOptions = [],
+              ldOptions = [],
+              hsc2hsOptions = [],
+              pkgconfigDepends = [],
+              frameworks = [],
+              extraFrameworkDirs = [],
+              asmSources = [],
+              cmmSources = [],
+              cSources = [],
+              cxxSources = [],
+              jsSources = [],
+              hsSourceDirs = [
+                SymbolicPath "src"],
+              otherModules = [
+                ModuleName
+                  "Development.Make.All",
+                ModuleName
+                  "Development.Make.Env",
+                ModuleName
+                  "Development.Make.Parse",
+                ModuleName
+                  "Development.Make.Rules",
+                ModuleName
+                  "Development.Make.Type",
+                ModuleName
+                  "Development.Ninja.All",
+                ModuleName
+                  "Development.Ninja.Env",
+                ModuleName
+                  "Development.Ninja.Lexer",
+                ModuleName
+                  "Development.Ninja.Parse",
+                ModuleName
+                  "Development.Ninja.Type",
+                ModuleName "Development.Shake",
+                ModuleName
+                  "Development.Shake.Args",
+                ModuleName
+                  "Development.Shake.ByteString",
+                ModuleName
+                  "Development.Shake.Classes",
+                ModuleName
+                  "Development.Shake.CmdOption",
+                ModuleName
+                  "Development.Shake.Command",
+                ModuleName
+                  "Development.Shake.Config",
+                ModuleName
+                  "Development.Shake.Core",
+                ModuleName
+                  "Development.Shake.Database",
+                ModuleName
+                  "Development.Shake.Demo",
+                ModuleName
+                  "Development.Shake.Derived",
+                ModuleName
+                  "Development.Shake.Errors",
+                ModuleName
+                  "Development.Shake.FileInfo",
+                ModuleName
+                  "Development.Shake.FilePath",
+                ModuleName
+                  "Development.Shake.FilePattern",
+                ModuleName
+                  "Development.Shake.Forward",
+                ModuleName
+                  "Development.Shake.Monad",
+                ModuleName
+                  "Development.Shake.Pool",
+                ModuleName
+                  "Development.Shake.Profile",
+                ModuleName
+                  "Development.Shake.Progress",
+                ModuleName
+                  "Development.Shake.Resource",
+                ModuleName
+                  "Development.Shake.Rule",
+                ModuleName
+                  "Development.Shake.Rules.Directory",
+                ModuleName
+                  "Development.Shake.Rules.File",
+                ModuleName
+                  "Development.Shake.Rules.Files",
+                ModuleName
+                  "Development.Shake.Rules.Oracle",
+                ModuleName
+                  "Development.Shake.Rules.OrderOnly",
+                ModuleName
+                  "Development.Shake.Rules.Rerun",
+                ModuleName
+                  "Development.Shake.Shake",
+                ModuleName
+                  "Development.Shake.Special",
+                ModuleName
+                  "Development.Shake.Storage",
+                ModuleName
+                  "Development.Shake.Types",
+                ModuleName
+                  "Development.Shake.Util",
+                ModuleName
+                  "Development.Shake.Value",
+                ModuleName "General.Bilist",
+                ModuleName "General.Binary",
+                ModuleName "General.Cleanup",
+                ModuleName "General.Concurrent",
+                ModuleName "General.Extra",
+                ModuleName "General.FileLock",
+                ModuleName "General.Intern",
+                ModuleName "General.Process",
+                ModuleName "General.String",
+                ModuleName "General.Template",
+                ModuleName "General.Timing",
+                ModuleName "Paths_shake",
+                ModuleName "Run",
+                ModuleName "Test.Assume",
+                ModuleName "Test.Basic",
+                ModuleName "Test.Benchmark",
+                ModuleName "Test.C",
+                ModuleName "Test.Cache",
+                ModuleName "Test.Command",
+                ModuleName "Test.Config",
+                ModuleName "Test.Digest",
+                ModuleName "Test.Directory",
+                ModuleName "Test.Docs",
+                ModuleName "Test.Errors",
+                ModuleName "Test.FileLock",
+                ModuleName "Test.FilePath",
+                ModuleName "Test.FilePattern",
+                ModuleName "Test.Files",
+                ModuleName "Test.Forward",
+                ModuleName "Test.Journal",
+                ModuleName "Test.Lint",
+                ModuleName "Test.Live",
+                ModuleName "Test.Makefile",
+                ModuleName "Test.Manual",
+                ModuleName "Test.Match",
+                ModuleName "Test.Monad",
+                ModuleName "Test.Ninja",
+                ModuleName "Test.Oracle",
+                ModuleName "Test.OrderOnly",
+                ModuleName "Test.Parallel",
+                ModuleName "Test.Pool",
+                ModuleName "Test.Progress",
+                ModuleName "Test.Random",
+                ModuleName "Test.Resources",
+                ModuleName "Test.Self",
+                ModuleName "Test.Tar",
+                ModuleName "Test.Tup",
+                ModuleName "Test.Type",
+                ModuleName "Test.Unicode",
+                ModuleName "Test.Util",
+                ModuleName "Test.Verbosity",
+                ModuleName "Test.Version"],
+              virtualModules = [],
+              autogenModules = [],
+              defaultLanguage = Just
+                Haskell2010,
+              otherLanguages = [],
+              defaultExtensions = [],
+              otherExtensions = [],
+              oldExtensions = [],
+              extraLibs = [],
+              extraLibsStatic = [],
+              extraGHCiLibs = [],
+              extraBundledLibs = [],
+              extraLibFlavours = [],
+              extraDynLibFlavours = [],
+              extraLibDirs = [],
+              extraLibDirsStatic = [],
+              includeDirs = [],
+              includes = [],
+              autogenIncludes = [],
+              installIncludes = [],
+              options = PerCompilerFlavor
+                [
+                  "-main-is",
+                  "Test.main",
+                  "-rtsopts"]
+                [],
+              profOptions = PerCompilerFlavor
+                []
+                [],
+              sharedOptions =
+              PerCompilerFlavor [] [],
+              profSharedOptions =
+              PerCompilerFlavor [] [],
+              staticOptions =
+              PerCompilerFlavor [] [],
+              customFieldsBI = [],
+              targetBuildDepends = [
+                Dependency
+                  (PackageName "base")
+                  (IntersectVersionRanges
+                    (OrLaterVersion (mkVersion [4]))
+                    (EarlierVersion
+                      (mkVersion [5])))
+                  mainLibSet,
+                Dependency
+                  (PackageName "directory")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "hashable")
+                  (OrLaterVersion
+                    (mkVersion [1, 1, 2, 3]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "binary")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "filepath")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "process")
+                  (OrLaterVersion
+                    (mkVersion [1, 1]))
+                  mainLibSet,
+                Dependency
+                  (PackageName
+                    "unordered-containers")
+                  (OrLaterVersion
+                    (mkVersion [0, 2, 1]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "bytestring")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "utf8-string")
+                  (OrLaterVersion
+                    (mkVersion [0, 3]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "time")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "random")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "js-jquery")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "js-flot")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "transformers")
+                  (OrLaterVersion
+                    (mkVersion [0, 2]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "deepseq")
+                  (OrLaterVersion
+                    (mkVersion [1, 1]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "extra")
+                  (OrLaterVersion
+                    (mkVersion [1, 4, 8]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "QuickCheck")
+                  (OrLaterVersion
+                    (mkVersion [2, 0]))
+                  mainLibSet],
+              mixins = []},
+            testCodeGenerators = []},
+          condTreeComponents = [
+            CondBranch {
+              condBranchCondition =
+              `Var (Impl GHC (OrLaterVersion (mkVersion [7,6])))`,
+              condBranchIfTrue = CondNode {
                 condTreeData = TestSuite {
-                  testName = UnqualComponentName
-                    "",
                   testInterface =
                   TestSuiteUnsupported
                     (TestTypeUnknown
@@ -2005,6 +1694,144 @@ GenericPackageDescription {
                     buildTools = [],
                     buildToolDepends = [],
                     cppOptions = [],
+                    asmOptions = [],
+                    cmmOptions = [],
+                    ccOptions = [],
+                    cxxOptions = [],
+                    jsppOptions = [],
+                    ldOptions = [],
+                    hsc2hsOptions = [],
+                    pkgconfigDepends = [],
+                    frameworks = [],
+                    extraFrameworkDirs = [],
+                    asmSources = [],
+                    cmmSources = [],
+                    cSources = [],
+                    cxxSources = [],
+                    jsSources = [],
+                    hsSourceDirs = [],
+                    otherModules = [],
+                    virtualModules = [],
+                    autogenModules = [],
+                    defaultLanguage = Nothing,
+                    otherLanguages = [],
+                    defaultExtensions = [],
+                    otherExtensions = [],
+                    oldExtensions = [],
+                    extraLibs = [],
+                    extraLibsStatic = [],
+                    extraGHCiLibs = [],
+                    extraBundledLibs = [],
+                    extraLibFlavours = [],
+                    extraDynLibFlavours = [],
+                    extraLibDirs = [],
+                    extraLibDirsStatic = [],
+                    includeDirs = [],
+                    includes = [],
+                    autogenIncludes = [],
+                    installIncludes = [],
+                    options = PerCompilerFlavor
+                      ["-with-rtsopts=-K1K"]
+                      [],
+                    profOptions = PerCompilerFlavor
+                      []
+                      [],
+                    sharedOptions =
+                    PerCompilerFlavor [] [],
+                    profSharedOptions =
+                    PerCompilerFlavor [] [],
+                    staticOptions =
+                    PerCompilerFlavor [] [],
+                    customFieldsBI = [],
+                    targetBuildDepends = [],
+                    mixins = []},
+                  testCodeGenerators = []},
+                condTreeComponents = []},
+              condBranchIfFalse = Nothing},
+            CondBranch {
+              condBranchCondition =
+              `Var (Impl GHC (OrLaterVersion (mkVersion [7,8])))`,
+              condBranchIfTrue = CondNode {
+                condTreeData = TestSuite {
+                  testInterface =
+                  TestSuiteUnsupported
+                    (TestTypeUnknown
+                      ""
+                      (mkVersion [])),
+                  testBuildInfo = BuildInfo {
+                    buildable = True,
+                    buildTools = [],
+                    buildToolDepends = [],
+                    cppOptions = [],
+                    asmOptions = [],
+                    cmmOptions = [],
+                    ccOptions = [],
+                    cxxOptions = [],
+                    jsppOptions = [],
+                    ldOptions = [],
+                    hsc2hsOptions = [],
+                    pkgconfigDepends = [],
+                    frameworks = [],
+                    extraFrameworkDirs = [],
+                    asmSources = [],
+                    cmmSources = [],
+                    cSources = [],
+                    cxxSources = [],
+                    jsSources = [],
+                    hsSourceDirs = [],
+                    otherModules = [],
+                    virtualModules = [],
+                    autogenModules = [],
+                    defaultLanguage = Nothing,
+                    otherLanguages = [],
+                    defaultExtensions = [],
+                    otherExtensions = [],
+                    oldExtensions = [],
+                    extraLibs = [],
+                    extraLibsStatic = [],
+                    extraGHCiLibs = [],
+                    extraBundledLibs = [],
+                    extraLibFlavours = [],
+                    extraDynLibFlavours = [],
+                    extraLibDirs = [],
+                    extraLibDirsStatic = [],
+                    includeDirs = [],
+                    includes = [],
+                    autogenIncludes = [],
+                    installIncludes = [],
+                    options = PerCompilerFlavor
+                      ["-threaded"]
+                      [],
+                    profOptions = PerCompilerFlavor
+                      []
+                      [],
+                    sharedOptions =
+                    PerCompilerFlavor [] [],
+                    profSharedOptions =
+                    PerCompilerFlavor [] [],
+                    staticOptions =
+                    PerCompilerFlavor [] [],
+                    customFieldsBI = [],
+                    targetBuildDepends = [],
+                    mixins = []},
+                  testCodeGenerators = []},
+                condTreeComponents = []},
+              condBranchIfFalse = Nothing},
+            CondBranch {
+              condBranchCondition =
+              `Var (PackageFlag (FlagName "portable"))`,
+              condBranchIfTrue = CondNode {
+                condTreeData = TestSuite {
+                  testInterface =
+                  TestSuiteUnsupported
+                    (TestTypeUnknown
+                      ""
+                      (mkVersion [])),
+                  testBuildInfo = BuildInfo {
+                    buildable = True,
+                    buildTools = [],
+                    buildToolDepends = [],
+                    cppOptions = ["-DPORTABLE"],
                     asmOptions = [],
                     cmmOptions = [],
                     ccOptions = [],
@@ -2060,11 +1887,9 @@ GenericPackageDescription {
                 condTreeComponents = [
                   CondBranch {
                     condBranchCondition =
-                    `CNot (Var (OS Windows))`,
+                    `Var (Impl GHC (EarlierVersion (mkVersion [7,6])))`,
                     condBranchIfTrue = CondNode {
                       condTreeData = TestSuite {
-                        testName = UnqualComponentName
-                          "",
                         testInterface =
                         TestSuiteUnsupported
                           (TestTypeUnknown
@@ -2126,87 +1951,225 @@ GenericPackageDescription {
                           customFieldsBI = [],
                           targetBuildDepends = [
                             Dependency
-                              (PackageName "unix")
-                              (OrLaterVersion
-                                (mkVersion [2, 5, 1]))
+                              (PackageName "old-time")
+                              (OrLaterVersion (mkVersion [0]))
                               mainLibSet],
                           mixins = []},
                         testCodeGenerators = []},
                       condTreeComponents = []},
-                    condBranchIfFalse = Nothing}]}},
-          CondBranch {
-            condBranchCondition =
-            `CNot (Var (OS Windows))`,
-            condBranchIfTrue = CondNode {
-              condTreeData = TestSuite {
-                testName = UnqualComponentName
-                  "",
-                testInterface =
-                TestSuiteUnsupported
-                  (TestTypeUnknown
-                    ""
-                    (mkVersion [])),
-                testBuildInfo = BuildInfo {
-                  buildable = True,
-                  buildTools = [],
-                  buildToolDepends = [],
-                  cppOptions = [],
-                  asmOptions = [],
-                  cmmOptions = [],
-                  ccOptions = [],
-                  cxxOptions = [],
-                  jsppOptions = [],
-                  ldOptions = [],
-                  hsc2hsOptions = [],
-                  pkgconfigDepends = [],
-                  frameworks = [],
-                  extraFrameworkDirs = [],
-                  asmSources = [],
-                  cmmSources = [],
-                  cSources = [],
-                  cxxSources = [],
-                  jsSources = [],
-                  hsSourceDirs = [],
-                  otherModules = [],
-                  virtualModules = [],
-                  autogenModules = [],
-                  defaultLanguage = Nothing,
-                  otherLanguages = [],
-                  defaultExtensions = [],
-                  otherExtensions = [],
-                  oldExtensions = [],
-                  extraLibs = [],
-                  extraLibsStatic = [],
-                  extraGHCiLibs = [],
-                  extraBundledLibs = [],
-                  extraLibFlavours = [],
-                  extraDynLibFlavours = [],
-                  extraLibDirs = [],
-                  extraLibDirsStatic = [],
-                  includeDirs = [],
-                  includes = [],
-                  autogenIncludes = [],
-                  installIncludes = [],
-                  options = PerCompilerFlavor
-                    []
-                    [],
-                  profOptions = PerCompilerFlavor
-                    []
-                    [],
-                  sharedOptions =
-                  PerCompilerFlavor [] [],
-                  profSharedOptions =
-                  PerCompilerFlavor [] [],
-                  staticOptions =
-                  PerCompilerFlavor [] [],
-                  customFieldsBI = [],
-                  targetBuildDepends = [
-                    Dependency
-                      (PackageName "unix")
-                      (OrLaterVersion (mkVersion [0]))
-                      mainLibSet],
-                  mixins = []},
-                testCodeGenerators = []},
-              condTreeComponents = []},
-            condBranchIfFalse = Nothing}]}],
-  condBenchmarks = []}
+                    condBranchIfFalse = Nothing}]},
+              condBranchIfFalse = Just
+                CondNode {
+                  condTreeData = TestSuite {
+                    testInterface =
+                    TestSuiteUnsupported
+                      (TestTypeUnknown
+                        ""
+                        (mkVersion [])),
+                    testBuildInfo = BuildInfo {
+                      buildable = True,
+                      buildTools = [],
+                      buildToolDepends = [],
+                      cppOptions = [],
+                      asmOptions = [],
+                      cmmOptions = [],
+                      ccOptions = [],
+                      cxxOptions = [],
+                      jsppOptions = [],
+                      ldOptions = [],
+                      hsc2hsOptions = [],
+                      pkgconfigDepends = [],
+                      frameworks = [],
+                      extraFrameworkDirs = [],
+                      asmSources = [],
+                      cmmSources = [],
+                      cSources = [],
+                      cxxSources = [],
+                      jsSources = [],
+                      hsSourceDirs = [],
+                      otherModules = [],
+                      virtualModules = [],
+                      autogenModules = [],
+                      defaultLanguage = Nothing,
+                      otherLanguages = [],
+                      defaultExtensions = [],
+                      otherExtensions = [],
+                      oldExtensions = [],
+                      extraLibs = [],
+                      extraLibsStatic = [],
+                      extraGHCiLibs = [],
+                      extraBundledLibs = [],
+                      extraLibFlavours = [],
+                      extraDynLibFlavours = [],
+                      extraLibDirs = [],
+                      extraLibDirsStatic = [],
+                      includeDirs = [],
+                      includes = [],
+                      autogenIncludes = [],
+                      installIncludes = [],
+                      options = PerCompilerFlavor
+                        []
+                        [],
+                      profOptions = PerCompilerFlavor
+                        []
+                        [],
+                      sharedOptions =
+                      PerCompilerFlavor [] [],
+                      profSharedOptions =
+                      PerCompilerFlavor [] [],
+                      staticOptions =
+                      PerCompilerFlavor [] [],
+                      customFieldsBI = [],
+                      targetBuildDepends = [],
+                      mixins = []},
+                    testCodeGenerators = []},
+                  condTreeComponents = [
+                    CondBranch {
+                      condBranchCondition =
+                      `CNot (Var (OS Windows))`,
+                      condBranchIfTrue = CondNode {
+                        condTreeData = TestSuite {
+                          testInterface =
+                          TestSuiteUnsupported
+                            (TestTypeUnknown
+                              ""
+                              (mkVersion [])),
+                          testBuildInfo = BuildInfo {
+                            buildable = True,
+                            buildTools = [],
+                            buildToolDepends = [],
+                            cppOptions = [],
+                            asmOptions = [],
+                            cmmOptions = [],
+                            ccOptions = [],
+                            cxxOptions = [],
+                            jsppOptions = [],
+                            ldOptions = [],
+                            hsc2hsOptions = [],
+                            pkgconfigDepends = [],
+                            frameworks = [],
+                            extraFrameworkDirs = [],
+                            asmSources = [],
+                            cmmSources = [],
+                            cSources = [],
+                            cxxSources = [],
+                            jsSources = [],
+                            hsSourceDirs = [],
+                            otherModules = [],
+                            virtualModules = [],
+                            autogenModules = [],
+                            defaultLanguage = Nothing,
+                            otherLanguages = [],
+                            defaultExtensions = [],
+                            otherExtensions = [],
+                            oldExtensions = [],
+                            extraLibs = [],
+                            extraLibsStatic = [],
+                            extraGHCiLibs = [],
+                            extraBundledLibs = [],
+                            extraLibFlavours = [],
+                            extraDynLibFlavours = [],
+                            extraLibDirs = [],
+                            extraLibDirsStatic = [],
+                            includeDirs = [],
+                            includes = [],
+                            autogenIncludes = [],
+                            installIncludes = [],
+                            options = PerCompilerFlavor
+                              []
+                              [],
+                            profOptions = PerCompilerFlavor
+                              []
+                              [],
+                            sharedOptions =
+                            PerCompilerFlavor [] [],
+                            profSharedOptions =
+                            PerCompilerFlavor [] [],
+                            staticOptions =
+                            PerCompilerFlavor [] [],
+                            customFieldsBI = [],
+                            targetBuildDepends = [
+                              Dependency
+                                (PackageName "unix")
+                                (OrLaterVersion
+                                  (mkVersion [2, 5, 1]))
+                                mainLibSet],
+                            mixins = []},
+                          testCodeGenerators = []},
+                        condTreeComponents = []},
+                      condBranchIfFalse = Nothing}]}},
+            CondBranch {
+              condBranchCondition =
+              `CNot (Var (OS Windows))`,
+              condBranchIfTrue = CondNode {
+                condTreeData = TestSuite {
+                  testInterface =
+                  TestSuiteUnsupported
+                    (TestTypeUnknown
+                      ""
+                      (mkVersion [])),
+                  testBuildInfo = BuildInfo {
+                    buildable = True,
+                    buildTools = [],
+                    buildToolDepends = [],
+                    cppOptions = [],
+                    asmOptions = [],
+                    cmmOptions = [],
+                    ccOptions = [],
+                    cxxOptions = [],
+                    jsppOptions = [],
+                    ldOptions = [],
+                    hsc2hsOptions = [],
+                    pkgconfigDepends = [],
+                    frameworks = [],
+                    extraFrameworkDirs = [],
+                    asmSources = [],
+                    cmmSources = [],
+                    cSources = [],
+                    cxxSources = [],
+                    jsSources = [],
+                    hsSourceDirs = [],
+                    otherModules = [],
+                    virtualModules = [],
+                    autogenModules = [],
+                    defaultLanguage = Nothing,
+                    otherLanguages = [],
+                    defaultExtensions = [],
+                    otherExtensions = [],
+                    oldExtensions = [],
+                    extraLibs = [],
+                    extraLibsStatic = [],
+                    extraGHCiLibs = [],
+                    extraBundledLibs = [],
+                    extraLibFlavours = [],
+                    extraDynLibFlavours = [],
+                    extraLibDirs = [],
+                    extraLibDirsStatic = [],
+                    includeDirs = [],
+                    includes = [],
+                    autogenIncludes = [],
+                    installIncludes = [],
+                    options = PerCompilerFlavor
+                      []
+                      [],
+                    profOptions = PerCompilerFlavor
+                      []
+                      [],
+                    sharedOptions =
+                    PerCompilerFlavor [] [],
+                    profSharedOptions =
+                    PerCompilerFlavor [] [],
+                    staticOptions =
+                    PerCompilerFlavor [] [],
+                    customFieldsBI = [],
+                    targetBuildDepends = [
+                      Dependency
+                        (PackageName "unix")
+                        (OrLaterVersion (mkVersion [0]))
+                        mainLibSet],
+                    mixins = []},
+                  testCodeGenerators = []},
+                condTreeComponents = []},
+              condBranchIfFalse = Nothing}]}],
+  condBenchmarks = Map.fromList
+    []}

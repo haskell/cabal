@@ -20,10 +20,10 @@ import Distribution.ModuleName
 import Distribution.Package
 import Distribution.Parsec
 import Distribution.Pretty
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.LibraryName
 import Distribution.Types.LibraryVisibility
 import Distribution.Types.MungedPackageName
-import Distribution.Types.UnqualComponentName
 import Distribution.Version
 
 import qualified Data.Char as Char
@@ -58,7 +58,7 @@ ipiFieldGrammar
      , c (Identity LibraryVisibility)
      , c (Identity PackageName)
      , c (Identity UnitId)
-     , c (Identity UnqualComponentName)
+     , c (Identity SubLibraryName)
      , c (List FSep (Identity AbiDependency) AbiDependency)
      , c (List FSep (Identity UnitId) UnitId)
      , c (List FSep (MQuoted ModuleName) ModuleName)
@@ -276,7 +276,7 @@ basicPkgName :: Lens' Basic (Maybe PackageName)
 basicPkgName f b = (\x -> b{_basicPkgName = x}) <$> f (_basicPkgName b)
 {-# INLINE basicPkgName #-}
 
-basicLibName :: Lens' Basic (Maybe UnqualComponentName)
+basicLibName :: Lens' Basic (Maybe SubLibraryName)
 basicLibName f b =
   (\x -> b{_basicLibName = maybeToLibraryName x})
     <$> f (libraryNameString (_basicLibName b))
@@ -292,7 +292,7 @@ basicFieldGrammar
   :: ( FieldGrammar c g
      , c (Identity LibraryVisibility)
      , c (Identity PackageName)
-     , c (Identity UnqualComponentName)
+     , c (Identity SubLibraryName)
      , c (MQuoted MungedPackageName)
      , c (MQuoted Version)
      )

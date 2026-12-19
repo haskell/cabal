@@ -77,8 +77,8 @@ import Distribution.Package
   )
 import Distribution.PackageDescription
   ( GenericPackageDescription (..)
-  , PackageDescription (..)
-  , emptyPackageDescription
+  , PackageHeader (..)
+  , emptyPackageHeader
   )
 import Distribution.Simple.Compiler
 import qualified Distribution.Simple.Configure as Configure
@@ -950,7 +950,7 @@ withIndexEntries verbosity (RepoIndex _repoCtxt (RepoLocalNoIndex (LocalRepo nam
 
   info verbosity $ "Entries in file+noindex repository " ++ unRepoName name
   for_ gpds $ \gpd ->
-    info verbosity $ "- " ++ prettyShow (package $ Distribution.PackageDescription.packageDescription gpd)
+    info verbosity $ "- " ++ prettyShow (package $ Distribution.PackageDescription.gpdPackageHeader gpd)
   unless (null prefs) $ do
     info verbosity $ "Preferred versions in file+noindex repository " ++ unRepoName name
     for_ (concat prefs) $ \pref ->
@@ -1087,7 +1087,7 @@ packageNoIndexFromCache _verbosity mkPkg cache = do
 
     go :: NoIndexCacheEntry -> ([pkg], [Dependency]) -> ([pkg], [Dependency])
     go (CacheGPD gpd bs) (pkgs, prefs) =
-      let pkgId = package $ Distribution.PackageDescription.packageDescription gpd
+      let pkgId = package $ Distribution.PackageDescription.gpdPackageHeader gpd
        in (mkPkg (NormalPackage pkgId gpd (BS.fromStrict bs) 0) : pkgs, prefs)
     go (NoIndexCachePreference deps) (pkgs, prefs) =
       (pkgs, deps ++ prefs)
@@ -1155,19 +1155,19 @@ packageListFromCache verbosity mkPkg hnd Cache{..} = accum mempty [] mempty cach
         dummyPackageDescription :: Version -> GenericPackageDescription
         dummyPackageDescription specVer =
           GenericPackageDescription
-            { packageDescription =
-                emptyPackageDescription
+            { gpdPackageHeader =
+                emptyPackageHeader
                   { package = pkgid
                   , synopsis = dummySynopsis
                   }
             , gpdScannedVersion = Just specVer -- tells index scanner to skip this file.
             , genPackageFlags = []
             , condLibrary = Nothing
-            , condSubLibraries = []
-            , condForeignLibs = []
-            , condExecutables = []
-            , condTestSuites = []
-            , condBenchmarks = []
+            , condSubLibraries = mempty
+            , condForeignLibs = mempty
+            , condExecutables = mempty
+            , condTestSuites = mempty
+            , condBenchmarks = mempty
             }
 
         dummySynopsis = "<could not be parsed due to unsupported CABAL spec-version>"

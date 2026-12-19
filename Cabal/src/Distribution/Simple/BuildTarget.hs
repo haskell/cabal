@@ -41,7 +41,6 @@ import Distribution.Types.ComponentRequestedSpec
 import Distribution.Types.ForeignLib
 import Distribution.Types.LocalBuildInfo
 import Distribution.Types.TargetInfo
-import Distribution.Types.UnqualComponentName
 
 import qualified Distribution.Compat.CharParsing as P
 import Distribution.ModuleName
@@ -505,11 +504,11 @@ pkgComponentInfo pkg =
 
 componentStringName :: Package pkg => pkg -> ComponentName -> ComponentStringName
 componentStringName pkg (CLibName LMainLibName) = prettyShow (packageName pkg)
-componentStringName _ (CLibName (LSubLibName name)) = unUnqualComponentName name
-componentStringName _ (CFLibName name) = unUnqualComponentName name
-componentStringName _ (CExeName name) = unUnqualComponentName name
-componentStringName _ (CTestName name) = unUnqualComponentName name
-componentStringName _ (CBenchName name) = unUnqualComponentName name
+componentStringName _ (CLibName (LSubLibName name)) = unComponentNameOf name
+componentStringName _ (CFLibName name) = unComponentNameOf name
+componentStringName _ (CExeName name) = unComponentNameOf name
+componentStringName _ (CTestName name) = unComponentNameOf name
+componentStringName _ (CBenchName name) = unComponentNameOf name
 
 componentModules :: Component -> [ModuleName]
 -- TODO: Use of 'explicitLibModules' here is a bit wrong:
@@ -519,22 +518,24 @@ componentModules :: Component -> [ModuleName]
 -- Fortunately, this is only used by 'pkgComponentInfo'
 -- Please don't export this function unless you plan on fixing
 -- this.
-componentModules (CLib lib) = explicitLibModules lib
-componentModules (CFLib flib) = foreignLibModules flib
-componentModules (CExe exe) = exeModules exe
-componentModules (CTest test) = testModules test
-componentModules (CBench bench) = benchmarkModules bench
+componentModules (CLib _ lib) = explicitLibModules lib
+componentModules (CFLib _ flib) = foreignLibModules flib
+componentModules (CExe _ exe) = exeModules exe
+componentModules (CTest _ test) = testModules test
+componentModules (CBench _ bench) = benchmarkModules bench
 
 componentHsFiles :: Component -> [RelativePath Source File]
-componentHsFiles (CExe exe) = [modulePath exe]
+componentHsFiles (CExe _ exe) = [modulePath exe]
 componentHsFiles
   ( CTest
+      _
       TestSuite
         { testInterface = TestSuiteExeV10 _ mainfile
         }
     ) = [mainfile]
 componentHsFiles
   ( CBench
+      _
       Benchmark
         { benchmarkInterface = BenchmarkExeV10 _ mainfile
         }

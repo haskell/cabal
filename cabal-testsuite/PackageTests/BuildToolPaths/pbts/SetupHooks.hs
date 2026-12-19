@@ -156,7 +156,7 @@ componentModules :: Component -> [ ModuleName ]
 componentModules comp = libMods ++ otherModules ( componentBuildInfo comp )
   where
     libMods = case comp of
-      CLib lib -> exposedModules lib
+      CLib _ lib -> exposedModules lib
       _        -> []
   -- TODO: this doesn't take into account things like hs-boot or hsig files,
   -- but that's okay for this simple test.

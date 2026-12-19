@@ -95,6 +95,8 @@ import Distribution.Simple.Setup
 import Distribution.Client.Compat.Prelude hiding (get)
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Client.Config
   ( SavedConfig (..)
   , createDefaultConfigFile
@@ -178,7 +180,6 @@ import Distribution.Client.Version
 import Distribution.Package (packageId)
 import Distribution.PackageDescription
   ( BuildType (..)
-  , Executable (..)
   , buildable
   )
 
@@ -245,7 +246,6 @@ import Distribution.Simple.Utils
 import Distribution.Text
   ( display
   )
-import qualified Distribution.Types.UnqualComponentName as Make
 import Distribution.Utils.Path hiding
   ( (<.>)
   , (</>)
@@ -990,7 +990,7 @@ testAction (buildFlags, testFlags) extraArgs globalFlags = do
         | null extraArgs = case names of
             ComponentNamesUnknown -> []
             ComponentNames names' ->
-              [ Make.unUnqualComponentName name
+              [ unComponentNameOf name
               | LBI.CTestName name <- names'
               ]
         | otherwise = extraArgs
@@ -1113,7 +1113,7 @@ benchmarkAction
           | null extraArgs = case names of
               ComponentNamesUnknown -> []
               ComponentNames names' ->
-                [ Make.unUnqualComponentName name
+                [ unComponentNameOf name
                 | LBI.CBenchName name <- names'
                 ]
           | otherwise = extraArgs
@@ -1482,7 +1482,7 @@ runAction buildFlags extraArgs globalFlags = do
   lbi <- getPersistBuildConfig mbWorkDir distPref
   (exe, exeArgs) <- splitRunArgs verbosity lbi extraArgs
 
-  build verbosity config' distPref buildFlags ["exe:" ++ display (exeName exe)]
+  build verbosity config' distPref buildFlags ["exe:" ++ display (fst exe)]
   run verbosity lbi exe exeArgs
 
 getAction :: GetFlags -> [String] -> Action

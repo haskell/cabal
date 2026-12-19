@@ -163,33 +163,33 @@ mkComponentInfo wdir pkg_descr lbi clbi =
     -- If this error happens, a cabal invariant has been violated
     comp = fromMaybe (error $ "mkBuildInfo: no component " ++ prettyShow name) $ lookupComponent pkg_descr name
     compType = case comp of
-      CLib _ -> "lib"
-      CExe _ -> "exe"
-      CTest _ -> "test"
-      CBench _ -> "bench"
-      CFLib _ -> "flib"
+      CLib _ _ -> "lib"
+      CExe _ _ -> "exe"
+      CTest _ _ -> "test"
+      CBench _ _ -> "bench"
+      CFLib _ _ -> "flib"
     modules = case comp of
-      CLib lib -> explicitLibModules lib
-      CExe exe -> exeModules exe
-      CTest test ->
+      CLib _ lib -> explicitLibModules lib
+      CExe _ exe -> exeModules exe
+      CTest _ test ->
         case testInterface test of
           TestSuiteExeV10 _ _ -> []
           TestSuiteLibV09 _ modName -> [modName]
           TestSuiteUnsupported _ -> []
-      CBench bench -> benchmarkModules bench
-      CFLib flib -> foreignLibModules flib
+      CBench _ bench -> benchmarkModules bench
+      CFLib _ flib -> foreignLibModules flib
     sourceFiles = case comp of
-      CLib _ -> []
-      CExe exe -> [modulePath exe]
-      CTest test ->
+      CLib _ _ -> []
+      CExe _ exe -> [modulePath exe]
+      CTest _ test ->
         case testInterface test of
           TestSuiteExeV10 _ fp -> [fp]
           TestSuiteLibV09 _ _ -> []
           TestSuiteUnsupported _ -> []
-      CBench bench -> case benchmarkInterface bench of
+      CBench _ bench -> case benchmarkInterface bench of
         BenchmarkExeV10 _ fp -> [fp]
         BenchmarkUnsupported _ -> []
-      CFLib _ -> []
+      CFLib _ _ -> []
     cabalFile
       | Just fp <- pkgDescrFile lbi = [("cabal-file", JsonString $ getSymbolicPath fp)]
       | otherwise = []

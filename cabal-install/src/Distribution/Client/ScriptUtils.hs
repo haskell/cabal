@@ -22,6 +22,10 @@ module Distribution.Client.ScriptUtils
 import Distribution.Client.Compat.Prelude hiding (toList)
 import Prelude ()
 
+import qualified Data.Map as Map
+
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Compat.Lens
 import qualified Distribution.Types.Lens as L
 
@@ -172,7 +176,10 @@ import Distribution.Types.GenericPackageDescription as GPD
   )
 import Distribution.Types.PackageDescription
   ( PackageDescription (..)
-  , emptyPackageDescription
+  )
+import Distribution.Types.PackageHeader
+  ( PackageHeader (..)
+  , emptyPackageHeader
   )
 import Distribution.Types.PackageName.Magic
   ( fakePackageCabalFileName
@@ -180,9 +187,6 @@ import Distribution.Types.PackageName.Magic
   )
 import Distribution.Types.UnitId
   ( newSimpleUnitId
-  )
-import Distribution.Types.UnqualComponentName
-  ( UnqualComponentName
   )
 import Distribution.Utils.NubList
   ( fromNubList
@@ -497,7 +501,7 @@ updateContextAndWriteProjectFile ctx scriptPath scriptExecutable = do
     sourcePackage =
       fakeProjectSourcePackage projectRoot
         & lSrcpkgDescription . L.condExecutables
-          .~ [(scriptComponentName scriptPath, CondNode executable [])]
+          .~ Map.singleton (scriptComponentName scriptPath) (CondNode executable [])
     executable =
       scriptExecutable
         & L.modulePath .~ absScript
@@ -509,7 +513,7 @@ parseScriptBlock str =
   case readFields str of
     Right fs -> do
       let (fields, _) = takeFields fs
-      parseFieldGrammar cabalSpecLatest fields (executableFieldGrammar "script")
+      parseFieldGrammar cabalSpecLatest fields executableFieldGrammar
     Left perr -> parseFatalFailure pos (show perr)
       where
         ppos = P.errorPos perr
@@ -601,19 +605,19 @@ fakeProjectSourcePackage projectRoot = sourcePackage
         }
     genericPackageDescription =
       emptyGenericPackageDescription
-        { GPD.packageDescription = packageDescription
+        { GPD.gpdPackageHeader = header
         }
-    packageDescription =
-      emptyPackageDescription
+    header =
+      emptyPackageHeader
         { package = fakePackageId
         , specVersion = CabalSpecV2_2
         , licenseRaw = Left SPDX.NONE
         }
 
 -- | Find the path of an exe that has been relocated with a "-o" option
-movedExePath :: UnqualComponentName -> DistDirLayout -> ElaboratedSharedConfig -> ElaboratedConfiguredPackage -> Maybe FilePath
+movedExePath :: ExecutableName -> DistDirLayout -> ElaboratedSharedConfig -> ElaboratedConfiguredPackage -> Maybe FilePath
 movedExePath selectedComponent distDirLayout elabShared elabConfigured = do
-  exe <- find ((== selectedComponent) . exeName) . executables $ elabPkgDescription elabConfigured
+  exe <- Map.lookup selectedComponent . executables $ elabPkgDescription elabConfigured
   let CompilerId flavor _ = (compilerId . pkgConfigCompiler) elabShared
   opts <- lookup flavor (perCompilerFlavorToList . options $ buildInfo exe)
   let projectRoot = distProjectRootDirectory distDirLayout

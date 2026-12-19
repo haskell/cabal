@@ -1,6 +1,6 @@
 GenericPackageDescription {
-  packageDescription =
-  PackageDescription {
+  gpdPackageHeader =
+  PackageHeader {
     specVersion = CabalSpecV3_0,
     package = PackageIdentifier {
       pkgName = PackageName "issue",
@@ -22,12 +22,6 @@ GenericPackageDescription {
     customFieldsPD = [],
     buildTypeRaw = Nothing,
     setupBuildInfo = Nothing,
-    library = Nothing,
-    subLibraries = [],
-    executables = [],
-    foreignLibs = [],
-    testSuites = [],
-    benchmarks = [],
     dataFiles = [],
     dataDir = SymbolicPath ".",
     extraSrcFiles = [],
@@ -39,7 +33,6 @@ GenericPackageDescription {
   condLibrary = Just
     CondNode {
       condTreeData = Library {
-        libName = LMainLibName,
         exposedModules = [],
         reexportedModules = [],
         signatures = [],
@@ -117,236 +110,235 @@ GenericPackageDescription {
                         "sublib")]))],
           mixins = []}},
       condTreeComponents = []},
-  condSubLibraries = [
-    _×_
-      (UnqualComponentName "sublib")
-      CondNode {
-        condTreeData = Library {
-          libName = LSubLibName
-            (UnqualComponentName "sublib"),
-          exposedModules = [],
-          reexportedModules = [],
-          signatures = [],
-          libExposed = True,
-          libVisibility =
-          LibraryVisibilityPrivate,
-          libBuildInfo = BuildInfo {
-            buildable = True,
-            buildTools = [],
-            buildToolDepends = [],
-            cppOptions = [],
-            asmOptions = [],
-            cmmOptions = [],
-            ccOptions = [],
-            cxxOptions = [],
-            jsppOptions = [],
-            ldOptions = [],
-            hsc2hsOptions = [],
-            pkgconfigDepends = [],
-            frameworks = [],
-            extraFrameworkDirs = [],
-            asmSources = [],
-            cmmSources = [],
-            cSources = [],
-            cxxSources = [],
-            jsSources = [],
-            hsSourceDirs = [],
-            otherModules = [],
-            virtualModules = [],
-            autogenModules = [],
-            defaultLanguage = Just
-              Haskell2010,
-            otherLanguages = [],
-            defaultExtensions = [],
-            otherExtensions = [],
-            oldExtensions = [],
-            extraLibs = [],
-            extraLibsStatic = [],
-            extraGHCiLibs = [],
-            extraBundledLibs = [],
-            extraLibFlavours = [],
-            extraDynLibFlavours = [],
-            extraLibDirs = [],
-            extraLibDirsStatic = [],
-            includeDirs = [],
-            includes = [],
-            autogenIncludes = [],
-            installIncludes = [],
-            options = PerCompilerFlavor
-              []
-              [],
-            profOptions = PerCompilerFlavor
-              []
-              [],
-            sharedOptions =
-            PerCompilerFlavor [] [],
-            profSharedOptions =
-            PerCompilerFlavor [] [],
-            staticOptions =
-            PerCompilerFlavor [] [],
-            customFieldsBI = [],
-            targetBuildDepends = [],
-            mixins = []}},
-        condTreeComponents = []}],
-  condForeignLibs = [],
-  condExecutables = [
-    _×_
-      (UnqualComponentName "demo-a")
-      CondNode {
-        condTreeData = Executable {
-          exeName = UnqualComponentName
-            "demo-a",
-          modulePath = SymbolicPath
-            "Main.hs",
-          exeScope = ExecutablePublic,
-          buildInfo = BuildInfo {
-            buildable = True,
-            buildTools = [],
-            buildToolDepends = [],
-            cppOptions = [],
-            asmOptions = [],
-            cmmOptions = [],
-            ccOptions = [],
-            cxxOptions = [],
-            jsppOptions = [],
-            ldOptions = [],
-            hsc2hsOptions = [],
-            pkgconfigDepends = [],
-            frameworks = [],
-            extraFrameworkDirs = [],
-            asmSources = [],
-            cmmSources = [],
-            cSources = [],
-            cxxSources = [],
-            jsSources = [],
-            hsSourceDirs = [],
-            otherModules = [],
-            virtualModules = [],
-            autogenModules = [],
-            defaultLanguage = Nothing,
-            otherLanguages = [],
-            defaultExtensions = [],
-            otherExtensions = [],
-            oldExtensions = [],
-            extraLibs = [],
-            extraLibsStatic = [],
-            extraGHCiLibs = [],
-            extraBundledLibs = [],
-            extraLibFlavours = [],
-            extraDynLibFlavours = [],
-            extraLibDirs = [],
-            extraLibDirsStatic = [],
-            includeDirs = [],
-            includes = [],
-            autogenIncludes = [],
-            installIncludes = [],
-            options = PerCompilerFlavor
-              []
-              [],
-            profOptions = PerCompilerFlavor
-              []
-              [],
-            sharedOptions =
-            PerCompilerFlavor [] [],
-            profSharedOptions =
-            PerCompilerFlavor [] [],
-            staticOptions =
-            PerCompilerFlavor [] [],
-            customFieldsBI = [],
-            targetBuildDepends = [
-              Dependency
-                (PackageName "issue")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "issue")
-                (OrLaterVersion (mkVersion [0]))
-                (NonEmptySet.fromNonEmpty
-                  (NE.fromList
-                    [
-                      LSubLibName
-                        (UnqualComponentName
-                          "sublib")]))],
-            mixins = []}},
-        condTreeComponents = []},
-    _×_
-      (UnqualComponentName "demo-b")
-      CondNode {
-        condTreeData = Executable {
-          exeName = UnqualComponentName
-            "demo-b",
-          modulePath = SymbolicPath
-            "Main.hs",
-          exeScope = ExecutablePublic,
-          buildInfo = BuildInfo {
-            buildable = True,
-            buildTools = [],
-            buildToolDepends = [],
-            cppOptions = [],
-            asmOptions = [],
-            cmmOptions = [],
-            ccOptions = [],
-            cxxOptions = [],
-            jsppOptions = [],
-            ldOptions = [],
-            hsc2hsOptions = [],
-            pkgconfigDepends = [],
-            frameworks = [],
-            extraFrameworkDirs = [],
-            asmSources = [],
-            cmmSources = [],
-            cSources = [],
-            cxxSources = [],
-            jsSources = [],
-            hsSourceDirs = [],
-            otherModules = [],
-            virtualModules = [],
-            autogenModules = [],
-            defaultLanguage = Nothing,
-            otherLanguages = [],
-            defaultExtensions = [],
-            otherExtensions = [],
-            oldExtensions = [],
-            extraLibs = [],
-            extraLibsStatic = [],
-            extraGHCiLibs = [],
-            extraBundledLibs = [],
-            extraLibFlavours = [],
-            extraDynLibFlavours = [],
-            extraLibDirs = [],
-            extraLibDirsStatic = [],
-            includeDirs = [],
-            includes = [],
-            autogenIncludes = [],
-            installIncludes = [],
-            options = PerCompilerFlavor
-              []
-              [],
-            profOptions = PerCompilerFlavor
-              []
-              [],
-            sharedOptions =
-            PerCompilerFlavor [] [],
-            profSharedOptions =
-            PerCompilerFlavor [] [],
-            staticOptions =
-            PerCompilerFlavor [] [],
-            customFieldsBI = [],
-            targetBuildDepends = [
-              Dependency
-                (PackageName "issue")
-                (OrLaterVersion (mkVersion [0]))
-                mainLibSet,
-              Dependency
-                (PackageName "issue")
-                (OrLaterVersion (mkVersion [0]))
-                (NonEmptySet.fromNonEmpty
-                  (NE.fromList
-                    [
-                      LSubLibName
-                        (UnqualComponentName
-                          "sublib")]))],
-            mixins = []}},
-        condTreeComponents = []}],
-  condTestSuites = [],
-  condBenchmarks = []}
+  condSubLibraries = Map.fromList
+    [
+      _×_
+        (UnqualComponentName "sublib")
+        CondNode {
+          condTreeData = Library {
+            exposedModules = [],
+            reexportedModules = [],
+            signatures = [],
+            libExposed = True,
+            libVisibility =
+            LibraryVisibilityPrivate,
+            libBuildInfo = BuildInfo {
+              buildable = True,
+              buildTools = [],
+              buildToolDepends = [],
+              cppOptions = [],
+              asmOptions = [],
+              cmmOptions = [],
+              ccOptions = [],
+              cxxOptions = [],
+              jsppOptions = [],
+              ldOptions = [],
+              hsc2hsOptions = [],
+              pkgconfigDepends = [],
+              frameworks = [],
+              extraFrameworkDirs = [],
+              asmSources = [],
+              cmmSources = [],
+              cSources = [],
+              cxxSources = [],
+              jsSources = [],
+              hsSourceDirs = [],
+              otherModules = [],
+              virtualModules = [],
+              autogenModules = [],
+              defaultLanguage = Just
+                Haskell2010,
+              otherLanguages = [],
+              defaultExtensions = [],
+              otherExtensions = [],
+              oldExtensions = [],
+              extraLibs = [],
+              extraLibsStatic = [],
+              extraGHCiLibs = [],
+              extraBundledLibs = [],
+              extraLibFlavours = [],
+              extraDynLibFlavours = [],
+              extraLibDirs = [],
+              extraLibDirsStatic = [],
+              includeDirs = [],
+              includes = [],
+              autogenIncludes = [],
+              installIncludes = [],
+              options = PerCompilerFlavor
+                []
+                [],
+              profOptions = PerCompilerFlavor
+                []
+                [],
+              sharedOptions =
+              PerCompilerFlavor [] [],
+              profSharedOptions =
+              PerCompilerFlavor [] [],
+              staticOptions =
+              PerCompilerFlavor [] [],
+              customFieldsBI = [],
+              targetBuildDepends = [],
+              mixins = []}},
+          condTreeComponents = []}],
+  condForeignLibs = Map.fromList
+    [],
+  condExecutables = Map.fromList
+    [
+      _×_
+        (UnqualComponentName "demo-a")
+        CondNode {
+          condTreeData = Executable {
+            modulePath = SymbolicPath
+              "Main.hs",
+            exeScope = ExecutablePublic,
+            buildInfo = BuildInfo {
+              buildable = True,
+              buildTools = [],
+              buildToolDepends = [],
+              cppOptions = [],
+              asmOptions = [],
+              cmmOptions = [],
+              ccOptions = [],
+              cxxOptions = [],
+              jsppOptions = [],
+              ldOptions = [],
+              hsc2hsOptions = [],
+              pkgconfigDepends = [],
+              frameworks = [],
+              extraFrameworkDirs = [],
+              asmSources = [],
+              cmmSources = [],
+              cSources = [],
+              cxxSources = [],
+              jsSources = [],
+              hsSourceDirs = [],
+              otherModules = [],
+              virtualModules = [],
+              autogenModules = [],
+              defaultLanguage = Nothing,
+              otherLanguages = [],
+              defaultExtensions = [],
+              otherExtensions = [],
+              oldExtensions = [],
+              extraLibs = [],
+              extraLibsStatic = [],
+              extraGHCiLibs = [],
+              extraBundledLibs = [],
+              extraLibFlavours = [],
+              extraDynLibFlavours = [],
+              extraLibDirs = [],
+              extraLibDirsStatic = [],
+              includeDirs = [],
+              includes = [],
+              autogenIncludes = [],
+              installIncludes = [],
+              options = PerCompilerFlavor
+                []
+                [],
+              profOptions = PerCompilerFlavor
+                []
+                [],
+              sharedOptions =
+              PerCompilerFlavor [] [],
+              profSharedOptions =
+              PerCompilerFlavor [] [],
+              staticOptions =
+              PerCompilerFlavor [] [],
+              customFieldsBI = [],
+              targetBuildDepends = [
+                Dependency
+                  (PackageName "issue")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "issue")
+                  (OrLaterVersion (mkVersion [0]))
+                  (NonEmptySet.fromNonEmpty
+                    (NE.fromList
+                      [
+                        LSubLibName
+                          (UnqualComponentName
+                            "sublib")]))],
+              mixins = []}},
+          condTreeComponents = []},
+      _×_
+        (UnqualComponentName "demo-b")
+        CondNode {
+          condTreeData = Executable {
+            modulePath = SymbolicPath
+              "Main.hs",
+            exeScope = ExecutablePublic,
+            buildInfo = BuildInfo {
+              buildable = True,
+              buildTools = [],
+              buildToolDepends = [],
+              cppOptions = [],
+              asmOptions = [],
+              cmmOptions = [],
+              ccOptions = [],
+              cxxOptions = [],
+              jsppOptions = [],
+              ldOptions = [],
+              hsc2hsOptions = [],
+              pkgconfigDepends = [],
+              frameworks = [],
+              extraFrameworkDirs = [],
+              asmSources = [],
+              cmmSources = [],
+              cSources = [],
+              cxxSources = [],
+              jsSources = [],
+              hsSourceDirs = [],
+              otherModules = [],
+              virtualModules = [],
+              autogenModules = [],
+              defaultLanguage = Nothing,
+              otherLanguages = [],
+              defaultExtensions = [],
+              otherExtensions = [],
+              oldExtensions = [],
+              extraLibs = [],
+              extraLibsStatic = [],
+              extraGHCiLibs = [],
+              extraBundledLibs = [],
+              extraLibFlavours = [],
+              extraDynLibFlavours = [],
+              extraLibDirs = [],
+              extraLibDirsStatic = [],
+              includeDirs = [],
+              includes = [],
+              autogenIncludes = [],
+              installIncludes = [],
+              options = PerCompilerFlavor
+                []
+                [],
+              profOptions = PerCompilerFlavor
+                []
+                [],
+              sharedOptions =
+              PerCompilerFlavor [] [],
+              profSharedOptions =
+              PerCompilerFlavor [] [],
+              staticOptions =
+              PerCompilerFlavor [] [],
+              customFieldsBI = [],
+              targetBuildDepends = [
+                Dependency
+                  (PackageName "issue")
+                  (OrLaterVersion (mkVersion [0]))
+                  mainLibSet,
+                Dependency
+                  (PackageName "issue")
+                  (OrLaterVersion (mkVersion [0]))
+                  (NonEmptySet.fromNonEmpty
+                    (NE.fromList
+                      [
+                        LSubLibName
+                          (UnqualComponentName
+                            "sublib")]))],
+              mixins = []}},
+          condTreeComponents = []}],
+  condTestSuites = Map.fromList
+    [],
+  condBenchmarks = Map.fromList
+    []}

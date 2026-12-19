@@ -10,6 +10,8 @@ module Distribution.Types.Component
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import qualified Data.Map as Map
+
 import Distribution.Types.Benchmark
 import Distribution.Types.Executable
 import Distribution.Types.ForeignLib
@@ -18,34 +20,36 @@ import Distribution.Types.TestSuite
 
 import Distribution.Types.BuildInfo
 import Distribution.Types.ComponentName
+import Distribution.Types.ComponentNameOf
+import Distribution.Types.LibraryName
 
 import qualified Distribution.Types.BuildInfo.Lens as L
 
 data Component
-  = CLib Library
-  | CFLib ForeignLib
-  | CExe Executable
-  | CTest TestSuite
-  | CBench Benchmark
+  = CLib LibraryName Library
+  | CFLib ForeignLibName ForeignLib
+  | CExe ExecutableName Executable
+  | CTest TestSuiteName TestSuite
+  | CBench BenchmarkName Benchmark
   deriving (Generic, Show, Eq, Read)
 
 instance Binary Component
 instance Structured Component
 
 instance Semigroup Component where
-  CLib l <> CLib l' = CLib (l <> l')
-  CFLib l <> CFLib l' = CFLib (l <> l')
-  CExe e <> CExe e' = CExe (e <> e')
-  CTest t <> CTest t' = CTest (t <> t')
-  CBench b <> CBench b' = CBench (b <> b')
+  CLib n l <> CLib n' l' | n == n' = CLib n (l <> l')
+  CFLib n l <> CFLib n' l' | n == n' = CFLib n (l <> l')
+  CExe n e <> CExe n' e' | n == n' = CExe n (e <> e')
+  CTest n t <> CTest n' t' | n == n' = CTest n (t <> t')
+  CBench n b <> CBench n' b' | n == n' = CBench n (b <> b')
   _ <> _ = error "Cannot merge Component"
 
 instance L.HasBuildInfo Component where
-  buildInfo f (CLib l) = CLib <$> L.buildInfo f l
-  buildInfo f (CFLib l) = CFLib <$> L.buildInfo f l
-  buildInfo f (CExe e) = CExe <$> L.buildInfo f e
-  buildInfo f (CTest t) = CTest <$> L.buildInfo f t
-  buildInfo f (CBench b) = CBench <$> L.buildInfo f b
+  buildInfo f (CLib n l) = CLib n <$> L.buildInfo f l
+  buildInfo f (CFLib n l) = CFLib n <$> L.buildInfo f l
+  buildInfo f (CExe n e) = CExe n <$> L.buildInfo f e
+  buildInfo f (CTest n t) = CTest n <$> L.buildInfo f t
+  buildInfo f (CBench n b) = CBench n <$> L.buildInfo f b
 
 foldComponent
   :: (Library -> a)
@@ -55,11 +59,11 @@ foldComponent
   -> (Benchmark -> a)
   -> Component
   -> a
-foldComponent f _ _ _ _ (CLib lib) = f lib
-foldComponent _ f _ _ _ (CFLib flib) = f flib
-foldComponent _ _ f _ _ (CExe exe) = f exe
-foldComponent _ _ _ f _ (CTest tst) = f tst
-foldComponent _ _ _ _ f (CBench bch) = f bch
+foldComponent f _ _ _ _ (CLib _ lib) = f lib
+foldComponent _ f _ _ _ (CFLib _ flib) = f flib
+foldComponent _ _ f _ _ (CExe _ exe) = f exe
+foldComponent _ _ _ f _ (CTest _ tst) = f tst
+foldComponent _ _ _ _ f (CBench _ bch) = f bch
 
 componentBuildInfo :: Component -> BuildInfo
 componentBuildInfo =
@@ -74,21 +78,29 @@ componentBuildable :: Component -> Bool
 componentBuildable = buildable . componentBuildInfo
 
 componentName :: Component -> ComponentName
-componentName =
-  foldComponent
-    (CLibName . libName)
-    (CFLibName . foreignLibName)
-    (CExeName . exeName)
-    (CTestName . testName)
-    (CBenchName . benchmarkName)
+componentName (CLib n _) = CLibName n
+componentName (CFLib n _) = CFLibName n
+componentName (CExe n _) = CExeName n
+componentName (CTest n _) = CTestName n
+componentName (CBench n _) = CBenchName n
 
+-- | Sort components by kind: the main library, if any, and the others by
+-- name. A later component of the same kind and name replaces an earlier one.
 partitionComponents
   :: [Component]
-  -> ([Library], [ForeignLib], [Executable], [TestSuite], [Benchmark])
-partitionComponents = foldr (foldComponent fa fb fc fd fe) ([], [], [], [], [])
+  -> ( Maybe Library
+     , Map SubLibraryName Library
+     , Map ForeignLibName ForeignLib
+     , Map ExecutableName Executable
+     , Map TestSuiteName TestSuite
+     , Map BenchmarkName Benchmark
+     )
+partitionComponents = foldl' add (Nothing, mempty, mempty, mempty, mempty, mempty)
   where
-    fa x ~(a, b, c, d, e) = (x : a, b, c, d, e)
-    fb x ~(a, b, c, d, e) = (a, x : b, c, d, e)
-    fc x ~(a, b, c, d, e) = (a, b, x : c, d, e)
-    fd x ~(a, b, c, d, e) = (a, b, c, x : d, e)
-    fe x ~(a, b, c, d, e) = (a, b, c, d, x : e)
+    add (l, ls, fs, es, ts, bs) c = case c of
+      CLib LMainLibName x -> (Just x, ls, fs, es, ts, bs)
+      CLib (LSubLibName n) x -> (l, Map.insert n x ls, fs, es, ts, bs)
+      CFLib n x -> (l, ls, Map.insert n x fs, es, ts, bs)
+      CExe n x -> (l, ls, fs, Map.insert n x es, ts, bs)
+      CTest n x -> (l, ls, fs, es, Map.insert n x ts, bs)
+      CBench n x -> (l, ls, fs, es, ts, Map.insert n x bs)

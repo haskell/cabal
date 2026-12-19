@@ -5,6 +5,8 @@ module UnitTests.Distribution.Solver.Modular.QuickCheck (tests) where
 import Distribution.Client.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Control.Arrow ((&&&))
 import Data.Either (lefts)
 import Data.List (groupBy, isInfixOf)
@@ -413,7 +415,7 @@ arbitraryComponentDeps pn db = do
         CD.fromLibraryDeps (dependencies []) <> cds
   where
     isValid :: Component -> Bool
-    isValid (ComponentSubLib name) = name /= mkUnqualComponentName (unPN pn)
+    isValid (ComponentSubLib name) = name /= mkComponentNameOf (unPN pn)
     isValid _ = True
 
     dedupComponentNames =
@@ -422,11 +424,11 @@ arbitraryComponentDeps pn db = do
     componentName :: Component -> Maybe UnqualComponentName
     componentName ComponentLib = Nothing
     componentName ComponentSetup = Nothing
-    componentName (ComponentSubLib n) = Just n
-    componentName (ComponentFLib n) = Just n
-    componentName (ComponentExe n) = Just n
-    componentName (ComponentTest n) = Just n
-    componentName (ComponentBench n) = Just n
+    componentName (ComponentSubLib n) = Just (componentNameOfUnqual n)
+    componentName (ComponentFLib n) = Just (componentNameOfUnqual n)
+    componentName (ComponentExe n) = Just (componentNameOfUnqual n)
+    componentName (ComponentTest n) = Just (componentNameOfUnqual n)
+    componentName (ComponentBench n) = Just (componentNameOfUnqual n)
 
 -- | Returns true if the ComponentDeps forms a complete package, i.e., it
 -- contains a library, exe, test, or benchmark.
@@ -558,9 +560,9 @@ instance Arbitrary Component where
 -- dependency names from overlapping.
 -- TODO: Remove the prefix once the QuickCheck tests support dependencies on
 -- internal libraries.
-arbitraryUQN :: Gen UnqualComponentName
+arbitraryUQN :: Gen (ComponentNameOf k)
 arbitraryUQN =
-  mkUnqualComponentName . (\c -> "component-" ++ [c]) <$> elements "ABC"
+  mkComponentNameOf . (\c -> "component-" ++ [c]) <$> elements "ABC"
 
 instance Arbitrary ExampleInstalled where
   arbitrary = error "arbitrary not implemented: ExampleInstalled"

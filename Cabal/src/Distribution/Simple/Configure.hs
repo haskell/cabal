@@ -164,6 +164,7 @@ import Distribution.Pretty
   )
 import Distribution.Simple.Errors
 import Distribution.Types.AnnotatedId
+import qualified Distribution.Types.Library.Lens as LL
 import Distribution.Utils.Path
 import Distribution.Utils.Structured (structuredDecodeOrFailIO, structuredEncode)
 import System.Directory
@@ -1152,7 +1153,7 @@ configurePackage verbHandles cfg lbc0 pkg_descr00 flags enabled comp platform pa
             --
             -- 2. `build-tool-depends` that aren't from the current package.
             let externBuildToolDeps =
-                  [ LegacyExeDependency (unUnqualComponentName eName) versionRange
+                  [ LegacyExeDependency (unComponentNameOf eName) versionRange
                   | buildTool@(ExeDependency _ eName versionRange) <-
                       getAllToolDependencies pkg_descr0 bi
                   , not $ isInternal pkg_descr0 buildTool
@@ -1401,11 +1402,11 @@ addExtraIncludeLibDirsFromConfigFlags pkg_descr cfg =
           }
    in pkg_descr
         { library = modifyLib `fmap` library pkg_descr
-        , subLibraries = modifyLib `map` subLibraries pkg_descr
-        , executables = modifyExecutable `map` executables pkg_descr
-        , foreignLibs = modifyForeignLib `map` foreignLibs pkg_descr
-        , testSuites = modifyTestsuite `map` testSuites pkg_descr
-        , benchmarks = modifyBenchmark `map` benchmarks pkg_descr
+        , subLibraries = modifyLib <$> subLibraries pkg_descr
+        , executables = modifyExecutable <$> executables pkg_descr
+        , foreignLibs = modifyForeignLib <$> foreignLibs pkg_descr
+        , testSuites = modifyTestsuite <$> testSuites pkg_descr
+        , benchmarks = modifyBenchmark <$> benchmarks pkg_descr
         }
 
 finalCheckPackage
@@ -1465,7 +1466,7 @@ finalCheckPackage
           UnsupportedLanguageExtension (packageId pkg_descr) (compilerId comp) (map prettyShow exts)
 
       -- Check foreign library build requirements
-      let flibs = [flib | CFLib flib <- enabledComponents pkg_descr enabled]
+      let flibs = [flib | CFLib _ flib <- enabledComponents pkg_descr enabled]
       let unsupportedFLibs = unsupportedForeignLibs comp compPlatform flibs
       unless (null unsupportedFLibs) $
         dieWithException verbosity $
@@ -1782,8 +1783,7 @@ getInternalLibraries
   -> Set LibraryName
 getInternalLibraries pkg_descr0 =
   -- TODO: some day, executables will be fair game here too!
-  let pkg_descr = flattenPackageDescription pkg_descr0
-   in Set.fromList (map libName (allLibraries pkg_descr))
+  LL.libraryNames pkg_descr0
 
 -- | Returns true if a dependency is satisfiable.  This function may
 -- report a dependency satisfiable even when it is not, but not vice
@@ -1826,7 +1826,7 @@ dependencySatisfiable
           else -- Backward compatibility for the old sublibrary syntax
 
             let depComponentName =
-                  CLibName $ LSubLibName $ packageNameToUnqualComponentName depName
+                  CLibName $ LSubLibName $ ComponentNameOf $ packageNameToUnqualComponentName depName
                 invisibleLibraries = NES.filter (not . visible) sublibs
              in if sublibs == mainLibSet && Map.member (pn, depComponentName) requiredDepsMap
                   then Satisfied
@@ -1993,7 +1993,7 @@ selectDependencies
               | dep <- enabledBuildDepends pkg_descr enableSpec
               , let status =
                       selectDependency
-                        (package pkg_descr)
+                        (package (packageHeader pkg_descr))
                         pkgInfo
                         use_external_internal_deps
                         dep
@@ -2018,7 +2018,7 @@ selectDependencies
 
     when
       ( not (null internalPkgDeps)
-          && not (newPackageDepsBehaviour pkg_descr)
+          && not (newPackageDepsBehaviour (packageHeader pkg_descr))
       )
       $ dieWithException verbosity
       $ LibraryWithinSamePackage internalPkgDeps

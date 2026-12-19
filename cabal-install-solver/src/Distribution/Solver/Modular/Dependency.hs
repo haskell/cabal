@@ -56,7 +56,7 @@ import Distribution.Solver.Types.ComponentDeps (Component(..))
 import Distribution.Solver.Types.PackagePath
 import Distribution.Types.LibraryName
 import Distribution.Types.PkgconfigVersionRange
-import Distribution.Types.UnqualComponentName
+import Distribution.Types.ComponentNameOf
 
 {-------------------------------------------------------------------------------
   Constrained instances
@@ -133,7 +133,7 @@ data PkgComponent qpn = PkgComponent qpn ExposedComponent
 -- or an executable.
 data ExposedComponent =
     ExposedLib LibraryName
-  | ExposedExe UnqualComponentName
+  | ExposedExe ExecutableName
   deriving (Eq, Ord, Show)
 
 -- | The reason that a dependency is active. It identifies the package and any
