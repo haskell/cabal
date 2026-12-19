@@ -15,10 +15,10 @@ module Distribution.Client.NixStyleOptions
   , cfgVerbosity
   ) where
 
-import Distribution.Client.Compat.Prelude
+import Distribution.Client.Compat.Prelude hiding (get)
 import Prelude ()
 
-import Distribution.Simple.Command (OptionField (..), ShowOrParseArgs)
+import Distribution.Simple.Command (OptDescr (..), OptionField (..), ShowOrParseArgs)
 import Distribution.Simple.Setup
   ( BenchmarkFlags (benchmarkCommonFlags)
   , CommonSetupFlags (..)
@@ -81,8 +81,9 @@ nixStyleOptions commandOptions showOrParseArgs =
     ++ liftOptions
       installFlags
       set3
-      ( selectOptions installOptionNames (const False) $
-          installOptions showOrParseArgs
+      ( describeOption "only-dependencies" "Build only the target dependencies"
+          . selectOptions installOptionNames (const False)
+          $ installOptions showOrParseArgs
       )
     ++ liftOptions haddockFlags set4 (haddockOptions showOrParseArgs)
     ++ liftOptions testFlags set5 (testOptions showOrParseArgs)
@@ -108,6 +109,20 @@ nixStyleOptions commandOptions showOrParseArgs =
 -- | Keep the options whose name is listed or satisfies the predicate.
 selectOptions :: [String] -> (String -> Bool) -> [OptionField a] -> [OptionField a]
 selectOptions names p = filter (\o -> optionName o `elem` names || p (optionName o))
+
+-- | Replace the description of the named option. The v1 commands describe
+-- some options in terms that do not fit the nix-style commands.
+describeOption :: String -> String -> [OptionField a] -> [OptionField a]
+describeOption name description = map describe
+  where
+    describe o
+      | optionName o == name = o{optionDescr = map redescribe (optionDescr o)}
+      | otherwise = o
+
+    redescribe (ReqArg _ flags placeholder set get) = ReqArg description flags placeholder set get
+    redescribe (OptArg _ flags placeholder set def get) = OptArg description flags placeholder set def get
+    redescribe (ChoiceOpt choices) = ChoiceOpt [(description, flags, set, get) | (_, flags, set, get) <- choices]
+    redescribe (BoolOpt _ true false set get) = BoolOpt description true false set get
 
 -- | The program options of 'configureOptions' are generated for each known
 -- program, @--with-PROG@, @--PROG-option@ and @--PROG-options@, so they are

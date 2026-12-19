@@ -252,8 +252,7 @@ Flags for v1-install:
  --upgrade-dependencies       # Pick the latest version for all dependencies,
                                 rather than trying to pick an installed
                                 version.
- --only-dependencies          # Install only the dependencies necessary to
-                                build the given packages
+ --only-dependencies          # Install only the package dependencies
  --dependencies-only          # A synonym for --only-dependencies
  --index-state=STATE          # Use source package index state as it existed
                                 at a previous time. Accepts unix-timestamps
