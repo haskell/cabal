@@ -744,9 +744,8 @@ initialSavedConfig = do
             { cinstInstalldir = toFlag installPath
             }
       }
-
 -- | Issue a warning if both @$XDG_CONFIG_HOME/cabal/config@ and
--- @~/.cabal@ exists.
+-- @~/.cabal@ exist.
 warnOnTwoConfigs :: Verbosity -> IO ()
 warnOnTwoConfigs verbosity = do
   defaultDir <- getAppUserDataDirectory "cabal"
@@ -757,12 +756,13 @@ warnOnTwoConfigs verbosity = do
     xdgCfgExists <- doesFileExist xdgCfg
     when (dotCabalExists && xdgCfgExists) $
       warn verbosity $
-        "Both "
+        "Ignoring the directory "
           <> defaultDir
-          <> " and "
+          <> " because the configuration file "
           <> xdgCfg
-          <> " exist - ignoring the former.\n"
-          <> "It is advisable to remove one of them. In that case, we will use the remaining one by default (unless '$CABAL_DIR' is explicitly set)."
+          <> " exists.\n"
+          <> "Remove the directory if you no longer need it.\n"
+          <> "To use it instead, set CABAL_DIR to its path."
 
 -- | If @CABAL\_DIR@ is set, return @Just@ its value. Otherwise, if
 -- @~/.cabal@ exists and @$XDG_CONFIG_HOME/cabal/config@ does not
