@@ -745,7 +745,6 @@ initialSavedConfig = do
             }
       }
 -- | Issue a warning if both @$XDG_CONFIG_HOME/cabal/config@ and
--- @~/.cabal@ exist.
 warnOnTwoConfigs :: Verbosity -> IO ()
 warnOnTwoConfigs verbosity = do
   defaultDir <- getAppUserDataDirectory "cabal"
