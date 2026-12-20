@@ -4,7 +4,7 @@
 -- optparse-applicative parser must agree with "Distribution.Simple.Command",
 -- the parser it replaces, on every command line generated from a command's
 -- own option definitions.
-module UnitTests.Distribution.Client.CmdUI (tests) where
+module UnitTests.Distribution.Client.CmdUI (tests, sampleValues) where
 
 import Distribution.Client.Cmd.UI (SomeCommand (..), parseCommand)
 import Distribution.Client.Main (v2Commands)

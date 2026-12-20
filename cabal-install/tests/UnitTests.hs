@@ -3,6 +3,7 @@ module Main (main) where
 import Test.Tasty
 
 import qualified UnitTests.Distribution.Client.BuildReport
+import qualified UnitTests.Distribution.Client.CmdOptionOrder
 import qualified UnitTests.Distribution.Client.CmdUI
 import qualified UnitTests.Distribution.Client.Configure
 import qualified UnitTests.Distribution.Client.FetchUtils
@@ -51,6 +52,9 @@ main = do
       , testGroup
           "UnitTests.Distribution.Client.Glob"
           UnitTests.Distribution.Client.Glob.tests
+      , testGroup
+          "UnitTests.Distribution.Client.CmdOptionOrder"
+          UnitTests.Distribution.Client.CmdOptionOrder.tests
       , testGroup
           "UnitTests.Distribution.Client.CmdUI"
           UnitTests.Distribution.Client.CmdUI.tests
