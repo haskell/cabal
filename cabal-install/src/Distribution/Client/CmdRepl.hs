@@ -168,7 +168,8 @@ import Language.Haskell.Extension
   )
 
 import Control.Monad (mapM)
-import qualified Data.ByteString.Lazy as BS
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Lazy as LBS
 import Data.List
   ( (\\)
   )
@@ -546,7 +547,9 @@ targetedRepl
 
         -- Note: decode is partial. Should we use Structured here?
         -- This might blow up with @build-type: Custom@ stuff.
-        ghcProgs <- mapM (\f -> decode @ConfiguredProgram <$> BS.readFile (dir </> "paths" </> f)) path_files
+        -- The files are read strictly, so that they are closed before the
+        -- directory is removed, which Windows refuses for open files.
+        ghcProgs <- mapM (\f -> decode @ConfiguredProgram . LBS.fromStrict <$> BS.readFile (dir </> "paths" </> f)) path_files
 
         let all_paths = concatMap programOverrideEnv ghcProgs
         let sp = intercalate [searchPathSeparator] (map fst (sortBy (comparing @Int snd) $ Map.toList (combine_search_paths all_paths)))
