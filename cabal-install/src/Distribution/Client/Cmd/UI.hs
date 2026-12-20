@@ -13,7 +13,7 @@
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
 -- | "Distribution.Simple.Command"     | @optparse-applicative@                               | this module                                                             |
 -- +===================================+======================================================+=========================================================================+
--- | 'CommandUI'                       | 'ParserInfo'                                         | 'parserInfo', 'NamedCommandParser'                                      |
+-- | 'CommandUI'                       | 'ParserInfo'                                         | 'NamedCommandParser'                                                    |
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
 -- | @Command@ in the command registry | subcommand                                           | 'NamedCommandParser', matched by 'commandNames'                         |
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
@@ -27,7 +27,7 @@
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
 -- | 'ReqArg'                          | 'O.option'                                           | 'descrParsers'                                                          |
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
--- | 'OptArg'                          | 'O.option', given @""@ by 'supplyDefaults' when bare | 'descrParsers'                                                          |
+-- | 'OptArg'                          | a @flag'@ and an 'O.option' of the same long name    | 'descrParsers', 'longForBareShorts'                                     |
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
 -- | 'ChoiceOpt'                       | one @flag'@ per choice                               | 'descrParsers'                                                          |
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
@@ -39,9 +39,9 @@
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
 -- | @--list-options@                  | @flag'@                                              | 'CmdItemListOptions', rendered by "Distribution.Simple.Command"         |
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
--- | @--help@                          | 'helper'                                             | 'Failure' with 'ExitSuccess', rendered by "Distribution.Simple.Command" |
+-- | @--help@, @-h@ and @-?@           | @flag'@, not 'O.helper'                              | 'CmdItemHelp', rendered by "Distribution.Simple.Command"                |
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
--- | an abbreviated long option        | the @disambiguate@ preference                        | 'expandAbbreviations'                                                   |
+-- | an abbreviated long option        | more long names for the option                       | 'Abbreviations'                                                         |
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
 module Distribution.Client.Cmd.UI
   ( -- * Parsing a command with @optparse-applicative@
@@ -60,14 +60,21 @@ module Distribution.Client.Cmd.UI
   , flagEditParsers
   , fieldParsers
   , descrParsers
-  , supplyDefaults
+
+    -- * Keeping what "Distribution.GetOpt" accepts
+  , Abbreviations
+  , abbreviations
+  , abbreviated
+  , longForBareShorts
   ) where
 
 import Distribution.Client.Compat.Prelude
 import Prelude ()
 
-import Data.List (stripPrefix)
+import Data.List (inits, isInfixOf, stripPrefix)
+import qualified Data.Map.Strict as Map
 import Data.Monoid (Endo (..))
+import qualified Data.Set as Set
 
 import Distribution.ReadE (runReadE)
 import Distribution.Simple.Command
@@ -78,26 +85,22 @@ import Distribution.Simple.Command
   , ShowOrParseArgs (..)
   , commandParseArgs
   )
+import Distribution.Utils.Generic (ordNub)
 
 import Options.Applicative
-  ( ParserInfo
+  ( ParserFailure (..)
+  , ParserHelp (..)
   , ParserResult (..)
   , asum
   , defaultPrefs
   , execParserPure
   , flag'
-  , fullDesc
-  , help
-  , helper
   , info
-  , long
   , metavar
-  , progDesc
-  , renderFailure
   , strArgument
-  , (<**>)
   )
 import qualified Options.Applicative as O
+import Options.Applicative.Help (renderHelp)
 
 -- | A parser for a command under any of its names.
 data NamedCommandParser action = NamedCommandParser
@@ -178,7 +181,12 @@ renameCommand name command =
 
 -- | Parse a command's arguments with @optparse-applicative@. Help and the list
 -- of options come from "Distribution.Simple.Command", so they are the same as
--- for commands that are not parsed this way.
+-- for commands that are not parsed this way. A request for the list of
+-- options wins over a request for help. An error wins over both, which
+-- differs from "Distribution.Simple.Command", where help wins over an error.
+--
+-- The parser is built from the first argument alone, so applying this to a
+-- command once and parsing several command lines builds it once.
 parseCommand
   :: CommandUI flags
   -> (flags -> [String] -> action)
@@ -186,121 +194,138 @@ parseCommand
   -- ^ The name the command was invoked by.
   -> [String]
   -> CommandParse action
-parseCommand cmdui action invokedName cmdArgs =
-  case expandAbbreviations (longNames optionFields) cmdArgs of
-    Left ambiguous -> CommandErrors [ambiguous]
-    Right expanded -> parseExpanded expanded
+parseCommand cmdui = \action invokedName cmdArgs ->
+  case execParserPure defaultPrefs pInfo (bareShortsToLong cmdArgs) of
+    Success parsed
+      | parsedListOptions parsed -> legacy invokedName ["--list-options"]
+      | parsedHelp parsed -> legacy invokedName ["--help"]
+      | otherwise ->
+          let flags = appEndo (parsedFlagEdits parsed) (commandDefaultFlags cmdui)
+           in CommandReadyToGo (action flags (parsedTargets parsed))
+    Failure failure -> CommandErrors [failureMessage invokedName failure]
+    CompletionInvoked _ -> CommandErrors [unrecognised invokedName (completionOption cmdArgs)]
   where
-    pInfo = parserInfo invokedName itemParsers cmdui
+    pInfo = info (commandParser abbrs (optionParsers abbrs optionFields)) mempty
+    bareShortsToLong = longForBareShorts abbrs optionFields
+    abbrs = abbreviations optionFields
     optionFields = commandOptions cmdui ParseArgs
-    itemParsers = optionParsers optionFields
 
-    parseExpanded args = case execParserPure defaultPrefs pInfo (supplyDefaults optionFields args) of
-      Success parsed
-        | parsedListOptions parsed -> legacy ["--list-options"]
-        | otherwise ->
-            let flags = appEndo (parsedFlagEdits parsed) (commandDefaultFlags cmdui)
-             in CommandReadyToGo (action flags (parsedTargets parsed))
-      Failure failure ->
-        let (msg, exitCode) = renderFailure failure ("cabal " ++ invokedName)
-         in if exitCode == ExitSuccess
-              then legacy ["--help"]
-              else CommandErrors [msg]
-      CompletionInvoked _ ->
-        CommandErrors ["Shell completion is not supported by this parser path."]
+    -- Only the error. The usage that @optparse-applicative@ would add lists
+    -- every option of the command.
+    failureMessage invokedName (ParserFailure mkHelp) =
+      let (parserHelp, _, columns) = mkHelp ("cabal " ++ invokedName)
+       in renderHelp columns mempty{helpError = helpError parserHelp}
+
+    -- 'execParserPure' adds hidden options that print shell completion
+    -- scripts. They are not options of the command.
+    completionOption = fromMaybe "" . find ("-completion-" `isInfixOf`)
+    unrecognised invokedName opt = "unrecognized '" ++ invokedName ++ "' option `" ++ opt ++ "'\n"
 
     -- Help and the options list, rendered by "Distribution.Simple.Command"
     -- for the command under the name it was invoked by.
-    legacy args =
+    legacy invokedName args =
       case commandParseArgs (renameCommand invokedName cmdui) False args of
         CommandHelp helpText -> CommandHelp helpText
         CommandList options -> CommandList options
         _ -> CommandErrors ["Unexpected result from the command parser."]
 
--- | The long names of all the options, plus the common @--help@ and
--- @--list-options@.
-longNames :: [OptionField flags] -> [String]
-longNames fields =
-  ["help", "list-options"]
-    ++ [ name
-       | OptionField _ descrs <- fields
-       , descr <- descrs
-       , (_, longs) <- optFlagsOf descr
-       , name <- longs
-       ]
+-- | Which option each prefix of a long name belongs to. "Distribution.GetOpt"
+-- accepts a long option cut short, such as @--dry@ for @--dry-run@, when an
+-- exact name does not match and only one option has a name starting that way.
+-- Here each such prefix is one more long name of its option, so
+-- @optparse-applicative@ needs no setting to accept it. Its own
+-- @disambiguate@ preference gives no precedence to an exact name, so @--lib@
+-- would be ambiguous with @--libdir@. Upstream considers that correct and
+-- will not change it, see
+-- <https://github.com/pcapriotti/optparse-applicative/issues/419>.
+newtype Abbreviations = Abbreviations (Map.Map [String] [String])
+
+-- | The abbreviations of the long names of a command's options, and of the
+-- common @--help@ and @--list-options@. An option is known by its long
+-- names. A prefix is an abbreviation when only one option has it.
+abbreviations :: [OptionField flags] -> Abbreviations
+abbreviations fields =
+  Abbreviations . Map.fromListWith (flip (++)) $
+    [(longs, [prefix]) | (prefix, [longs]) <- Map.toList owners]
   where
-    optFlagsOf = \case
+    owners =
+      Map.map ordNub . Map.fromListWith (++) $
+        [ (prefix, [longs])
+        | longs <- helpLongs : listOptionsLongs : [longs | (_, longs) <- concatMap fieldNames fields]
+        , prefix <- concatMap prefixes longs
+        ]
+    fieldNames (OptionField _ descrs) = concatMap descrNames descrs
+    descrNames = \case
       ReqArg _ optFlags _ _ _ -> [optFlags]
       OptArg _ optFlags _ _ _ _ -> [optFlags]
       ChoiceOpt choices -> [optFlags | (_, optFlags, _, _) <- choices]
       BoolOpt _ trueFlags falseFlags _ _ -> [trueFlags, falseFlags]
 
--- | Expand each abbreviated long option to its full name, as
--- "Distribution.GetOpt" does: an exact name wins, otherwise a unique prefix
--- is accepted, and an ambiguous prefix is an error naming the candidates.
--- @optparse-applicative@'s own @disambiguate@ preference gives no precedence
--- to an exact name, so @--lib@ would be ambiguous with @--libdir@; upstream
--- considers that correct and will not change it, see
--- <https://github.com/pcapriotti/optparse-applicative/issues/419>.
--- Everything after @--@ is left alone, as are unknown names, which
--- @optparse-applicative@ reports.
-expandAbbreviations :: [String] -> [String] -> Either String [String]
-expandAbbreviations names = go
-  where
-    go [] = Right []
-    go ("--" : rest) = Right ("--" : rest)
-    go (arg : rest)
-      | Just body <- stripPrefix "--" arg
-      , not (null body) =
-          let (name, value) = break (== '=') body
-           in do
-                name' <- expand name
-                (("--" ++ name' ++ value) :) <$> go rest
-      | otherwise = (arg :) <$> go rest
+-- | The long names of an option followed by their abbreviations.
+abbreviated :: Abbreviations -> [String] -> [String]
+abbreviated (Abbreviations byOption) longs =
+  ordNub (longs ++ Map.findWithDefault [] longs byOption)
 
-    expand name
-      | name `elem` names = Right name
-      | otherwise = case filter (name `isPrefixOf`) names of
-          [full] -> Right full
-          [] -> Right name
-          candidates ->
-            Left $
-              unlines $
-                ("option `--" ++ name ++ "' is ambiguous; could be one of:")
-                  : map ("  --" ++) candidates
+-- | The beginnings of a name, up to the whole name.
+prefixes :: String -> [String]
+prefixes = drop 1 . inits
 
--- | Insert an empty argument after each bare occurrence of an
--- optional-argument option, so that @--allow-newer@ and @-j@ keep their
--- GetOpt meaning: the option's default, with the next word left as a
--- positional argument. Attached forms such as @--allow-newer=base@ and
--- @-j4@ are left alone, as is everything after @--@.
-supplyDefaults :: [OptionField flags] -> [String] -> [String]
-supplyDefaults fields = go
+helpLongs, listOptionsLongs :: [String]
+helpLongs = ["help"]
+listOptionsLongs = ["list-options"]
+
+-- | The short names that ask for help.
+helpShorts :: [Char]
+helpShorts = "h?"
+
+-- | Replace each short optional-argument option that has no argument
+-- attached, such as a bare @-j@, with its long name, @--jobs@.
+-- @optparse-applicative@ has no optional-argument options. 'descrParsers'
+-- gets the same effect for a long name, but a short name would take the next
+-- word as its argument.
+--
+-- A word that is the argument of the option before it is left alone, so that
+-- @--ghc-options -O@ still passes @-O@ to GHC. Everything after @--@ is left
+-- alone too.
+longForBareShorts :: Abbreviations -> [OptionField flags] -> [String] -> [String]
+longForBareShorts abbrs fields = go
   where
     go [] = []
     go ("--" : rest) = "--" : rest
-    go (arg : rest)
-      | arg `elem` bareForms = arg : "" : go rest
-      | otherwise = arg : go rest
+    go (word : rest)
+      | takesNextWord word = word : take 1 rest ++ go (drop 1 rest)
+      | Just (flags, short) <- lastShort word
+      , Just long <- lookup short optArgLongs =
+          ['-' : flags | not (null flags)] ++ ("--" ++ long) : go rest
+      | otherwise = word : go rest
 
-    bareForms =
-      [ form
-      | OptionField _ descrs <- fields
-      , OptArg _ (shortFlags, longFlags) _ _ _ _ <- descrs
-      , form <- map (\c -> ['-', c]) shortFlags ++ map ("--" ++) longFlags
-      ]
+    takesNextWord ('-' : '-' : name) = name `Set.member` reqArgLongs
+    takesNextWord word = maybe False ((`elem` reqArgShorts) . snd) (lastShort word)
 
-parserInfo :: String -> [O.Parser (CmdItem flags)] -> CommandUI flags -> ParserInfo (ParsedCommand flags)
-parserInfo invokedName itemParsers cmdui =
-  info
-    (commandParser itemParsers <**> helper)
-    (fullDesc <> progDesc (commandSynopsis cmdui) <> O.header ("cabal " ++ invokedName))
+    -- The last option in a word of short options, with the ones before it,
+    -- when those take no argument. In @-gj@ that is @j@, after @g@.
+    lastShort ('-' : shorts)
+      | short : flagsReversed <- reverse shorts
+      , short /= '-'
+      , all (`elem` noArgShorts) flagsReversed =
+          Just (reverse flagsReversed, short)
+    lastShort _ = Nothing
 
--- | One item of a command line: a flag, a target, or the request to list
--- the options.
+    descrs = [descr | OptionField _ ds <- fields, descr <- ds]
+    reqArgLongs = Set.fromList (concat [abbreviated abbrs longs | ReqArg _ (_, longs) _ _ _ <- descrs])
+    reqArgShorts = concat [shorts | ReqArg _ (shorts, _) _ _ _ <- descrs]
+    optArgLongs = [(short, long) | OptArg _ (shorts, long : _) _ _ _ _ <- descrs, short <- shorts]
+    noArgShorts =
+      helpShorts
+        ++ concat [shorts | ChoiceOpt choices <- descrs, (_, (shorts, _), _, _) <- choices]
+        ++ concat [trueShorts ++ falseShorts | BoolOpt _ (trueShorts, _) (falseShorts, _) _ _ <- descrs]
+
+-- | One item of a command line: a flag, a target, or a request for help or
+-- for the list of options.
 data CmdItem flags
   = CmdItemFlag (Endo flags)
   | CmdItemTarget String
+  | CmdItemHelp
   | CmdItemListOptions
 
 -- | A command line's items, sorted by kind.
@@ -309,97 +334,93 @@ data ParsedCommand flags = ParsedCommand
   -- ^ The edits from every option, combined in command-line order.
   , parsedTargets :: [String]
   -- ^ The targets, in command-line order.
+  , parsedHelp :: Bool
+  -- ^ Whether @--help@, @-h@ or @-?@ was given.
   , parsedListOptions :: Bool
   -- ^ Whether @--list-options@ was given.
   }
 
 -- | Parse a whole command line as any number of items, in any order, and
 -- sort them by kind.
-commandParser :: [O.Parser (CmdItem flags)] -> O.Parser (ParsedCommand flags)
-commandParser itemParsers = toParsed <$> many (itemParser itemParsers)
+commandParser :: Abbreviations -> [O.Parser (CmdItem flags)] -> O.Parser (ParsedCommand flags)
+commandParser abbrs itemParsers = toParsed <$> many (itemParser abbrs itemParsers)
   where
     toParsed items =
-      let edits = [e | CmdItemFlag e <- items]
-          targets = [t | CmdItemTarget t <- items]
-          listOptionsSeen = any isListOptions items
-       in ParsedCommand
-            { -- Apply edits in command-line order, first to last, so that a
-              -- later option overrides an earlier one and list options
-              -- accumulate in the order given. @Endo f <> Endo g@ applies
-              -- @g@ first, so the list is reversed before being combined.
-              -- This matches @accum@ in 'commandParseArgs'.
-              parsedFlagEdits = mconcat (reverse edits)
-            , parsedTargets = targets
-            , parsedListOptions = listOptionsSeen
-            }
+      ParsedCommand
+        { -- Apply edits in command-line order, first to last, so that a
+          -- later option overrides an earlier one and list options
+          -- accumulate in the order given. @Endo f <> Endo g@ applies
+          -- @g@ first, so the list is reversed before being combined.
+          -- This matches @accum@ in 'commandParseArgs'.
+          parsedFlagEdits = mconcat (reverse [e | CmdItemFlag e <- items])
+        , parsedTargets = [t | CmdItemTarget t <- items]
+        , parsedHelp = not (null [() | CmdItemHelp <- items])
+        , parsedListOptions = not (null [() | CmdItemListOptions <- items])
+        }
 
-    isListOptions CmdItemListOptions = True
-    isListOptions _ = False
-
--- | Parse one item: one of the given option parsers, @--list-options@, or
--- failing those a target.
-itemParser :: [O.Parser (CmdItem flags)] -> O.Parser (CmdItem flags)
-itemParser flags =
+-- | Parse one item: one of the given option parsers, a request for help or
+-- for the list of options, or failing those a target.
+itemParser :: Abbreviations -> [O.Parser (CmdItem flags)] -> O.Parser (CmdItem flags)
+itemParser abbrs flags =
   asum
     ( flags
-        ++ [ CmdItemListOptions
-              <$ flag' () (long "list-options" <> help "Print a list of command line flags")
+        ++ [ CmdItemHelp <$ flag' () (nameMods abbrs (helpShorts, helpLongs))
+           , CmdItemListOptions <$ flag' () (nameMods abbrs ("", listOptionsLongs))
            , CmdItemTarget <$> strArgument (metavar "TARGET")
            ]
     )
 
 -- | The parsers of a command's options, as items.
-optionParsers :: [OptionField flags] -> [O.Parser (CmdItem flags)]
-optionParsers fields = (fmap . fmap) CmdItemFlag (flagEditParsers fields)
+optionParsers :: Abbreviations -> [OptionField flags] -> [O.Parser (CmdItem flags)]
+optionParsers abbrs fields = (fmap . fmap) CmdItemFlag (flagEditParsers abbrs fields)
 
 -- | The parsers of a command's options, each producing an edit of the flags.
-flagEditParsers :: [OptionField flags] -> [O.Parser (Endo flags)]
-flagEditParsers = concatMap fieldParsers
+flagEditParsers :: Abbreviations -> [OptionField flags] -> [O.Parser (Endo flags)]
+flagEditParsers abbrs = concatMap (fieldParsers abbrs)
 
 -- | The parsers of one 'OptionField', one or more per 'OptDescr' it holds.
-fieldParsers :: OptionField flags -> [O.Parser (Endo flags)]
-fieldParsers (OptionField _ descrs) = concatMap descrParsers descrs
+fieldParsers :: Abbreviations -> OptionField flags -> [O.Parser (Endo flags)]
+fieldParsers abbrs (OptionField _ descrs) = concatMap (descrParsers abbrs) descrs
 
--- | The parsers of one 'OptDescr': one for a 'ReqArg' or 'OptArg', one per
--- choice of a 'ChoiceOpt', and one per spelling of a 'BoolOpt'.
-descrParsers :: OptDescr flags -> [O.Parser (Endo flags)]
-descrParsers = \case
+-- | The parsers of one 'OptDescr': one for a 'ReqArg', two for an 'OptArg',
+-- one per choice of a 'ChoiceOpt', and one per spelling of a 'BoolOpt'.
+descrParsers :: Abbreviations -> OptDescr flags -> [O.Parser (Endo flags)]
+descrParsers abbrs = \case
   ReqArg desc optFlags placeHolder reader _show ->
     [ Endo
         <$> O.option
           (O.eitherReader (runReadE reader))
-          (optionMods optFlags <> O.metavar placeHolder <> O.help desc)
+          (nameMods abbrs optFlags <> O.metavar placeHolder <> O.help desc)
     ]
-  OptArg desc optFlags placeHolder reader defaultFn _show ->
+  OptArg desc optFlags@(_, longs) placeHolder reader defaultFn _show ->
     -- optparse-applicative has no optional-argument options: an option
-    -- either always takes an argument or never does, and a bare @-j@ would
-    -- swallow the next word as its value. 'supplyDefaults' gives each
-    -- bare occurrence an empty argument instead, which the reader maps to the
-    -- option's default. An explicit @--jobs=@ therefore also means the default.
-    [ Endo
-        <$> O.option
-          (O.eitherReader readOrDefault)
-          (optionMods optFlags <> O.metavar placeHolder <> O.help desc)
+    -- either always takes an argument or never does. A flag and an option
+    -- of the same long name, in that order, come to the same thing. The
+    -- flag matches a bare @--jobs@ and leaves the next word alone, and does
+    -- not match @--jobs=4@, which falls through to the option. That does
+    -- not work for a short name, see 'longForBareShorts'.
+    [ Endo defaultFn
+      <$ O.flag' () (nameMods abbrs ("", longs) <> O.help desc)
+    | not (null longs)
     ]
-    where
-      readOrDefault "" = Right defaultFn
-      readOrDefault s = runReadE reader s
+      ++ [ Endo
+            <$> O.option
+              (O.eitherReader (runReadE reader))
+              (nameMods abbrs optFlags <> O.metavar placeHolder <> O.help desc)
+         ]
   ChoiceOpt choices ->
     [ Endo setFn
-      <$ O.flag' () (flagMods optFlags <> O.help desc)
+      <$ O.flag' () (nameMods abbrs optFlags <> O.help desc)
     | (desc, optFlags, setFn, _get) <- choices
     ]
   BoolOpt desc trueFlags falseFlags setFn _get ->
     [ Endo (setFn True)
-        <$ O.flag' () (flagMods trueFlags <> O.help desc)
+        <$ O.flag' () (nameMods abbrs trueFlags <> O.help desc)
     , Endo (setFn False)
-        <$ O.flag' () (flagMods falseFlags <> O.help desc)
+        <$ O.flag' () (nameMods abbrs falseFlags <> O.help desc)
     ]
 
-optionMods :: (String, [String]) -> O.Mod O.OptionFields a
-optionMods (shortFlags, longFlags) =
-  mconcat (map O.short shortFlags) <> mconcat (map O.long longFlags)
-
-flagMods :: (String, [String]) -> O.Mod O.FlagFields a
-flagMods (shortFlags, longFlags) =
-  mconcat (map O.short shortFlags) <> mconcat (map O.long longFlags)
+-- | The short names of an option, and its long names with their
+-- abbreviations.
+nameMods :: O.HasName f => Abbreviations -> (String, [String]) -> O.Mod f a
+nameMods abbrs (shorts, longs) = foldMap O.short shorts <> foldMap O.long (abbreviated abbrs longs)

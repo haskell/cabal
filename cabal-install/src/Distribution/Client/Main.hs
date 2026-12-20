@@ -341,16 +341,17 @@ warnIfAssertionsAreEnabled =
     assertionsEnabledMsg =
       "Warning: this is a debug build of cabal-install with assertions enabled."
 
--- | Core worker, similar to 'defaultMainHelper' in Cabal/Distribution.Simple
---
 -- | Every command, under each of its names, that "Distribution.Simple.Command"
 -- dispatches on. The commands also parsed with optparse-applicative are
 -- registered here too, for their help and for @--list-options@.
 newtype CommandRegistry = CommandRegistry {registeredCommands :: [Command Action]}
 
--- With an exception-handler @topHandler@, mainWorker calls commandsRun
--- to parse arguments, then pattern-matches the CommandParse data
--- into IO actions for execution.
+-- | Core worker, similar to 'defaultMainHelper' in Cabal/Distribution.Simple
+--
+-- With an exception-handler @topHandler@, mainWorker parses the arguments,
+-- with optparse-applicative for the commands that support it and with
+-- 'commandsRunWithFallback' for the others, then pattern-matches the
+-- CommandParse data into IO actions for execution.
 mainWorker :: [String] -> IO ()
 mainWorker args = do
   topHandler (isUserException (Proxy @(VerboseException CabalInstallException))) $ do

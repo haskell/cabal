@@ -48,6 +48,7 @@ import Test.Tasty.QuickCheck
 tests :: [TestTree]
 tests =
   [ testGroup "optparse-applicative agrees with Distribution.Simple.Command" (map agreementTest commands)
+  , testGroup "each spelling on its own agrees" (map spellingsTest commands)
   , testGroup "every option has a sample value" (map coverageTest commands)
   ]
 
@@ -77,8 +78,8 @@ commands =
 
 -- | What a parse produced, in a form that can be compared: the options
 -- rendered back to their command-line spelling by 'commandShowOptions',
--- and the targets.
-data Outcome = Ready [String] [String] | Rejected
+-- and the targets, or else which of the other results it was.
+data Outcome = Ready [String] [String] | Help | ListOptions | Rejected
   deriving (Eq, Show)
 
 legacyOutcome :: CommandUI flags -> [String] -> Outcome
@@ -86,19 +87,62 @@ legacyOutcome command args =
   case commandParseArgs command False args of
     CommandReadyToGo (setFlags, targets) ->
       Ready (commandShowOptions command (setFlags (commandDefaultFlags command))) targets
-    _ -> Rejected
+    CommandHelp _ -> Help
+    CommandList _ -> ListOptions
+    CommandErrors _ -> Rejected
 
+-- | Apply this to a command once and use the result for every command
+-- line, so that the parser is built once.
 optparseOutcome :: CommandUI flags -> [String] -> Outcome
-optparseOutcome command args =
-  case parseCommand command (,) (commandName command) args of
+optparseOutcome command = \args ->
+  case parse (,) (commandName command) args of
     CommandReadyToGo (flags, targets) -> Ready (commandShowOptions command flags) targets
-    _ -> Rejected
+    CommandHelp _ -> Help
+    CommandList _ -> ListOptions
+    CommandErrors _ -> Rejected
+  where
+    parse = parseCommand command
 
+-- | One or more words of a generated command line that belong together:
+-- an option with its argument, a target, or a request for help or for the
+-- list of options.
+data Item = Common [String] | Other [String]
+  deriving (Show)
+
+itemWords :: Item -> [String]
+itemWords (Common ws) = ws
+itemWords (Other ws) = ws
+
+-- | The parsers agree, with one difference that is kept. When a command
+-- line has an error, "Distribution.Simple.Command" still answers a request
+-- for help or for the list of options, and the optparse-applicative parser
+-- reports the error.
 agreementTest :: SomeCommand -> TestTree
 agreementTest (SomeCommand command) =
   testProperty (commandName command) $
-    forAllShrink (genArgs command) shrinkArgs $ \args ->
-      legacyOutcome command args === optparseOutcome command args
+    forAllShrink (genItems command) (shrinkList (const [])) $ \items ->
+      let args = concatMap itemWords items
+          expected
+            | Rejected <- legacyOutcome command (concat [ws | Other ws <- items]) = Rejected
+            | otherwise = legacyOutcome command args
+       in counterexample (show args) $ expected === optparse args
+  where
+    optparse = optparseOutcome command
+
+-- | The property draws only some of a command's spellings in a run, so
+-- this checks each of them on its own, and each followed by a target.
+spellingsTest :: SomeCommand -> TestTree
+spellingsTest (SomeCommand command) =
+  testCase (commandName command) $
+    assertEqual "command lines the parsers disagree on" [] disagreements
+  where
+    disagreements =
+      [ args
+      | spelling <- optionSpellings command ++ commonSpellings
+      , args <- [spelling, spelling ++ ["all"]]
+      , legacyOutcome command args /= optparse args
+      ]
+    optparse = optparseOutcome command
 
 -- | Every option with an argument needs at least one sample value its
 -- reader accepts, or the agreement test would never exercise it.
@@ -139,11 +183,23 @@ sampleValues =
 acceptedValues :: (String -> Either e a) -> [String]
 acceptedValues reader = filter (isRight . reader) sampleValues
 
+-- | Values that look like options. An option that takes any text as its
+-- argument, such as @--ghc-options@, must take these as its argument too
+-- when they follow it as a separate word.
+optionLikeValues :: [String]
+optionLikeValues = ["-v", "-j", "-O", "--verbose", "--jobs", "--verb", "--test", "--help", "-h", "--list-options"]
+
+-- | The requests for help and for the list of options, which every command
+-- has.
+commonSpellings :: [[String]]
+commonSpellings = [["--help"], ["-h"], ["-?"], ["--he"], ["--list-options"], ["--list"]]
+
 -- | The command-line spellings of each option, from its definition: every
 -- long and short name, with a sample value where one is taken, plus the
--- shortest unambiguous abbreviation of each long name.
+-- shortest unambiguous abbreviation of each long name, and each short name
+-- in the same word as a short option that takes no argument.
 optionSpellings :: CommandUI flags -> [[String]]
-optionSpellings command = concatMap spellings descrs ++ abbreviations
+optionSpellings command = concatMap spellings descrs ++ abbreviations ++ clusters
   where
     descrs = [descr | OptionField _ ds <- commandOptions command ParseArgs, descr <- ds]
 
@@ -156,6 +212,12 @@ optionSpellings command = concatMap spellings descrs ++ abbreviations
             ++ [["-" ++ [short], value] | short <- shorts]
             ++ [["-" ++ [short] ++ value] | short <- shorts]
       ]
+        ++ [ form
+           | value <- filter (isRight . runReadE reader) optionLikeValues
+           , form <-
+              [["--" ++ long, value] | long <- take 1 longs]
+                ++ [["-" ++ [short], value] | short <- take 1 shorts]
+           ]
     spellings (OptArg _ (shorts, longs) _ reader _ _) =
       [["--" ++ long] | long <- longs]
         ++ [["-" ++ [short]] | short <- shorts]
@@ -176,45 +238,62 @@ optionSpellings command = concatMap spellings descrs ++ abbreviations
       , form <- [["--" ++ long] | long <- longs] ++ [["-" ++ [short]] | short <- shorts]
       ]
 
-    -- The names the legacy parser disambiguates against include the common
-    -- --help and --list-options, which the generated lines never use.
-    allLongNames = ordNub (["help", "list-options"] ++ concatMap longNamesOf descrs)
-    longNamesOf (ReqArg _ (_, longs) _ _ _) = longs
-    longNamesOf (OptArg _ (_, longs) _ _ _ _) = longs
-    longNamesOf (ChoiceOpt choices) = concat [longs | (_, (_, longs), _, _) <- choices]
-    longNamesOf (BoolOpt _ (_, trueLongs) (_, falseLongs) _ _) = trueLongs ++ falseLongs
+    -- The long names of each option the legacy parser disambiguates
+    -- between. A choice or a boolean is one option per spelling, and the
+    -- common --help and --list-options are options too.
+    optionLongNames = ["help"] : ["list-options"] : concatMap longNamesOf descrs
+    allLongNames = ordNub (concat optionLongNames)
+    longNamesOf (ReqArg _ (_, longs) _ _ _) = [longs]
+    longNamesOf (OptArg _ (_, longs) _ _ _ _) = [longs]
+    longNamesOf (ChoiceOpt choices) = [longs | (_, (_, longs), _, _) <- choices]
+    longNamesOf (BoolOpt _ (_, trueLongs) (_, falseLongs) _ _) = [trueLongs, falseLongs]
 
     abbreviations =
       [ ["--" ++ prefix ++ suffix]
       | descr <- descrs
-      , long <- longNamesOf descr
+      , long <- concat (longNamesOf descr)
       , Just prefix <- [shortestUniquePrefix long]
       , suffix <- case descr of
           ReqArg _ _ _ reader _ -> ['=' : value | value <- take 1 (acceptedValues (runReadE reader))]
           _ -> [""]
       ]
+
+    -- The shortest prefix that is not itself a name and that only one
+    -- option has names starting with. Two names of the same option, such as
+    -- --enable-optimisation and --enable-optimization, do not make a prefix
+    -- ambiguous.
     shortestUniquePrefix long =
       listToMaybe
         [ prefix
         | prefix <- drop 1 (inits long)
-        , prefix /= long
-        , [long] == filter (prefix `isPrefixOf`) allLongNames
+        , prefix `notElem` allLongNames
+        , [_] <- [filter (any (prefix `isPrefixOf`)) optionLongNames]
         ]
+
+    -- A short option that takes no argument, followed in the same word by
+    -- each short spelling.
+    clusters =
+      [ ("-" ++ [flag] ++ rest) : values
+      | flag <- take 2 flagShorts
+      , ('-' : rest@(_ : _)) : values <- concatMap spellings descrs
+      , take 1 rest /= "-"
+      ]
+    flagShorts = concat [shorts | ChoiceOpt choices <- descrs, (_, (shorts, _), _, _) <- choices] ++ concat [trueShorts ++ falseShorts | BoolOpt _ (trueShorts, _) (falseShorts, _) _ _ <- descrs]
 
 sampleTargets :: [String]
 sampleTargets = ["pkg", "lib:foo", "exe:bar", "./dir", "all"]
 
-genArgs :: CommandUI flags -> Gen [String]
-genArgs command = do
+genItems :: CommandUI flags -> Gen [Item]
+genItems command = do
   items <- listOf item
-  trailing <- frequency [(3, pure []), (1, ("--" :) <$> listOf (elements ("--bogus" : "-x" : sampleTargets)))]
-  pure (concat items ++ trailing)
+  trailing <- frequency [(3, pure []), (1, (: []) . Other . ("--" :) <$> listOf (elements ("--bogus" : "-x" : sampleTargets)))]
+  pure (items ++ trailing)
   where
     spellings = optionSpellings command
     item =
       frequency $
-        [(6, elements spellings) | not (null spellings)]
-          ++ [(3, (: []) <$> elements sampleTargets), (1, pure ["--bogus"])]
-
-shrinkArgs :: [String] -> [[String]]
-shrinkArgs = shrinkList (const [])
+        [(24, Other <$> elements spellings) | not (null spellings)]
+          ++ [ (12, Other . (: []) <$> elements sampleTargets)
+             , (4, pure (Other ["--bogus"]))
+             , (1, Common <$> elements commonSpellings)
+             ]
