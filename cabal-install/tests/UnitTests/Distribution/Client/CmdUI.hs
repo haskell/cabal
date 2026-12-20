@@ -6,7 +6,8 @@
 -- own option definitions.
 module UnitTests.Distribution.Client.CmdUI (tests) where
 
-import Distribution.Client.Cmd.UI (parseCommand)
+import Distribution.Client.Cmd.UI (SomeCommand (..), parseCommand)
+import Distribution.Client.Main (v2Commands)
 import Distribution.ReadE (runReadE)
 import Distribution.Simple.Command
   ( CommandParse (..)
@@ -19,24 +20,6 @@ import Distribution.Simple.Command
   )
 import Distribution.Utils.Generic (ordNub)
 
-import qualified Distribution.Client.CmdBench as CmdBench
-import qualified Distribution.Client.CmdBuild as CmdBuild
-import qualified Distribution.Client.CmdClean as CmdClean
-import qualified Distribution.Client.CmdConfigure as CmdConfigure
-import qualified Distribution.Client.CmdExec as CmdExec
-import qualified Distribution.Client.CmdFreeze as CmdFreeze
-import qualified Distribution.Client.CmdGenBounds as CmdGenBounds
-import qualified Distribution.Client.CmdHaddock as CmdHaddock
-import qualified Distribution.Client.CmdHaddockProject as CmdHaddockProject
-import qualified Distribution.Client.CmdInstall as CmdInstall
-import qualified Distribution.Client.CmdOutdated as CmdOutdated
-import qualified Distribution.Client.CmdRepl as CmdRepl
-import qualified Distribution.Client.CmdRun as CmdRun
-import qualified Distribution.Client.CmdSdist as CmdSdist
-import qualified Distribution.Client.CmdTarget as CmdTarget
-import qualified Distribution.Client.CmdTest as CmdTest
-import qualified Distribution.Client.CmdUpdate as CmdUpdate
-
 import Control.Monad (void)
 import Data.Either (isRight)
 import Data.List (inits, isPrefixOf)
@@ -47,33 +30,9 @@ import Test.Tasty.QuickCheck
 
 tests :: [TestTree]
 tests =
-  [ testGroup "optparse-applicative agrees with Distribution.Simple.Command" (map agreementTest commands)
-  , testGroup "each spelling on its own agrees" (map spellingsTest commands)
-  , testGroup "every option has a sample value" (map coverageTest commands)
-  ]
-
--- | A command whose flags type is hidden, so the commands can be listed.
-data SomeCommand = forall flags. SomeCommand (CommandUI flags)
-
-commands :: [SomeCommand]
-commands =
-  [ SomeCommand CmdConfigure.configureCommand
-  , SomeCommand CmdUpdate.updateCommand
-  , SomeCommand CmdBuild.buildCommand
-  , SomeCommand CmdRepl.replCommand
-  , SomeCommand CmdFreeze.freezeCommand
-  , SomeCommand CmdHaddock.haddockCommand
-  , SomeCommand CmdHaddockProject.haddockProjectCommand
-  , SomeCommand CmdInstall.installCommand
-  , SomeCommand CmdRun.runCommand
-  , SomeCommand CmdTest.testCommand
-  , SomeCommand CmdBench.benchCommand
-  , SomeCommand CmdExec.execCommand
-  , SomeCommand CmdClean.cleanCommand
-  , SomeCommand CmdSdist.sdistCommand
-  , SomeCommand CmdTarget.targetCommand
-  , SomeCommand CmdGenBounds.genBoundsCommand
-  , SomeCommand CmdOutdated.outdatedCommand
+  [ testGroup "optparse-applicative agrees with Distribution.Simple.Command" (map agreementTest v2Commands)
+  , testGroup "each spelling on its own agrees" (map spellingsTest v2Commands)
+  , testGroup "every option has a sample value" (map coverageTest v2Commands)
   ]
 
 -- | What a parse produced, in a form that can be compared: the options
@@ -117,8 +76,8 @@ itemWords (Other ws) = ws
 -- line has an error, "Distribution.Simple.Command" still answers a request
 -- for help or for the list of options, and the optparse-applicative parser
 -- reports the error.
-agreementTest :: SomeCommand -> TestTree
-agreementTest (SomeCommand command) =
+agreementTest :: SomeCommand action -> TestTree
+agreementTest (SomeCommand command _) =
   testProperty (commandName command) $
     forAllShrink (genItems command) (shrinkList (const [])) $ \items ->
       let args = concatMap itemWords items
@@ -131,8 +90,8 @@ agreementTest (SomeCommand command) =
 
 -- | The property draws only some of a command's spellings in a run, so
 -- this checks each of them on its own, and each followed by a target.
-spellingsTest :: SomeCommand -> TestTree
-spellingsTest (SomeCommand command) =
+spellingsTest :: SomeCommand action -> TestTree
+spellingsTest (SomeCommand command _) =
   testCase (commandName command) $
     assertEqual "command lines the parsers disagree on" [] disagreements
   where
@@ -146,8 +105,8 @@ spellingsTest (SomeCommand command) =
 
 -- | Every option with an argument needs at least one sample value its
 -- reader accepts, or the agreement test would never exercise it.
-coverageTest :: SomeCommand -> TestTree
-coverageTest (SomeCommand command) =
+coverageTest :: SomeCommand action -> TestTree
+coverageTest (SomeCommand command _) =
   testCase (commandName command) $
     assertEqual "options without an accepted sample value" [] uncovered
   where

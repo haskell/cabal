@@ -14,7 +14,7 @@
 -- Entry point to the default cabal-install front-end.
 --
 -- @since 3.10.0.0
-module Distribution.Client.Main (main) where
+module Distribution.Client.Main (main, v2Commands) where
 
 import Distribution.Client.Setup
   ( ActAsSetupFlags (..)
@@ -183,7 +183,8 @@ import Distribution.PackageDescription
   )
 
 import Distribution.Client.Cmd.UI
-  ( commandParserByName
+  ( SomeCommand (..)
+  , commandParserByName
   , parseCommands
   )
 import Distribution.Client.Errors
@@ -395,28 +396,10 @@ mainWorker args = do
         Just parsed -> pure parsed
         Nothing -> commandsRunWithFallback globalCmd (registeredCommands commandRegistry) delegateToExternal argv
 
-    -- The commands parsed with optparse-applicative, tried before the command
-    -- registry that "Distribution.Simple.Command" dispatches on. A command
-    -- missing from here still parses the old way.
+    -- The parsers tried before the command registry that
+    -- "Distribution.Simple.Command" dispatches on.
     commandParsers =
-      [ commandParserByName CmdConfigure.configureCommand CmdConfigure.configureAction
-      , commandParserByName CmdUpdate.updateCommand CmdUpdate.updateAction
-      , commandParserByName CmdBuild.buildCommand CmdBuild.buildAction
-      , commandParserByName CmdRepl.replCommand CmdRepl.replAction
-      , commandParserByName CmdFreeze.freezeCommand CmdFreeze.freezeAction
-      , commandParserByName CmdHaddock.haddockCommand CmdHaddock.haddockAction
-      , commandParserByName CmdHaddockProject.haddockProjectCommand CmdHaddockProject.haddockProjectAction
-      , commandParserByName CmdInstall.installCommand CmdInstall.installAction
-      , commandParserByName CmdRun.runCommand CmdRun.runAction
-      , commandParserByName CmdTest.testCommand CmdTest.testAction
-      , commandParserByName CmdBench.benchCommand CmdBench.benchAction
-      , commandParserByName CmdExec.execCommand CmdExec.execAction
-      , commandParserByName CmdClean.cleanCommand CmdClean.cleanAction
-      , commandParserByName CmdSdist.sdistCommand CmdSdist.sdistAction
-      , commandParserByName CmdTarget.targetCommand CmdTarget.targetAction
-      , commandParserByName CmdGenBounds.genBoundsCommand CmdGenBounds.genBoundsAction
-      , commandParserByName CmdOutdated.outdatedCommand CmdOutdated.outdatedAction
-      ]
+      [commandParserByName command action | SomeCommand command action <- v2Commands]
 
     globalCmd = globalCommand (registeredCommands commandRegistry)
 
@@ -518,25 +501,7 @@ mainWorker args = do
       , regularCmd CmdListBin.listbinCommand CmdListBin.listbinAction
       ]
         ++ concat
-          [ newCmd CmdConfigure.configureCommand CmdConfigure.configureAction
-          , newCmd CmdUpdate.updateCommand CmdUpdate.updateAction
-          , newCmd CmdBuild.buildCommand CmdBuild.buildAction
-          , newCmd CmdRepl.replCommand CmdRepl.replAction
-          , newCmd CmdFreeze.freezeCommand CmdFreeze.freezeAction
-          , newCmd CmdHaddock.haddockCommand CmdHaddock.haddockAction
-          , newCmd
-              CmdHaddockProject.haddockProjectCommand
-              CmdHaddockProject.haddockProjectAction
-          , newCmd CmdInstall.installCommand CmdInstall.installAction
-          , newCmd CmdRun.runCommand CmdRun.runAction
-          , newCmd CmdTest.testCommand CmdTest.testAction
-          , newCmd CmdBench.benchCommand CmdBench.benchAction
-          , newCmd CmdExec.execCommand CmdExec.execAction
-          , newCmd CmdClean.cleanCommand CmdClean.cleanAction
-          , newCmd CmdSdist.sdistCommand CmdSdist.sdistAction
-          , newCmd CmdTarget.targetCommand CmdTarget.targetAction
-          , newCmd CmdGenBounds.genBoundsCommand CmdGenBounds.genBoundsAction
-          , newCmd CmdOutdated.outdatedCommand CmdOutdated.outdatedAction
+          [ concat [newCmd command action | SomeCommand command action <- v2Commands]
           , legacyCmd configureExCommand configureAction
           , legacyCmd genBoundsCommand genBoundsAction
           , legacyCmd buildCommand buildAction
@@ -554,6 +519,29 @@ mainWorker args = do
           ]
 
 type Action = GlobalFlags -> IO ()
+
+-- | The v2 commands. Each is in the command registry under its bare, @new-@
+-- and @v2-@ names, and its command line is parsed with @optparse-applicative@.
+v2Commands :: [SomeCommand Action]
+v2Commands =
+  [ SomeCommand CmdConfigure.configureCommand CmdConfigure.configureAction
+  , SomeCommand CmdUpdate.updateCommand CmdUpdate.updateAction
+  , SomeCommand CmdBuild.buildCommand CmdBuild.buildAction
+  , SomeCommand CmdRepl.replCommand CmdRepl.replAction
+  , SomeCommand CmdFreeze.freezeCommand CmdFreeze.freezeAction
+  , SomeCommand CmdHaddock.haddockCommand CmdHaddock.haddockAction
+  , SomeCommand CmdHaddockProject.haddockProjectCommand CmdHaddockProject.haddockProjectAction
+  , SomeCommand CmdInstall.installCommand CmdInstall.installAction
+  , SomeCommand CmdRun.runCommand CmdRun.runAction
+  , SomeCommand CmdTest.testCommand CmdTest.testAction
+  , SomeCommand CmdBench.benchCommand CmdBench.benchAction
+  , SomeCommand CmdExec.execCommand CmdExec.execAction
+  , SomeCommand CmdClean.cleanCommand CmdClean.cleanAction
+  , SomeCommand CmdSdist.sdistCommand CmdSdist.sdistAction
+  , SomeCommand CmdTarget.targetCommand CmdTarget.targetAction
+  , SomeCommand CmdGenBounds.genBoundsCommand CmdGenBounds.genBoundsAction
+  , SomeCommand CmdOutdated.outdatedCommand CmdOutdated.outdatedAction
+  ]
 
 -- Duplicated in Distribution.Client.CmdLegacy. Any changes must be
 -- reflected there, as well.

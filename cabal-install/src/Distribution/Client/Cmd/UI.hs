@@ -45,7 +45,8 @@
 -- +-----------------------------------+------------------------------------------------------+-------------------------------------------------------------------------+
 module Distribution.Client.Cmd.UI
   ( -- * Parsing a command with @optparse-applicative@
-    NamedCommandParser (..)
+    SomeCommand (..)
+  , NamedCommandParser (..)
   , commandParserByName
   , parseCommands
   , parseCommand
@@ -101,6 +102,11 @@ import Options.Applicative
   )
 import qualified Options.Applicative as O
 import Options.Applicative.Help (renderHelp)
+
+-- | A command with its action. The flags type is hidden, so that commands
+-- with different flags can go in one list.
+data SomeCommand action
+  = forall flags. SomeCommand (CommandUI flags) (flags -> [String] -> action)
 
 -- | A parser for a command under any of its names.
 data NamedCommandParser action = NamedCommandParser
