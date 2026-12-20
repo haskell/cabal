@@ -70,7 +70,6 @@ import Distribution.Backpack.DescribeUnitId
 import Distribution.Package
 import qualified Distribution.Simple.GHC as GHC
 import qualified Distribution.Simple.PackageIndex as Index
-import qualified Distribution.Simple.UHC as UHC
 
 import Distribution.Simple.Build.Macros (generateCabalMacrosHeader)
 import Distribution.Simple.Build.PackageInfoModule (generatePackageInfoModule)
@@ -296,7 +295,7 @@ dumpBuildInfo verbosity distPref dumpBuildInfoFlag pkg_descr lbi flags = do
     unless (null warns) $
       warn verbosity $
         "Encountered warnings while dumping build-info:\n"
-          ++ unlines warns
+          ++ unlines (map Text.unpack warns)
     LBS.writeFile buildInfoFile buildInfoText
 
   unless shouldDumpBuildInfo $
@@ -310,7 +309,6 @@ dumpBuildInfo verbosity distPref dumpBuildInfoFlag pkg_descr lbi flags = do
     -- which program we need.
     flavorToProgram :: CompilerFlavor -> Maybe Program
     flavorToProgram GHC = Just ghcProgram
-    flavorToProgram UHC = Just uhcProgram
     flavorToProgram JHC = Just jhcProgram
     flavorToProgram _ = Nothing
 
@@ -638,7 +636,13 @@ generateCode codeGens nm pdesc bi lbi clbi verbosity = do
           (withPrograms lbi)
           ( map interpretSymbolicPathCWD (tgtDir : srcDirs)
               ++ ( "--"
-                    : GHC.renderGhcOptions (compiler lbi) (hostPlatform lbi) (GHC.componentGhcOptions verbLevel lbi bi clbi tgtDir)
+                    : map
+                      Text.unpack
+                      ( GHC.renderGhcOptions
+                          (compiler lbi)
+                          (hostPlatform lbi)
+                          (GHC.componentGhcOptions verbLevel lbi bi clbi tgtDir)
+                      )
                  )
           )
 
@@ -911,7 +915,7 @@ createInternalPackageDB verbosity lbi distPref = do
   createPackageDB verbosity (compiler lbi) (withPrograms lbi) dbPath
   return (SpecificPackageDB dbRelPath)
   where
-    dbRelPath = internalPackageDBPath lbi distPref
+    dbRelPath = internalPackageDBPath distPref
     dbPath = interpretSymbolicPathLBI lbi dbRelPath
 
 -- | Update the program database to include any build-tool-depends specified
@@ -925,6 +929,8 @@ createInternalPackageDB verbosity lbi distPref = do
 --    directory environment variable for the current package to the current
 --    'progOverrideEnv', so that any programs configured from now on will be
 --    able to invoke these build tools.
+--
+-- See (B) in Note [Program search paths] in "Distribution.Simple.Configure".
 addInternalBuildTools
   :: AbsolutePath (Dir Pkg)
   -> PackageDescription
@@ -972,7 +978,6 @@ buildLib verbHandles flags numJobs pkg_descr lbi lib clbi =
   let verbosity = mkVerbosity verbHandles $ fromFlag $ buildVerbosity flags
    in case compilerFlavor (compiler lbi) of
         GHC -> GHC.buildLib verbHandles flags numJobs pkg_descr lbi lib clbi
-        UHC -> UHC.buildLib verbosity pkg_descr lbi lib clbi
         _ -> dieWithException verbosity BuildingNotSupportedWithCompiler
 
 -- | Build a foreign library
@@ -1003,7 +1008,6 @@ buildExe
 buildExe verbosity numJobs pkg_descr lbi exe clbi =
   case compilerFlavor (compiler lbi) of
     GHC -> GHC.buildExe verbosity numJobs pkg_descr lbi exe clbi
-    UHC -> UHC.buildExe verbosity pkg_descr lbi exe clbi
     _ -> dieWithException verbosity BuildingNotSupportedWithCompiler
 
 replLib

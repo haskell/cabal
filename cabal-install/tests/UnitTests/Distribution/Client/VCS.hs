@@ -58,7 +58,7 @@ tests mtimeChange =
     -- instances involved is very significant, because each element generated
     -- corresponds to one or more Git subcommands being run.
     --
-    -- See [Tuning Arbitrary Instances] below for more information and
+    -- See Note [Tuning Arbitrary Instances] below for more information and
     -- parameters.
     (localOption $ QuickCheckTests 10)
     [ ignoreInWindows "See issue #8048 and #9519" $
@@ -613,7 +613,8 @@ data RepoRecipe submodules
 genFileName :: Gen FilePath
 genFileName = (\c -> "file" </> [c]) <$> choose ('A', 'E')
 
--- [Tuning Arbitrary Instances]
+-- Note [Tuning Arbitrary Instances]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 --
 -- Arbitrary repo recipes can get quite large due to nesting:
 --

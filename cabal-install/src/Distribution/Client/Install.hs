@@ -168,12 +168,10 @@ import Distribution.PackageDescription.Configuration
 import Distribution.Simple.BuildPaths (exeExtension)
 import Distribution.Simple.Compiler
   ( Compiler (compilerId)
-  , CompilerId (..)
   , CompilerInfo (..)
   , PackageDBCWD
   , PackageDBStackCWD
   , PackageDBX (..)
-  , compilerFlavor
   , compilerInfo
   )
 import Distribution.Simple.Configure (interpretPackageDbFlags)
@@ -208,11 +206,9 @@ import Distribution.Simple.Setup
   , fromFlag
   , fromFlagOrDefault
   , haddockCommand
-  , maybeToFlag
   , registerCommonFlags
   , setupDistPref
   , setupVerbosity
-  , setupWorkingDir
   , testCommonFlags
   , toFlag
   )
@@ -1238,7 +1234,6 @@ regenerateHaddockIndex
     | haddockIndexFileIsRequested && shouldRegenerateHaddockIndex = do
         defaultDirs <-
           InstallDirs.defaultInstallDirs
-            (compilerFlavor comp)
             (fromFlagOrDefault defaultUserInstall (configUserInstall configFlags))
             True
         let indexFileTemplate = fromFlag (installHaddockIndex installFlags)
@@ -1859,7 +1854,6 @@ installUnpackedPackage
             defaultCommonSetupFlags
               { setupDistPref = setupDistPref $ configCommonFlags configFlags
               , setupVerbosity = toFlag $ verbosityFlags verbosity'
-              , setupWorkingDir = maybeToFlag mbWorkDir
               }
 
     -- Make sure that we pass --libsubdir etc to 'setup configure' (necessary if
@@ -1905,19 +1899,19 @@ installUnpackedPackage
       -- Configure phase
       onFailure ConfigureFailed $ do
         noticeProgress ProgressStarting
-        setup configureCommand configCommonFlags (return . configureFlags) mLogPath
+        setup configureCommand (return . configureFlags) mLogPath
 
         -- Build phase
         onFailure BuildFailed $ do
           noticeProgress ProgressBuilding
-          setup buildCommand' buildCommonFlags (return . buildFlags) mLogPath
+          setup buildCommand' (return . buildFlags) mLogPath
 
           -- Doc generation phase
           docsResult <-
             if shouldHaddock
               then
                 ( do
-                    setup haddockCommand haddockCommonFlags (return . haddockFlags') mLogPath
+                    setup haddockCommand (return . haddockFlags') mLogPath
                     return DocsOk
                 )
                   `catchIO` (\_ -> return DocsFailed)
@@ -1927,7 +1921,7 @@ installUnpackedPackage
           -- Tests phase
           onFailure TestsFailed $ do
             when (testsEnabled && PackageDescription.hasTests pkg) $
-              setup Cabal.testCommand testCommonFlags (return . testFlags') mLogPath
+              setup Cabal.testCommand (return . testFlags') mLogPath
 
             let testsResult
                   | testsEnabled = TestsOk
@@ -1944,7 +1938,7 @@ installUnpackedPackage
                 platform
                 pkg
                 $ do
-                  setup Cabal.copyCommand copyCommonFlags (return . copyFlags) mLogPath
+                  setup Cabal.copyCommand (return . copyFlags) mLogPath
 
               -- Capture installed package configuration file, so that
               -- it can be incorporated into the final InstallPlan
@@ -1986,7 +1980,7 @@ installUnpackedPackage
 
       addDefaultInstallDirs :: ConfigFlags -> IO ConfigFlags
       addDefaultInstallDirs configFlags' = do
-        defInstallDirs <- InstallDirs.defaultInstallDirs flavor userInstall False
+        defInstallDirs <- InstallDirs.defaultInstallDirs userInstall False
         return $
           configFlags'
             { configInstallDirs =
@@ -1998,7 +1992,6 @@ installUnpackedPackage
                     (configInstallDirs configFlags)
             }
         where
-          CompilerId flavor _ = compilerInfoId cinfo
           env = initialPathTemplateEnv pkgid uid cinfo platform
           userInstall =
             fromFlagOrDefault
@@ -2019,7 +2012,6 @@ installUnpackedPackage
                   }
           setup
             Cabal.registerCommand
-            registerCommonFlags
             (return . registerFlags')
             mLogPath
           is_dir <- doesDirectoryExist (interpretSymbolicPathCWD pkgConfDest)
@@ -2062,7 +2054,7 @@ installUnpackedPackage
             removeFileForcibly logFileName
             return (Just logFileName)
 
-      setup cmd getCommonFlags flags mLogPath =
+      setup cmd flags mLogPath =
         Exception.bracket
           (traverse (`openFile` AppendMode) mLogPath)
           (traverse_ hClose)
@@ -2075,7 +2067,6 @@ installUnpackedPackage
                   }
                 (Just pkg)
                 cmd
-                getCommonFlags
                 flags
                 (const [])
                 NotInLibrary
@@ -2112,7 +2103,6 @@ withWin32SelfUpgrade _ _ _ _ _ _ action | buildOS /= Windows = action
 withWin32SelfUpgrade verbosity uid configFlags cinfo platform pkg action = do
   defaultDirs <-
     InstallDirs.defaultInstallDirs
-      compFlavor
       (fromFlagOrDefault defaultUserInstall (configUserInstall configFlags))
       (PackageDescription.hasLibs pkg)
 
@@ -2122,7 +2112,6 @@ withWin32SelfUpgrade verbosity uid configFlags cinfo platform pkg action = do
     action
   where
     pkgid = packageId pkg
-    (CompilerId compFlavor _) = compilerInfoId cinfo
 
     exeInstallPaths defaultDirs =
       [ InstallDirs.bindir absoluteDirs </> exeName <.> exeExtension buildPlatform

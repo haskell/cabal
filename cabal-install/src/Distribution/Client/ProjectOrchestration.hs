@@ -239,11 +239,16 @@ data CurrentCommand = InstallCommand | HaddockCommand | BuildCommand | ReplComma
 data ProjectBaseContext = ProjectBaseContext
   { distDirLayout :: DistDirLayout
   , cabalDirLayout :: CabalDirLayout
-  , projectConfig :: ProjectConfig
+  , projectConfig :: ProjectConfigs
   , localPackages :: [PackageSpecifier UnresolvedSourcePackage]
   -- ^ Note: these are all the packages mentioned in the project configuration.
   -- Whether or not they will be considered local to the project will be decided
   -- by `shouldBeLocal` in ProjectPlanning.
+  , localConfigPackages :: Set PackageName
+  -- ^ Packages that are not local to the project, but that get the
+  -- configuration for local packages: see
+  -- Note [CmdInstall and project local packages] in
+  -- "Distribution.Client.CmdInstall".
   , buildSettings :: BuildTimeSettings
   , currentCommand :: CurrentCommand
   , installedPackages :: Maybe InstalledPackageIndex
@@ -270,7 +275,7 @@ establishProjectBaseContextWithRoot
   -> CurrentCommand
   -> IO ProjectBaseContext
 establishProjectBaseContextWithRoot verbosity cliConfig projectRoot currentCommand = do
-  let haddockOutputDir = flagToMaybe (packageConfigHaddockOutputDir (projectConfigLocalPackages cliConfig))
+  let haddockOutputDir = flagToMaybe (resolvePackageOption (singletonProjectConfigs cliConfig) AnyLocalPackage packageConfigHaddockOutputDir)
   let distDirLayout = defaultDistDirLayout projectRoot mdistDirectory haddockOutputDir
 
   httpTransport <-
@@ -288,11 +293,11 @@ establishProjectBaseContextWithRoot verbosity cliConfig projectRoot currentComma
 
   let ProjectConfigBuildOnly
         { projectConfigLogsDir
-        } = projectConfigBuildOnly projectConfig
+        } = projectBuildOnlyConfig projectConfig
 
       ProjectConfigShared
         { projectConfigStoreDir
-        } = projectConfigShared projectConfig
+        } = projectSharedConfig projectConfig
 
       mlogsDir = Setup.flagToMaybe projectConfigLogsDir
   mstoreDir <- traverse makeAbsolute (Setup.flagToMaybe projectConfigStoreDir)
@@ -308,7 +313,7 @@ establishProjectBaseContextWithRoot verbosity cliConfig projectRoot currentComma
   -- https://github.com/haskell/cabal/issues/6013
   -- https://github.com/haskell/cabal/issues/7401
   let projPath = distProjectFile distDirLayout ProjectFileKeyMain
-  when (null (projectPackages projectConfig) && null (projectPackagesOptional projectConfig)) $
+  when (all (\source -> null (projectPackages source) && null (projectPackagesOptional source)) (projectConfigs projectConfig)) $
     dieWithException verbosity (ProjectConfigNoPackages projPath)
 
   return
@@ -317,6 +322,7 @@ establishProjectBaseContextWithRoot verbosity cliConfig projectRoot currentComma
       , cabalDirLayout
       , projectConfig
       , localPackages
+      , localConfigPackages = Set.empty
       , buildSettings
       , currentCommand
       , installedPackages
@@ -362,6 +368,7 @@ withInstallPlan
     , cabalDirLayout
     , projectConfig
     , localPackages
+    , localConfigPackages
     , installedPackages
     }
   action = do
@@ -376,6 +383,7 @@ withInstallPlan
         cabalDirLayout
         projectConfig
         localPackages
+        localConfigPackages
         installedPackages
     action elaboratedPlan elaboratedShared
 
@@ -391,6 +399,7 @@ runProjectPreBuildPhase
     , cabalDirLayout
     , projectConfig
     , localPackages
+    , localConfigPackages
     , installedPackages
     }
   selectPlanSubset = do
@@ -405,6 +414,7 @@ runProjectPreBuildPhase
         cabalDirLayout
         projectConfig
         localPackages
+        localConfigPackages
         installedPackages
 
     -- The plan for what to do is represented by an 'ElaboratedInstallPlan'
@@ -508,8 +518,8 @@ runProjectPostBuildPhase
 
     -- Write the .ghc.environment file (if allowed by the env file write policy).
     let writeGhcEnvFilesPolicy =
-          projectConfigWriteGhcEnvironmentFilesPolicy . projectConfigShared $
-            projectConfig
+          projectConfigWriteGhcEnvironmentFilesPolicy $
+            projectSharedConfig projectConfig
 
         shouldWriteGhcEnvironment :: Bool
         shouldWriteGhcEnvironment =
@@ -1078,13 +1088,7 @@ printPlan
   verbosity
   ProjectBaseContext
     { buildSettings = BuildTimeSettings{buildSettingDryRun, buildSettingKeepTempFiles}
-    , projectConfig =
-      ProjectConfig
-        { projectConfigAllPackages =
-          PackageConfig{packageConfigOptimization = globalOptimization}
-        , projectConfigLocalPackages =
-          PackageConfig{packageConfigOptimization = localOptimization}
-        }
+    , projectConfig
     , currentCommand
     }
   ProjectBuildContext
@@ -1249,7 +1253,7 @@ printPlan
           ++ unwords
             [ "-w " ++ (showCompilerId . pkgConfigCompiler) elaboratedShared
             , "-O"
-                ++ ( case globalOptimization <> localOptimization of -- if local is not set, read global
+                ++ ( case resolvePackageOption projectConfig AnyLocalPackage packageConfigOptimization of
                       Setup.Flag NoOptimisation -> "0"
                       Setup.Flag NormalOptimisation -> "1"
                       Setup.Flag MaximumOptimisation -> "2"
@@ -1579,22 +1583,24 @@ data BuildFailurePresentation
 -- (a place where to put a temporary dist directory is still needed)
 establishDummyProjectBaseContext
   :: Verbosity
-  -> ProjectConfig
+  -> ProjectConfigs
   -- ^ Project configuration including the global config if needed
   -> DistDirLayout
   -- ^ Where to put the dist directory
   -> [PackageSpecifier UnresolvedSourcePackage]
   -- ^ The packages to be included in the project
+  -> Set PackageName
+  -- ^ see 'localConfigPackages'
   -> CurrentCommand
   -> IO ProjectBaseContext
-establishDummyProjectBaseContext verbosity projectConfig distDirLayout localPackages currentCommand = do
+establishDummyProjectBaseContext verbosity projectConfig distDirLayout localPackages localConfigPackages currentCommand = do
   let ProjectConfigBuildOnly
         { projectConfigLogsDir
-        } = projectConfigBuildOnly projectConfig
+        } = projectBuildOnlyConfig projectConfig
 
       ProjectConfigShared
         { projectConfigStoreDir
-        } = projectConfigShared projectConfig
+        } = projectSharedConfig projectConfig
 
       mlogsDir = flagToMaybe projectConfigLogsDir
       mstoreDir = flagToMaybe projectConfigStoreDir
@@ -1615,12 +1621,13 @@ establishDummyProjectBaseContext verbosity projectConfig distDirLayout localPack
       , cabalDirLayout
       , projectConfig
       , localPackages
+      , localConfigPackages
       , buildSettings
       , currentCommand
       , installedPackages
       }
 
-establishDummyDistDirLayout :: Verbosity -> ProjectConfig -> FilePath -> IO DistDirLayout
+establishDummyDistDirLayout :: Verbosity -> ProjectConfigs -> FilePath -> IO DistDirLayout
 establishDummyDistDirLayout verbosity cliConfig tmpDir = do
   let distDirLayout = defaultDistDirLayout projectRoot mdistDirectory Nothing
 
@@ -1633,5 +1640,5 @@ establishDummyDistDirLayout verbosity cliConfig tmpDir = do
     mdistDirectory =
       flagToMaybe $
         projectConfigDistDir $
-          projectConfigShared cliConfig
+          projectSharedConfig cliConfig
     projectRoot = ProjectRootImplicit tmpDir

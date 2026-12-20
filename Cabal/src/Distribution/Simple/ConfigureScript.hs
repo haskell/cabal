@@ -1,4 +1,3 @@
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE LambdaCase #-}
 {-# OPTIONS_GHC -Wno-deprecations #-}
@@ -18,26 +17,26 @@ import Distribution.Compat.Prelude
 import Prelude ()
 
 -- local
+import Distribution.Compiler (CompilerFlavor (..))
 import Distribution.PackageDescription
 import Distribution.Pretty
-import Distribution.Simple.Configure (findDistPrefOrDefault)
+import Distribution.Simple.Compiler (Compiler, compilerFlavor)
+import Distribution.Simple.Configure (compilerPrograms, findDistPrefOrDefault)
 import Distribution.Simple.Errors
 import Distribution.Simple.Program
-import Distribution.Simple.Program.Db
+import Distribution.Simple.Program.Find (programSearchPathAsPATHVar)
 import Distribution.Simple.Setup.Common
 import Distribution.Simple.Setup.Config
 import Distribution.Simple.Utils
 import Distribution.System (Platform, buildPlatform)
-import Distribution.Utils.NubList
 import Distribution.Utils.Path
 import Distribution.Verbosity
 
 -- Base
 import System.Directory (createDirectoryIfMissing, doesFileExist, makeAbsolute)
 import qualified System.FilePath as FilePath
-#ifdef mingw32_HOST_OS
-import System.FilePath    (normalise, splitDrive)
-#endif
+import qualified System.FilePath.Posix as Posix
+
 import Distribution.Compat.Environment (getEnvironment)
 import Distribution.Compat.GetShortPathName (getShortPathName)
 
@@ -48,11 +47,13 @@ runConfigureScript
   :: VerbosityHandles
   -> ConfigFlags
   -> FlagAssignment
+  -> Compiler
   -> ProgramDb
+  -- ^ the programs configured together with the 'Compiler'
   -> Platform
   -- ^ host platform
   -> IO ()
-runConfigureScript verbHandles cfg flags programDb hp = do
+runConfigureScript verbHandles cfg flags comp programDb hp = do
   let commonCfg = configCommonFlags cfg
       verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity commonCfg)
   dist_dir <- findDistPrefOrDefault $ setupDistPref commonCfg
@@ -65,6 +66,16 @@ runConfigureScript verbHandles cfg flags programDb hp = do
   unless confExists $
     dieWithException verbosity (ConfigureScriptNotFound configureScriptPath)
   configureFile <- makeAbsolute configureScriptPath
+  -- The configure script runs with the same search path as the package's
+  -- programs: see Note [Program search paths] in Distribution.Simple.Configure.
+  let searchPath = getProgramSearchPath programDb
+      shProg = simpleProgram "sh"
+      progDb = setProgramSearchPath searchPath emptyProgramDb
+  sh <-
+    maybe (dieWithException verbosity NotFoundMsg) return . lookupProgram shProg
+      =<< configureProgram verbosity shProg progDb
+  configureDir <- shellDirectory verbosity sh (FilePath.takeDirectory configureFile)
+  let configureFile' = configureDir Posix.</> FilePath.takeFileName configureFile
   env <- getEnvironment
   (ccProg, ccFlags) <- configureCCompiler verbosity programDb
   ccProgShort <- getShortPathName ccProg
@@ -87,16 +98,30 @@ runConfigureScript verbHandles cfg flags programDb hp = do
         return (Just cxxProgShort, Just cxxFlags)
       Nothing -> return (Nothing, Nothing)
 
-  let configureFile' = toUnix configureFile
+  -- A configure script that asks for the compiler (autoconf's
+  -- @AC_ARG_WITH([compiler])@ or @AC_ARG_VAR([GHC])@) must get the one this
+  -- package is configured with, not whatever @ghc@ is on PATH.
+  let (hcProg, hcPkgProg) = compilerPrograms comp programDb
+  hcPath <- getShortPathName (programPath hcProg)
+  hcPkgPath <- getShortPathName (programPath hcPkgProg)
+  let hcArgs =
+        ["--with-compiler=" ++ hcPath]
+          ++ ["--with-hc-pkg=" ++ hcPkgPath]
+          -- The standard autoconf spelling (#2947). It comes before the
+          -- user's configure options so that they can override it.
+          ++ ["HC=" ++ hcPath]
+      hcEnv = case compilerFlavor comp of
+        GHC -> [("GHC", Just hcPath), ("GHC_PKG", Just hcPkgPath)]
+        _ -> []
+
   -- autoconf is fussy about filenames, and has a set of forbidden
   -- characters that can't appear in the build directory, etc:
   -- https://www.gnu.org/software/autoconf/manual/autoconf.html#File-System-Conventions
   --
   -- This has caused hard-to-debug failures in the past (#5368), so we
-  -- detect some cases early and warn with a clear message. Windows's
-  -- use of backslashes is problematic here, so we'll switch to
-  -- slashes, but we do still want to fail on backslashes in POSIX
-  -- paths.
+  -- detect some cases early and warn with a clear message. The path is
+  -- the shell's own form, so it has no Windows backslashes, but we do
+  -- still want to fail on backslashes in POSIX paths.
   --
   -- TODO: We don't check for colons, tildes or leading dashes. We
   -- also should check the builddir's path, destdir, and all other
@@ -167,56 +192,58 @@ runConfigureScript verbHandles cfg flags programDb hp = do
                , Just $ unwords [showFlagValue fv | fv <- unFlagAssignment flags]
                )
              ]
-  let extraPath = fromNubList $ configProgramPathExtra cfg
+  pathEnv <- programSearchPathAsPATHVar searchPath
   let mkFlagsEnv fs var = maybe (unwords fs) (++ (" " ++ unwords fs)) (lookup var env)
-      spSep = [FilePath.searchPathSeparator]
-      pathEnv =
-        maybe
-          (intercalate spSep extraPath)
-          ((intercalate spSep extraPath ++ spSep) ++)
-          $ lookup "PATH" env
       overEnv =
         ("CFLAGS", Just (mkFlagsEnv ccFlags "CFLAGS"))
           : [("CXXFLAGS", Just (mkFlagsEnv cxxFlags "CXXFLAGS")) | Just cxxFlags <- [mcxxFlags]]
-          ++ [("PATH", Just pathEnv) | not (null extraPath)]
+          ++ [("PATH", Just pathEnv)]
+          ++ hcEnv
           ++ cabalFlagEnv
       maybeHostFlag = ["--host=" ++ show (pretty hp) | hp /= buildPlatform]
       args' =
         configureFile'
-          : args
+          : hcArgs
+          ++ configureInstallDirArgs cfg
+          ++ configConfigureArgs cfg
           ++ ["CC=" ++ ccProgShort]
           ++ ["CXX=" ++ cxxProgShort | Just cxxProgShort <- [mcxxProgShort]]
           ++ maybeHostFlag
-      shProg = simpleProgram "sh"
-  progDb <- prependProgramSearchPath verbosity extraPath [] emptyProgramDb
-  shConfiguredProg <-
-    lookupProgram shProg
-      `fmap` configureProgram verbosity shProg progDb
-  case shConfiguredProg of
-    Just sh -> do
-      let build_in = interpretSymbolicPath mbWorkDir build_dir
-      createDirectoryIfMissing True build_in
-      runProgramInvocation verbosity $
-        (programInvocation (sh{programOverrideEnv = overEnv}) args')
-          { progInvokeCwd = Just build_in
-          }
-    Nothing -> dieWithException verbosity NotFoundMsg
-  where
-    args = configureArgs backwardsCompatHack cfg
-    backwardsCompatHack = False
+      build_in = interpretSymbolicPath mbWorkDir build_dir
+  createDirectoryIfMissing True build_in
+  runProgramInvocation verbosity $
+    (programInvocation (sh{programOverrideEnv = overEnv}) args')
+      { progInvokeCwd = Just build_in
+      }
 
--- | Convert Windows path to Unix ones
-toUnix :: String -> String
-#ifdef mingw32_HOST_OS
-toUnix s = let tmp = normalise s
-               (l, rest) = case splitDrive tmp of
-                             ([],  x) -> ("/"      , x)
-                             (h:_, x) -> ('/':h:"/", x)
-               parts = FilePath.splitDirectories rest
-           in  l ++ intercalate "/" parts
-#else
-toUnix s = intercalate "/" $ FilePath.splitDirectories s
-#endif
+-- | The shell's own name for a directory.
+--
+-- On Windows only the shell knows how its paths map to Windows ones (on
+-- MSYS, @C:\\src\\pkg@ is @/c/src/pkg@), so we ask it rather than
+-- rewrite the path ourselves. @configure@ is run by its path in that form,
+-- so the @$srcdir@ it derives from @$0@ has no drive colon: autoconf splits
+-- the directories it searches for @config.guess@ and @config.sub@ on
+-- @$PATH_SEPARATOR@, which is @:@ under MSYS. On POSIX systems the directory
+-- comes back as it went in.
+--
+-- The directory reaches the shell with @/@ separators. 'System.Process'
+-- quotes every argument, and the MSYS2 runtime reads @\\\\@ inside double
+-- quotes as an escaped backslash, so @\\\\host\\share@ would arrive as
+-- @\\host\\share@. (Cygwin leaves Windows paths alone there; msys2-runtime
+-- commit 46f90a7a removed that exception.)
+-- Clearing @CDPATH@ stops @cd@ printing the directory it changes to.
+shellDirectory :: Verbosity -> ConfiguredProgram -> FilePath -> IO FilePath
+shellDirectory verbosity sh dir = do
+  out <-
+    getProgramInvocationOutput verbosity $
+      programInvocation sh ["-c", "CDPATH= cd \"$1\" && pwd", "sh", dir']
+  -- pwd ends its output with a newline
+  case break (== '\n') out of
+    (d@(_ : _), "\n") -> return d
+    _ -> dieWithException verbosity (ShellDirectoryUnexpectedOutput dir out)
+  where
+    dir' = map toSlash dir
+    toSlash c = if FilePath.isPathSeparator c then '/' else c
 
 badAutoconfCharacters :: [(Char, String)]
 badAutoconfCharacters =

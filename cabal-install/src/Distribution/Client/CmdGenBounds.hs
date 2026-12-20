@@ -89,7 +89,7 @@ genBoundsAction flags targetStrings globalFlags =
         dieWithException verbosity $
           GenBoundsDoesNotSupportScript path
 
-    let ProjectBaseContext{distDirLayout, cabalDirLayout, projectConfig, localPackages} = baseCtx
+    let ProjectBaseContext{distDirLayout, cabalDirLayout, projectConfig, localPackages, localConfigPackages} = baseCtx
 
     -- Step 1: Create the install plan for the project.
     (_, elaboratedPlan, _, _, _) <-
@@ -99,6 +99,7 @@ genBoundsAction flags targetStrings globalFlags =
         cabalDirLayout
         projectConfig
         localPackages
+        localConfigPackages
         Nothing
 
     -- Step 2: Resolve the targets for the gen-bounds command.

@@ -14,6 +14,7 @@ module Distribution.Client.ProjectPlanning.Types
   , showElaboratedInstallPlan
   , elabDistDirParams
   , elabExeDependencyPaths
+  , elabProgramSearchDirs
   , elabLibDependencies
   , elabOrderLibDependencies
   , elabExeDependencies
@@ -443,17 +444,25 @@ elabRequiresRegistration elab =
 -- | Construct the environment needed for the data files to work.
 -- This consists of a separate @*_datadir@ variable for each
 -- inplace package in the plan.
+-- | Construct the environment needed for the data files to work.
+-- This consists of a separate @*_datadir@ variable for each
+-- inplace package in the plan.
+--
+-- TODO (#10072): each component should only get the `datadir` variables for
+-- its dependency closure, not for the whole plan.
 dataDirsEnvironmentForPlan
   :: DistDirLayout
   -> ElaboratedInstallPlan
   -> [(String, Maybe FilePath)]
-dataDirsEnvironmentForPlan distDirLayout =
-  mapMaybe
-    ( InstallPlan.foldPlanPackage
-        (const Nothing)
-        (dataDirEnvVarForPackage distDirLayout)
-    )
-    . InstallPlan.toList
+dataDirsEnvironmentForPlan distDirLayout plan =
+  -- Components of a package share the data directory of the package,
+  -- so de-duplicate based on package id.
+  Map.elems $
+    Map.fromList
+      [ (packageId elab, var)
+      | elab <- mapMaybe (InstallPlan.foldPlanPackage (const Nothing) Just) (InstallPlan.toList plan)
+      , var <- maybeToList (dataDirEnvVarForPackage distDirLayout elab)
+      ]
 
 -- | Construct an environment variable that points
 -- the package's datadir to its correct location.
@@ -620,6 +629,17 @@ elabExeDependencyPaths elab =
   case elabPkgOrComp elab of
     ElabPackage pkg -> map snd $ CD.nonSetupDeps (pkgExeDependencyPaths pkg)
     ElabComponent comp -> map snd (compExeDependencyPaths comp)
+
+-- | Construct the search dirs (B) and (E) of Note [Program search paths]
+-- in "Distribution.Simple.Configure":
+--
+--  (B) The directories of the build-tool-depends executables
+--  (E) All @extra-prog-path@ paths.
+elabProgramSearchDirs :: ElaboratedConfiguredPackage -> [FilePath]
+elabProgramSearchDirs elab =
+  ordNub $
+    elabExeDependencyPaths elab
+      ++ elabProgramPathExtra elab
 
 -- | The setup dependencies (the library dependencies of the setup executable;
 -- note that it is not legal for setup scripts to have executable

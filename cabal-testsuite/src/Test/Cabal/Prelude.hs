@@ -76,9 +76,7 @@ import Distribution.Utils.Path
   , makeSymbolicPath
   , relativeSymbolicPath
   )
-import Distribution.Verbosity
 import Distribution.Version
-import Test.Utils.TempTestDir (withTestDir)
 
 import Distribution.Compat.Stack
 
@@ -99,6 +97,7 @@ import Data.ByteString.Lazy qualified as BSL
 import Data.Char qualified as Char
 import Data.List (isPrefixOf, stripPrefix)
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
+import Network.URI (escapeURIString, isAllowedInURI)
 import Network.Wait (waitTcpVerbose)
 import System.Directory
 import System.Environment
@@ -177,9 +176,9 @@ withDirectory f =
   withReaderT
     (\env -> env{testRelativeCurrentDir = testRelativeCurrentDir env </> f})
 
-withStoreDir :: FilePath -> TestM a -> TestM a
-withStoreDir fp =
-  withReaderT (\env -> env{testMaybeStoreDir = Just fp})
+withStoreDir :: TestM a -> TestM a
+withStoreDir =
+  withReaderT (\env -> env{testMaybeStoreDir = Just (testGeneratedStoreDir env)})
 
 -- We append to the environment list, as per 'getEffectiveEnvironment'
 -- which prefers the latest override.
@@ -194,6 +193,27 @@ addToPath exe_dir action = do
   let newpath = exe_dir ++ [searchPathSeparator] ++ path
   let new_env = ("PATH", Just newpath) : testEnvironment env
   withEnv new_env action
+
+-- | Write an executable shell script that runs the given program with the
+-- arguments it is passed.
+writeProgramWrapper
+  :: FilePath
+  -- ^ path of the script
+  -> FilePath
+  -- ^ program to run
+  -> IO ()
+writeProgramWrapper wrapper prog = do
+  writeFile wrapper $
+    unlines
+      [ "#!/bin/sh"
+      , "exec " ++ shellQuote prog ++ " \"$@\""
+      ]
+  perms <- getPermissions wrapper
+  setPermissions wrapper (setOwnerExecutable True perms)
+
+-- | Quote a string for a POSIX shell.
+shellQuote :: String -> String
+shellQuote s = "'" ++ concatMap (\c -> if c == '\'' then "'\\''" else [c]) s ++ "'"
 
 -- HACK please don't use me
 withEnvFilter :: (String -> Bool) -> TestM a -> TestM a
@@ -488,6 +508,19 @@ planExePath pkg_name cname = do
         BinFile bin_file -> bin_file
   return exePath
 
+-- | Read the 'LocalBuildInfo' of the main library of a package.  Requires
+-- 'withPlan' to have been run so that we can find the dist dir.
+getPlanLocalBuildInfoM
+  :: String {- package name -}
+  -> TestM LocalBuildInfo
+getPlanLocalBuildInfoM pkg_name = do
+  Just plan <- testPlan `fmap` getTestEnv
+  case planDistDir plan (mkPackageName pkg_name) (CLibName LMainLibName) of
+    DistDir dist_dir ->
+      liftIO $ getPersistBuildConfig Nothing (makeSymbolicPath dist_dir)
+    BinFile _ ->
+      error $ "getPlanLocalBuildInfoM: " ++ pkg_name ++ " has no dist dir"
+
 ------------------------------------------------------------------------
 
 -- * Running ghc-pkg
@@ -688,12 +721,13 @@ withRepoNoUpdate repo_dir m = do
   -- TODO: libify this
   let package_cache = testCabalDir env </> "packages"
   liftIO $
-    appendFile (testUserCabalConfigFile env) $
-      unlines
-        [ "repository test-local-repo"
-        , "  url: " ++ repoUri env
-        , "remote-repo-cache: " ++ package_cache
-        ]
+    BSL.appendFile (testUserCabalConfigFile env) $
+      toUTF8LBS $
+        unlines
+          [ "repository test-local-repo"
+          , "  url: " ++ repoUri env
+          , "remote-repo-cache: " ++ package_cache
+          ]
   liftIO $ print $ testUserCabalConfigFile env
   liftIO $ print =<< readFile (testUserCabalConfigFile env)
 
@@ -714,12 +748,14 @@ withRepoNoUpdate repo_dir m = do
                   )
               else ("//" ++)
            )
-          (testRepoDir env)
+          (escapeURIString isAllowedInURI $ testRepoDir env)
 
--- | Given a directory (relative to the 'testCurrentDir') containing
--- a series of directories representing packages, generate an
--- external repository corresponding to all of these packages
-withRepo :: FilePath -> TestM a -> TestM a
+-- | Generate an external repository.
+withRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM a
+  -> TestM a
 withRepo repo_dir m = do
   withRepoNoUpdate repo_dir $ do
     -- Update our local index
@@ -727,16 +763,13 @@ withRepo repo_dir m = do
     cabal "v2-update" ["-z"]
     m
 
--- | Given a directory (relative to the 'testCurrentDir') containing
--- a series of directories representing packages, generate an
--- remote repository corresponding to all of these packages
-withRemoteRepo :: FilePath -> TestM a -> TestM a
-withRemoteRepo repoDir m = do
-  -- we rely on the presence of python3 for a simple http server
-  skipUnless "no python3" =<< isAvailableProgram python3Program
-  -- we rely on hackage-repo-tool to set up the secure repository
-  skipUnless "no hackage-repo-tool" =<< isAvailableProgram hackageRepoToolProgram
-
+-- | Generate a secure repository in 'testRepoDir' with @hackage-repo-tool@.
+createSecureRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM FilePath
+  -- ^ The directory of the repository.
+createSecureRepo repoDir = do
   env <- getTestEnv
 
   let workDir = testRepoDir env
@@ -772,6 +805,60 @@ withRemoteRepo repoDir m = do
   -- 3. Create keys and bootstrap repository
   hackageRepoTool "create-keys" ["--keys", keysDir]
   hackageRepoTool "bootstrap" ["--keys", keysDir, "--repo", workDir]
+
+  return workDir
+
+-- | Generate a secure repository that cabal reads from the file system, with
+-- a @file:@ URL. The path in the URL is percent-encoded. This needs POSIX
+-- paths.
+withSecureFileRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM a
+  -> TestM a
+withSecureFileRepo repoDir m = do
+  -- we rely on hackage-repo-tool to set up the secure repository
+  skipUnless "no hackage-repo-tool" =<< isAvailableProgram hackageRepoToolProgram
+
+  env <- getTestEnv
+  workDir <- createSecureRepo repoDir
+
+  -- Wire it up in .cabal/config
+  let package_cache = testCabalDir env </> "packages"
+  liftIO $ do
+    -- The cache directory of a repository with a file URL has to exist before
+    -- the first update, see #4136.
+    createDirectoryIfMissing True (package_cache </> "repository.localhost")
+    appendFile (testUserCabalConfigFile env) $
+      unlines
+        [ "repository repository.localhost"
+        , "  url: file:" ++ escapeURIString isAllowedInURI workDir
+        , "  secure: True"
+        , "  root-keys:"
+        , "  key-threshold: 0"
+        , "remote-repo-cache: " ++ package_cache
+        ]
+    putStrLn $ testUserCabalConfigFile env
+    putStrLn =<< readFile (testUserCabalConfigFile env)
+
+  withReaderT (\env' -> env'{testHaveRepo = True}) m
+
+-- | Generate a remote repository.
+withRemoteRepo
+  :: FilePath
+  -- ^ A directory of package directories, relative to 'testCurrentDir'.
+  -> TestM a
+  -> TestM a
+withRemoteRepo repoDir m = do
+  -- we rely on the presence of python3 for a simple http server
+  skipUnless "no python3" =<< isAvailableProgram python3Program
+  -- we rely on hackage-repo-tool to set up the secure repository
+  skipUnless "no hackage-repo-tool" =<< isAvailableProgram hackageRepoToolProgram
+
+  env <- getTestEnv
+
+  -- 1-3. Create the tarballs and keys and bootstrap the repository
+  workDir <- createSecureRepo repoDir
 
   -- 4. Wire it up in .cabal/config
   let package_cache = testCabalDir env </> "packages"
@@ -950,7 +1037,7 @@ assertOn isIn NeedleHaystack{..} (txFwd txNeedle -> needle) (txFwd txHaystack . 
                 then "\nin output:\n" ++ txBwd txHaystack output
                 else ""
       else
-        when (needle `isInfixOf` output) $
+        when (needle `isIn` output) $
           assertFailure $
             "unexpected:\n"
               ++ txBwd txNeedle needle
@@ -1323,6 +1410,36 @@ getOpenFilesLimit = liftIO $ do
         _                                     -> return Nothing
 #endif
 
+-- | Run a test action with a given limit on open files. The test's own
+-- process and the processes the action starts run under the limit.
+-- The previous limit is restored however the action finishes.
+--
+-- This is for lowering the limit. It fails the test if the given limit is
+-- higher than the limit the test was started with.
+--
+-- It also fails the test on Windows, which has no such limit to lower. Skip
+-- the test there.
+withOpenFilesLimit :: Integer -> TestM a -> TestM a
+#ifdef mingw32_HOST_OS
+withOpenFilesLimit _ _ =
+    assertFailure "withOpenFilesLimit: Windows has no limit on open files to lower"
+#else
+withOpenFilesLimit limit act = do
+    limits@ResourceLimits { softLimit } <- liftIO $ getResourceLimit ResourceOpenFiles
+    case softLimit of
+        ResourceLimit n | n >= 0 && n < limit ->
+            assertFailure $
+                "withOpenFilesLimit: asked for a limit of " ++ show limit
+                    ++ " open files but the limit is already lower, at " ++ show n
+                    ++ ". This would raise the limit and it is only for lowering it."
+        _ -> return ()
+    let setLimits = liftIO . setResourceLimit ResourceOpenFiles
+    bracket_
+        (setLimits limits { softLimit = ResourceLimit limit })
+        (setLimits limits)
+        act
+#endif
+
 -- | If you want to use a Custom setup with new-build, it needs to
 -- be 1.20 or later.  Ordinarily, Cabal can go off and build a
 -- sufficiently recent Cabal if necessary, but in our test suite,
@@ -1342,6 +1459,59 @@ git' :: String -> [String] -> TestM Result
 git' cmd args = do
   recordHeader ["git", cmd]
   runProgramM gitProgram (cmd : args) Nothing
+
+-- | Make a directory, relative to the current directory of the test, a git
+-- repository with one commit of all the files in it, and return the hash of
+-- that commit. The git commands are not recorded.
+-- See Note [Local source repositories in tests].
+initGitRepo :: FilePath -> TestM String
+initGitRepo dir = recordMode DoNotRecord $ withDirectory dir $ do
+  git "init" []
+  git "config" ["user.email", "testsuite@example.invalid"]
+  git "config" ["user.name", "Cabal Testsuite"]
+  -- The commit is throwaway, and a developer's global config may well turn
+  -- signing on, which would need a key that is not available here.
+  git "config" ["commit.gpgsign", "false"]
+  git "add" ["."]
+  git "commit" ["-m", "Initial commit"]
+  result <- git' "rev-parse" ["HEAD"]
+  case lines (resultOutput result) of
+    (commit : _) -> pure commit
+    [] -> error "git rev-parse HEAD produced no output"
+
+-- | An absolute path in its @file://@ form.
+-- See Note [Local source repositories in tests].
+fileUri :: FilePath -> String
+fileUri path = "file://" ++ root ++ map toPosixSeparator path
+  where
+    root = if isWindows then "/" else ""
+    toPosixSeparator c
+      | c == Windows.pathSeparator = Posix.pathSeparator
+      | otherwise = c
+
+{- Note [Local source repositories in tests]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+A test that takes a package from a @source-repository-package@ can make the
+repository itself, so that it needs no network. 'initGitRepo' turns a directory
+of the test into a git repository with one commit and returns that commit, for
+the stanza's @tag@, and 'fileUri' turns the directory's absolute path into the
+stanza's @location@:
+
+> commit <- initGitRepo "dep"
+> env <- getTestEnv
+> writeSourceFile "cabal.project" $
+>   unlines
+>     [ "packages: ."
+>     , "source-repository-package"
+>     , "  type: git"
+>     , "  location: " ++ fileUri (testCurrentDir env </> "dep")
+>     , "  tag: " ++ commit
+>     ]
+
+The location is a @file://@ URI rather than a plain path because git ignores
+@--depth@ when it clones from a plain path: with a URI the checkout is shallow,
+as it is from a remote repository.
+-}
 
 gcc :: [String] -> TestM ()
 gcc args = void $ gcc' args
@@ -1429,11 +1599,7 @@ copySourceFileTo src dest = do
 -- function creates a directory immediately under the current drive on Windows.
 -- The directory must be passed to new- commands with --store-dir.
 withShorterPathForNewBuildStore :: TestM a -> TestM a
-withShorterPathForNewBuildStore test =
-  withTestDir
-    (mkVerbosity defaultVerbosityHandles normal)
-    "cabal-test-store"
-    (`withStoreDir` test)
+withShorterPathForNewBuildStore = withStoreDir
 
 -- | Find where a package locates in the store dir. This works only if there is exactly one 1 ghc version
 -- and exactly 1 directory for the given package in the store dir.

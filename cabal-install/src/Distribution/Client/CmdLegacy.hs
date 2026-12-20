@@ -81,7 +81,6 @@ wrapperAction command getCommonFlags =
         setupScriptOptions
         Nothing
         command'
-        getCommonFlags
         (const (return flags))
         (const extraArgs)
         NotInLibrary

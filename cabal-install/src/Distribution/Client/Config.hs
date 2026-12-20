@@ -95,7 +95,9 @@ import Distribution.Client.Types
   , RepoName (..)
   , emptyRemoteRepo
   , isRelaxDeps
+  , normaliseFileNoIndexURI
   , unRepoName
+  , urlDecode
   )
 import Distribution.Client.Types.Credentials
   ( Password (..)
@@ -208,6 +210,7 @@ import Distribution.Simple.Utils
   , writeFileAtomic
   )
 import Distribution.Solver.Types.ConstraintSource
+import Distribution.System (buildOS)
 import Distribution.Utils.Path (getSymbolicPath, unsafeMakeSymbolicPath)
 import Distribution.Verbosity
   ( normal
@@ -229,8 +232,7 @@ import System.Directory
   , renameFile
   )
 import System.FilePath
-  ( normalise
-  , takeDirectory
+  ( takeDirectory
   , (</>)
   )
 import System.IO.Error
@@ -1101,8 +1103,8 @@ writeConfigFile file comments vals = do
 -- overriding.
 commentSavedConfig :: IO SavedConfig
 commentSavedConfig = do
-  userInstallDirs <- defaultInstallDirs defaultCompiler True True
-  globalInstallDirs <- defaultInstallDirs defaultCompiler False True
+  userInstallDirs <- defaultInstallDirs True True
+  globalInstallDirs <- defaultInstallDirs False True
   let conf0 =
         mempty
           { savedGlobalFlags =
@@ -1690,7 +1692,7 @@ postProcessRepo lineno reponameStr repo0 = do
         Left $
           LocalRepo
             reponame
-            (normalise (uriPath uri))
+            (urlDecode $ uriPath $ normaliseFileNoIndexURI buildOS uri)
             (uriFragment uri == "#shared-cache")
     _ -> do
       let repo = repo0{remoteRepoName = reponame}
@@ -1712,6 +1714,11 @@ postProcessRepo lineno reponameStr repo0 = do
 showConfig :: SavedConfig -> String
 showConfig = showConfigWithComments mempty
 
+-- | Render the saved configuration as a config file, with each field preceded
+-- by a comment showing its default. Two fields are left out. The @remote-repo@
+-- field is rendered as a section by 'ppRemoteRepoSection'. The @builddir@
+-- field has no effect in a config file, see
+-- "Distribution.Client.ProjectPlanning#readingTheProjectConfiguration".
 showConfigWithComments :: SavedConfig -> SavedConfig -> String
 showConfigWithComments comment vals =
   Disp.render $
@@ -1776,7 +1783,7 @@ showConfigWithComments comment vals =
       filter
         ( ( `notElem`
               [ "remote-repo" -- rendered as a section (see 'ppRemoteRepoSection')
-              , "builddir" -- no effect in config file (see Note [reading project configuration])
+              , "builddir" -- no effect in config file (see the haddock above)
               ]
           )
             . fieldName

@@ -11,7 +11,6 @@ Flags for gen-bounds:
                                 files (default dist)
  --keep-temp-files            # Keep temporary files.
  --ghc                        # Compile with GHC
- --uhc                        # Compile with UHC
  -w PATH or -wPATH, --with-compiler=PATH
                               # Give the path to a particular compiler
  --with-hc-pkg=PATH           # Give the path to the package tool
@@ -205,8 +204,7 @@ Flags for gen-bounds:
                                 none).
  --force-reinstalls           # Reinstall packages even if they will most
                                 likely break other installed packages.
- --only-dependencies          # Install only the dependencies necessary to
-                                build the given packages
+ --only-dependencies          # Build only the target dependencies
  --dependencies-only          # A synonym for --only-dependencies
  --index-state=STATE          # Use source package index state as it existed
                                 at a previous time. Accepts unix-timestamps

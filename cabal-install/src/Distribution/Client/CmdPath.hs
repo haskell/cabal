@@ -35,9 +35,10 @@ import Distribution.Client.NixStyleOptions
   , nixStyleOptions
   )
 import Distribution.Client.ProjectConfig.Types
-  ( ProjectConfig (..)
-  , ProjectConfigBuildOnly (..)
+  ( ProjectConfigBuildOnly (..)
   , ProjectConfigShared (..)
+  , projectBuildOnlyConfig
+  , projectSharedConfig
   )
 import Distribution.Client.ProjectOrchestration
 import Distribution.Client.ProjectPlanning
@@ -290,13 +291,13 @@ getPathLocation _ baseCtx ConfigPathLogsDir =
 getPathLocation _ baseCtx ConfigPathStoreDir =
   fromFlagOrDefault
     defaultStoreDir
-    (pure <$> projectConfigStoreDir (projectConfigShared (projectConfig baseCtx)))
+    (pure <$> projectConfigStoreDir (projectSharedConfig (projectConfig baseCtx)))
 getPathLocation verbosity baseCtx ConfigPathConfigFile =
-  getConfigFilePath verbosity (projectConfigConfigFile (projectConfigShared (projectConfig baseCtx)))
+  getConfigFilePath verbosity (projectConfigConfigFile (projectSharedConfig (projectConfig baseCtx)))
 getPathLocation _ baseCtx ConfigPathInstallDir =
   fromFlagOrDefault
     defaultInstallPath
-    (pure <$> cinstInstalldir (projectConfigClientInstallFlags $ projectConfigBuildOnly (projectConfig baseCtx)))
+    (pure <$> cinstInstalldir (projectConfigClientInstallFlags $ projectBuildOnlyConfig (projectConfig baseCtx)))
 
 -- ----------------------------------------------------------------------------
 -- Helpers for determining compiler information

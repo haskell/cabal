@@ -10,7 +10,7 @@ import Distribution.Client.IndexUtils.ActiveRepos
   ( ActiveRepos
   )
 import Distribution.Client.IndexUtils.IndexState (TotalIndexState)
-import Distribution.Client.ProjectConfig.Types (MapLast, MapMappend, PackageConfig, ProjectConfig (..), ProjectConfigBuildOnly (..), ProjectConfigProvenance, ProjectConfigShared)
+import Distribution.Client.ProjectConfig.Types (MapLast, MapMappend, PackageConfig, ProjectConfig (..), ProjectConfigBuildOnly (..), ProjectConfigProvenance, ProjectConfigShared, SearchDirs (..))
 import qualified Distribution.Client.ProjectConfig.Types as T
 import Distribution.Client.Targets (UserConstraint)
 import Distribution.Client.Types.AllowNewer (AllowNewer, AllowOlder)
@@ -337,7 +337,7 @@ packageConfigProgramArgs :: Lens' PackageConfig (MapMappend String [String])
 packageConfigProgramArgs f s = fmap (\x -> s{T.packageConfigProgramArgs = x}) (f (T.packageConfigProgramArgs s))
 {-# INLINEABLE packageConfigProgramArgs #-}
 
-packageConfigProgramPathExtra :: Lens' PackageConfig (NubList FilePath)
+packageConfigProgramPathExtra :: Lens' PackageConfig (SearchDirs (NubList FilePath))
 packageConfigProgramPathExtra f s = fmap (\x -> s{T.packageConfigProgramPathExtra = x}) (f (T.packageConfigProgramPathExtra s))
 {-# INLINEABLE packageConfigProgramPathExtra #-}
 
@@ -409,19 +409,19 @@ packageConfigProgSuffix :: Lens' PackageConfig (Flag PathTemplate)
 packageConfigProgSuffix f s = fmap (\x -> s{T.packageConfigProgSuffix = x}) (f (T.packageConfigProgSuffix s))
 {-# INLINEABLE packageConfigProgSuffix #-}
 
-packageConfigExtraLibDirs :: Lens' PackageConfig [FilePath]
+packageConfigExtraLibDirs :: Lens' PackageConfig (SearchDirs [FilePath])
 packageConfigExtraLibDirs f s = fmap (\x -> s{T.packageConfigExtraLibDirs = x}) (f (T.packageConfigExtraLibDirs s))
 {-# INLINEABLE packageConfigExtraLibDirs #-}
 
-packageConfigExtraLibDirsStatic :: Lens' PackageConfig [FilePath]
+packageConfigExtraLibDirsStatic :: Lens' PackageConfig (SearchDirs [FilePath])
 packageConfigExtraLibDirsStatic f s = fmap (\x -> s{T.packageConfigExtraLibDirsStatic = x}) (f (T.packageConfigExtraLibDirsStatic s))
 {-# INLINEABLE packageConfigExtraLibDirsStatic #-}
 
-packageConfigExtraFrameworkDirs :: Lens' PackageConfig [FilePath]
+packageConfigExtraFrameworkDirs :: Lens' PackageConfig (SearchDirs [FilePath])
 packageConfigExtraFrameworkDirs f s = fmap (\x -> s{T.packageConfigExtraFrameworkDirs = x}) (f (T.packageConfigExtraFrameworkDirs s))
 {-# INLINEABLE packageConfigExtraFrameworkDirs #-}
 
-packageConfigExtraIncludeDirs :: Lens' PackageConfig [FilePath]
+packageConfigExtraIncludeDirs :: Lens' PackageConfig (SearchDirs [FilePath])
 packageConfigExtraIncludeDirs f s = fmap (\x -> s{T.packageConfigExtraIncludeDirs = x}) (f (T.packageConfigExtraIncludeDirs s))
 {-# INLINEABLE packageConfigExtraIncludeDirs #-}
 
@@ -584,3 +584,8 @@ packageConfigTestTestOptions f s = fmap (\x -> s{T.packageConfigTestTestOptions 
 packageConfigBenchmarkOptions :: Lens' PackageConfig [PathTemplate]
 packageConfigBenchmarkOptions f s = fmap (\x -> s{T.packageConfigBenchmarkOptions = x}) (f (T.packageConfigBenchmarkOptions s))
 {-# INLINEABLE packageConfigBenchmarkOptions #-}
+
+-- | The directories of a 'SearchDirs'.
+searchDirs :: Lens' (SearchDirs dirs) dirs
+searchDirs f (SearchDirs dirs) = fmap SearchDirs (f dirs)
+{-# INLINEABLE searchDirs #-}
