@@ -70,6 +70,7 @@ import Control.Monad.Reader
 
 import Data.List.NonEmpty (fromList)
 
+import qualified Data.ByteString as BS
 import qualified Data.IORef
 import Distribution.CabalSpecVersion
 import Distribution.Client.Utils as P
@@ -371,7 +372,13 @@ newSessionState = SessionState{lastChosenLanguage = Nothing}
 
 instance Interactive PromptIO where
   getLine = liftIO P.getLine
-  readFile = liftIO <$> P.readFile
+
+  -- Read strictly so that the file is closed before the next one is opened.
+  -- Looking for the modules of a package reads every source file in it, and
+  -- there can be more of them than the limit on open files. Decode as UTF-8
+  -- whatever the locale, replacing any bytes that are not valid UTF-8, so
+  -- that one odd file does not stop the search.
+  readFile = liftIO . fmap P.fromUTF8BS . BS.readFile
   getCurrentDirectory = liftIO P.getCurrentDirectory
   getHomeDirectory = liftIO P.getHomeDirectory
   listDirectory = liftIO <$> P.listDirectory
