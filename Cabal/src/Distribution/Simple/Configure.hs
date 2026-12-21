@@ -65,8 +65,10 @@ module Distribution.Simple.Configure
   , restoreCompilerProgDb
   , compilerToolchainProgramNames
   , computeEffectiveProfiling
+  , buildOptionsFromConfigFlags
   , adjustBuildOptions
   , buildOptionsAdjustmentWarnings
+  , inconsistentBuildOptionsWarnings
   , adjustBuildOptionsAndWarn
   , ccLdOptionsBuildInfo
   , checkForeignDeps
@@ -569,6 +571,8 @@ configureFinal
         opts' <- adjustBuildOptionsAndWarn verbosity comp (LBC.withPrograms lbc0) opts
         return lbc0{LBC.withBuildOptions = opts'}
 
+      mapM_ (warn verbosity) $
+        inconsistentBuildOptionsWarnings pkgDescr0 enabledComps (LBC.withBuildOptions lbc1)
       warnProfLateWithDefaultDetail verbosity cfg pkgDescr0 enabledComps (LBC.withBuildOptions lbc1)
 
       -- Cabal package-wide configure
@@ -799,8 +803,9 @@ computeLocalBuildConfig
 computeLocalBuildConfig verbHandles cfg comp programDb = do
   let common = configCommonFlags cfg
       verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity common)
-  rawBuildOptions <- buildOptionsFromConfigFlags verbosity cfg comp
-  buildOptions <- adjustBuildOptionsAndWarn verbosity comp programDb rawBuildOptions
+  buildOptions <-
+    adjustBuildOptionsAndWarn verbosity comp programDb $
+      buildOptionsFromConfigFlags cfg comp
   return $
     LBC.LocalBuildConfig
       { extraConfigArgs = []
@@ -811,127 +816,129 @@ computeLocalBuildConfig verbHandles cfg comp programDb = do
       , withBuildOptions = buildOptions
       }
 
--- | Compute a default 'LBC.BuildOptions' from 'ConfigFlags', applying
--- compiler-specific defaults but without compiler capability checks
--- (see 'adjustBuildOptionsAndWarn' for that).
+-- | Parse a set of 'BuildOptions' from 'ConfigFlags'.
+--
+-- Does not check that the compiler supports the requested build options; see
+-- 'adjustBuildOptions'.
 buildOptionsFromConfigFlags
-  :: Verbosity
-  -> ConfigFlags
+  :: ConfigFlags
   -> Compiler
-  -> IO LBC.BuildOptions
-buildOptionsFromConfigFlags verbosity cfg comp = do
-  let ghciLibByDefault =
-        case compilerId comp of
-          CompilerId GHC _ ->
-            -- If ghc is non-dynamic, then ghci needs object files,
-            -- so we build one by default.
-            --
-            -- Technically, archive files should be sufficient for ghci,
-            -- but because of GHC bug #8942, it has never been safe to
-            -- rely on them. By the time that bug was fixed, ghci had
-            -- been changed to read shared libraries instead of archive
-            -- files (see next code block).
-            GHC.compilerBuildWay comp `notElem` [DynWay, ProfDynWay]
-          _ -> False
-
-  let sharedLibsByDefault
-        | fromFlag (configDynExe cfg) =
-            -- build a shared library if dynamically-linked
-            -- executables are requested
-            True
-        | otherwise = case compilerId comp of
-            CompilerId GHC _ ->
-              -- if ghc is dynamic, then ghci needs a shared
-              -- library, so we build one by default.
-              GHC.compilerBuildWay comp == DynWay
-            _ -> False
-      withSharedLib_ =
+  -> LBC.BuildOptions
+buildOptionsFromConfigFlags cfg comp =
+  LBC.BuildOptions
+    { withVanillaLib = fromFlag $ configVanillaLib cfg
+    , withSharedLib =
         -- build shared libraries if required by GHC or by the
         -- executable linking mode, but allow the user to force
         -- building only static library archives with
         -- --disable-shared.
         fromFlagOrDefault sharedLibsByDefault $ configSharedLib cfg
-
-      withStaticLib_ =
+    , withStaticLib =
         -- build a static library (all dependent libraries rolled
         -- into a huge .a archive) via GHCs -staticlib flag.
         fromFlagOrDefault False $ configStaticLib cfg
+    , -- See doc/internal/bytecode-libraries.md for the end-to-end story.
+      withBytecodeLib = fromFlagOrDefault False $ configBytecodeLib cfg
+    , withDynExe = fromFlag $ configDynExe cfg
+    , withFullyStaticExe = fromFlag $ configFullyStaticExe cfg
+    , withProfLib = profLib
+    , withProfLibShared = profLibShared
+    , withProfLibDetail =
+        fromFlagOrDefault ProfDetailDefault (configProfDetail cfg <> configProfLibDetail cfg)
+    , withProfExe = profExe
+    , withProfExeDetail =
+        fromFlagOrDefault ProfDetailDefault (configProfDetail cfg)
+    , withOptimization = fromFlag $ configOptimization cfg
+    , withDebugInfo = debugInfo
+    , withGHCiLib = fromFlagOrDefault ghciLibByDefault (configGHCiLib cfg)
+    , splitSections = fromFlagOrDefault False $ configSplitSections cfg
+    , splitObjs = fromFlagOrDefault False $ configSplitObjs cfg
+    , stripExes = fromFlagOrDefault stripByDefault $ configStripExes cfg
+    , stripLibs = fromFlagOrDefault stripByDefault $ configStripLibs cfg
+    , -- TODO: Should we also enforce something here on that --coverage-for cannot
+      -- include indefinite components or instantiations?
+      exeCoverage = fromFlagOrDefault False (configCoverage cfg)
+    , libCoverage = fromFlagOrDefault False (configCoverage cfg <> configLibCoverage cfg)
+    , relocatable = fromFlagOrDefault False $ configRelocatable cfg
+    , programPrefix = flagToMaybe $ configProgPrefix cfg
+    , programSuffix = flagToMaybe $ configProgSuffix cfg
+    }
+  where
+    (profLib, profLibShared, profExe) = computeEffectiveProfiling cfg
 
-      -- See doc/internal/bytecode-libraries.md for the end-to-end story.
-      withBytecodeLib_ =
-        fromFlagOrDefault False $ configBytecodeLib cfg
+    debugInfo = fromFlag $ configDebugInfo cfg
 
-      withDynExe_ = fromFlag $ configDynExe cfg
+    -- Stripping would remove the debug info.
+    stripByDefault = debugInfo == NoDebugInfo
 
-      withFullyStaticExe_ = fromFlag $ configFullyStaticExe cfg
+    ghciLibByDefault =
+      case compilerId comp of
+        CompilerId GHC _ ->
+          -- If ghc is non-dynamic, then ghci needs object files,
+          -- so we build one by default.
+          --
+          -- Technically, archive files should be sufficient for ghci,
+          -- but because of GHC bug #8942, it has never been safe to
+          -- rely on them. By the time that bug was fixed, ghci had
+          -- been changed to read shared libraries instead of archive
+          -- files (see next code block).
+          GHC.compilerBuildWay comp `notElem` [DynWay, ProfDynWay]
+        _ -> False
 
-  setProfiling <- configureProfiling verbosity cfg comp
+    sharedLibsByDefault
+      | fromFlag (configDynExe cfg) =
+          -- build a shared library if dynamically-linked
+          -- executables are requested
+          True
+      | otherwise = case compilerId comp of
+          CompilerId GHC _ ->
+            -- if ghc is dynamic, then ghci needs a shared
+            -- library, so we build one by default.
+            GHC.compilerBuildWay comp == DynWay
+          _ -> False
 
-  setCoverage <- configureCoverage verbosity cfg comp
-
-  -- Turn off library and executable stripping when `debug-info` is set
-  -- to anything other than zero.
-  let
-    strip_libexe s f =
-      let defaultStrip = fromFlagOrDefault True (f cfg)
-       in case fromFlag (configDebugInfo cfg) of
-            NoDebugInfo -> return defaultStrip
-            _ -> case f cfg of
-              Flag True -> do
-                warn verbosity $
-                  "Setting debug-info implies "
-                    ++ s
-                    ++ "-stripping: False"
-                return False
-              _ -> return False
-
-  strip_lib <- strip_libexe "library" configStripLibs
-  strip_exe <- strip_libexe "executable" configStripExes
-
-  return $
-    setCoverage . setProfiling $
-      LBC.BuildOptions
-        { withVanillaLib = fromFlag $ configVanillaLib cfg
-        , withSharedLib = withSharedLib_
-        , withStaticLib = withStaticLib_
-        , withBytecodeLib = withBytecodeLib_
-        , withDynExe = withDynExe_
-        , withFullyStaticExe = withFullyStaticExe_
-        , withProfLib = False
-        , withProfLibShared = False
-        , withProfLibDetail = ProfDetailNone
-        , withProfExe = False
-        , withProfExeDetail = ProfDetailNone
-        , withOptimization = fromFlag $ configOptimization cfg
-        , withDebugInfo = fromFlag $ configDebugInfo cfg
-        , withGHCiLib = fromFlagOrDefault ghciLibByDefault (configGHCiLib cfg)
-        , splitSections = fromFlagOrDefault False $ configSplitSections cfg
-        , splitObjs = fromFlagOrDefault False $ configSplitObjs cfg
-        , stripExes = strip_exe
-        , stripLibs = strip_lib
-        , exeCoverage = False
-        , libCoverage = False
-        , relocatable = fromFlagOrDefault False $ configRelocatable cfg
-        , programPrefix = flagToMaybe $ configProgPrefix cfg
-        , programSuffix = flagToMaybe $ configProgSuffix cfg
-        }
-
--- | Adjust 'LBC.BuildOptions' to be compatible with the given 'Compiler' and
--- 'ProgramDb'.
---
--- See also 'adjustBuildOptionsAndWarn', which additionally informs the user
--- of unavailable requested features via warning messages.
+-- | Adjust the requested 'LBC.BuildOptions' to take into account which
+-- options are supported by the given 'Compiler' and 'ProgramDb'.
 adjustBuildOptions :: Compiler -> ProgramDb -> LBC.BuildOptions -> LBC.BuildOptions
 adjustBuildOptions comp programDb opts =
   opts
-    { LBC.splitSections = splitSec
+    { LBC.withSharedLib = LBC.withSharedLib opts && dynamicSupported comp /= Just False
+    , LBC.withProfLib = profLib
+    , LBC.withProfLibShared = LBC.withProfLibShared opts && canProfileShared
+    , LBC.withProfExe = profExe
+    , LBC.withProfLibDetail = profDetail (LBC.withProfLibDetail opts)
+    , LBC.withProfExeDetail = profDetail (LBC.withProfExeDetail opts)
+    , LBC.withDynExe = dynExe
+    , LBC.splitSections = splitSec
     , LBC.splitObjs = splitObj
     , LBC.withGHCiLib = ghciLib
     , LBC.withBytecodeLib = bytecodeLib
+    , LBC.stripExes = LBC.stripExes opts && not hasDebugInfo
+    , LBC.stripLibs = LBC.stripLibs opts && not hasDebugInfo
     , LBC.exeCoverage = exeCov
     , LBC.libCoverage = libCov
     }
   where
+    canProfileStatic = canBuildStaticProfiling comp
+    canProfileShared = canBuildSharedProfiling comp
+    canProfile = canProfileStatic || canProfileShared
+
+    -- Without profiled shared libraries, fall back to static profiled ones.
+    profLib =
+      canProfileStatic
+        && (LBC.withProfLib opts || (LBC.withProfLibShared opts && not canProfileShared))
+    profExe = LBC.withProfExe opts && canProfile
+    -- Likewise, link profiled executables statically.
+    dynExe = LBC.withDynExe opts && (canProfileShared || not profExe)
+
+    profDetail detail
+      | not canProfile = ProfDetailNone
+      | ProfDetailOther _ <- detail = ProfDetailDefault
+      | otherwise = detail
+
+    -- Stripping would remove the debug info.
+    hasDebugInfo = LBC.withDebugInfo opts /= NoDebugInfo
+
     splitSec
       | not (LBC.splitSections opts) = False
       | GHC <- compilerFlavor comp
@@ -1028,8 +1035,18 @@ warnProfLateWithDefaultDetail verbosity cfg pkgDescr enabledComps opts =
               && LBC.withProfLibDetail opts == ProfDetailDefault
            )
 
--- | Warnings to emit after downgrading 'LBC.BuildOptions' when the
--- compiler (or another toolchain program) doesn't support a requested feature.
+-- | Whether the compiler can build static profiled objects.
+canBuildStaticProfiling :: Compiler -> Bool
+canBuildStaticProfiling comp =
+  profilingSupported comp && profilingVanillaSupportedOrUnknown comp
+
+-- | Whether the compiler can build shared profiled objects.
+canBuildSharedProfiling :: Compiler -> Bool
+canBuildSharedProfiling comp =
+  profilingSupported comp && profilingDynamicSupportedOrUnknown comp
+
+-- | Warnings to emit after adjusting 'LBC.BuildOptions' with
+-- 'adjustBuildOptions', when a requested feature is not available.
 buildOptionsAdjustmentWarnings
   :: Compiler
   -> LBC.BuildOptions
@@ -1038,37 +1055,72 @@ buildOptionsAdjustmentWarnings
   -- ^ adjusted options (result of 'adjustBuildOptions')
   -> [String]
 buildOptionsAdjustmentWarnings comp opts0 opts1 =
-  [ "This compiler does not support bytecode libraries; ignoring --enable-library-bytecode"
-  | LBC.withBytecodeLib opts0
-  , not (LBC.withBytecodeLib opts1)
+  [ unsupported "shared libraries. Shared libraries will not be built."
+  | dropped LBC.withSharedLib
   ]
+    ++ profilingWarnings
+    ++ [ "Unknown profiling detail level '"
+        ++ other
+        ++ "', using default.\nThe profiling detail levels are: "
+        ++ intercalate ", " [name | (name, _, _) <- knownProfDetailLevels]
+       | canProfile
+       , other <- ordNub [o | ProfDetailOther o <- [LBC.withProfExeDetail opts0, LBC.withProfLibDetail opts0]]
+       ]
+    ++ [ "Setting debug-info implies library-stripping: False"
+       | dropped LBC.stripLibs
+       ]
+    ++ [ "Setting debug-info implies executable-stripping: False"
+       | dropped LBC.stripExes
+       ]
+    ++ [ "This compiler does not support bytecode libraries; ignoring --enable-library-bytecode"
+       | dropped LBC.withBytecodeLib
+       ]
     ++ [ "this compiler does not support --enable-split-sections; ignoring"
-       | LBC.splitSections opts0
-       , not (LBC.splitSections opts1)
+       | dropped LBC.splitSections
        ]
     ++ [ if LBC.splitSections opts1
         then
           "--enable-split-sections and --enable-split-objs are mutually "
             ++ "exclusive; ignoring the latter"
         else "this compiler does not support --enable-split-objs; ignoring"
-       | LBC.splitObjs opts0
-       , not (LBC.splitObjs opts1)
+       | dropped LBC.splitObjs
        ]
     ++ [ "--enable-library-for-ghci is not supported: the linker cannot "
         ++ "merge object files; ignoring..."
-       | LBC.withGHCiLib opts0
-       , not (LBC.withGHCiLib opts1)
+       | dropped LBC.withGHCiLib
        ]
-    ++ [ "The compiler "
-        ++ showCompilerId comp
-        ++ " does not support "
-        ++ "program coverage. Program coverage has been disabled."
-       | LBC.exeCoverage opts0
-       , not (LBC.exeCoverage opts1)
+    ++ [ unsupported "program coverage. Program coverage has been disabled."
+       | dropped LBC.exeCoverage || dropped LBC.libCoverage
        ]
+  where
+    -- Whether an option was requested but is not provided.
+    dropped :: (LBC.BuildOptions -> Bool) -> Bool
+    dropped opt = opt opts0 && not (opt opts1)
 
--- | Like 'adjustBuildOptions', but includes warnings for downgraded
--- build options.
+    unsupported what =
+      "The compiler " ++ showCompilerId comp ++ " does not support " ++ what
+
+    canProfile = canBuildStaticProfiling comp || canBuildSharedProfiling comp
+
+    profilingWarnings
+      | not canProfile =
+          [ unsupported "profiling. Profiling has been disabled."
+          | any dropped [LBC.withProfExe, LBC.withProfLib, LBC.withProfLibShared]
+          ]
+      | otherwise =
+          [ unsupported $
+            "profiling shared objects. Static profiled objects "
+              ++ "will be built."
+          | dropped LBC.withProfLibShared || dropped LBC.withDynExe
+          ]
+            ++ [ unsupported $
+                "static profiled libraries. Static profiled libraries "
+                  ++ "will not be built."
+               | dropped LBC.withProfLib
+               ]
+
+-- | Like 'adjustBuildOptions', but also emits the warnings of
+-- 'buildOptionsAdjustmentWarnings'.
 adjustBuildOptionsAndWarn
   :: Verbosity
   -> Compiler
@@ -1078,27 +1130,65 @@ adjustBuildOptionsAndWarn
 adjustBuildOptionsAndWarn verbosity comp programDb opts0 = do
   let opts1 = adjustBuildOptions comp programDb opts0
   mapM_ (warn verbosity) (buildOptionsAdjustmentWarnings comp opts0 opts1)
-
-  -- Also warn for any inconsistencies found in BuildOptions.
-  when
-    ( LBC.withDynExe opts1
-        && not (LBC.withProfExe opts1)
-        && not (LBC.withSharedLib opts1)
-    )
-    $ warn verbosity
-    $ "Executables will use dynamic linking, but a shared library "
-      ++ "is not being built. Linking will fail if any executables "
-      ++ "depend on the library."
-  when
-    ( LBC.withDynExe opts1
-        && LBC.withProfExe opts1
-        && not (LBC.withProfLibShared opts1)
-    )
-    $ warn verbosity
-    $ "Executables will use profiled dynamic linking, but a profiled shared library "
-      ++ "is not being built. Linking will fail if any executables "
-      ++ "depend on the library."
   return opts1
+
+inconsistentBuildOptionsWarnings
+  :: PackageDescription
+  -> ComponentRequestedSpec
+  -- ^ the components to check
+  -> LBC.BuildOptions
+  -> [String]
+inconsistentBuildOptionsWarnings pkgDescr enabledComps opts =
+  case NEL.nonEmpty affectedComps of
+    Nothing -> []
+    Just comps ->
+      [ problem ++ " Linking will fail for " ++ describe comps ++ "."
+      | problem <- problems
+      ]
+  where
+    problems =
+      [ "Executables will be built with profiling, but library profiling is disabled."
+      | LBC.withProfExe opts
+      , not (LBC.withProfLib opts || LBC.withProfLibShared opts)
+      ]
+        ++ [ "Executables will use dynamic linking, but a shared library is not being built."
+           | LBC.withDynExe opts
+           , not (LBC.withProfExe opts)
+           , not (LBC.withSharedLib opts)
+           ]
+        ++ [ "Executables will use profiled dynamic linking, but a profiled shared "
+            ++ "library is not being built."
+           | LBC.withDynExe opts
+           , LBC.withProfExe opts
+           , not (LBC.withProfLibShared opts)
+           ]
+
+    affectedComps =
+      [ componentName comp
+      | comp <- enabledComponents pkgDescr enabledComps
+      , usesExeBuildOptions (componentName comp)
+      , dependsOnOwnLibrary (componentBuildInfo comp)
+      ]
+
+    -- Build options apply to the whole package, so only libraries of this
+    -- package are built with them; libraries of other packages are built
+    -- with the options of those packages.
+    dependsOnOwnLibrary bi =
+      any ((== packageName pkgDescr) . depPkgName) (targetBuildDepends bi)
+
+    usesExeBuildOptions CExeName{} = True
+    usesExeBuildOptions CTestName{} = True
+    usesExeBuildOptions CBenchName{} = True
+    usesExeBuildOptions CLibName{} = False
+    usesExeBuildOptions CFLibName{} = False
+
+    describe (comp :| []) =
+      showComponentName comp ++ ", which depends on a library of this package"
+    describe comps =
+      intercalate ", " (map showComponentName (NEL.init comps))
+        ++ " and "
+        ++ showComponentName (NEL.last comps)
+        ++ ", which depend on a library of this package"
 
 data PackageInfo = PackageInfo
   { internalPackageSet :: Set LibraryName
@@ -2027,45 +2117,6 @@ selectDependencies
 
     return (externalPkgDeps, promisedPkgDeps)
 
--- | Select and apply coverage settings for the build based on the
--- 'ConfigFlags' and 'Compiler'.
-configureCoverage
-  :: Verbosity
-  -> ConfigFlags
-  -> Compiler
-  -> IO (LBC.BuildOptions -> LBC.BuildOptions)
-configureCoverage verbosity cfg comp = do
-  let tryExeCoverage = fromFlagOrDefault False (configCoverage cfg)
-      tryLibCoverage =
-        fromFlagOrDefault
-          tryExeCoverage
-          (configCoverage cfg <> configLibCoverage cfg)
-  -- TODO: Should we also enforce something here on that --coverage-for cannot
-  -- include indefinite components or instantiations?
-  if coverageSupported comp
-    then do
-      let apply buildOptions =
-            buildOptions
-              { LBC.libCoverage = tryLibCoverage
-              , LBC.exeCoverage = tryExeCoverage
-              }
-      return apply
-    else do
-      let apply buildOptions =
-            buildOptions
-              { LBC.libCoverage = False
-              , LBC.exeCoverage = False
-              }
-      when (tryExeCoverage || tryLibCoverage) $
-        warn
-          verbosity
-          ( "The compiler "
-              ++ showCompilerId comp
-              ++ " does not support "
-              ++ "program coverage. Program coverage has been disabled."
-          )
-      return apply
-
 -- | Compute the effective value of the profiling flags
 -- @--enable-library-profiling@ and @--enable-executable-profiling@
 -- from the specified 'ConfigFlags'.  This may be useful for
@@ -2098,106 +2149,6 @@ computeEffectiveProfiling cfg =
           (tryExeProfiling && dynamicExe)
           (configProfShared cfg)
    in (tryLibProfiling, tryLibProfilingShared, tryExeProfiling)
-
--- | Select and apply profiling settings for the build based on the
--- 'ConfigFlags' and 'Compiler'.
-configureProfiling
-  :: Verbosity
-  -> ConfigFlags
-  -> Compiler
-  -> IO (LBC.BuildOptions -> LBC.BuildOptions)
-configureProfiling verbosity cfg comp = do
-  let (tryLibProfiling, tryLibProfilingShared, tryExeProfiling) = computeEffectiveProfiling cfg
-
-      tryExeProfileLevel =
-        fromFlagOrDefault
-          ProfDetailDefault
-          (configProfDetail cfg)
-      tryLibProfileLevel =
-        fromFlagOrDefault
-          ProfDetailDefault
-          (configProfDetail cfg <> configProfLibDetail cfg)
-
-      checkProfileLevel (ProfDetailOther other) = do
-        warn
-          verbosity
-          ( "Unknown profiling detail level '"
-              ++ other
-              ++ "', using default.\nThe profiling detail levels are: "
-              ++ intercalate
-                ", "
-                [name | (name, _, _) <- knownProfDetailLevels]
-          )
-        return ProfDetailDefault
-      checkProfileLevel other = return other
-
-  applyProfiling <-
-    if profilingSupported comp && (profilingVanillaSupportedOrUnknown comp || profilingDynamicSupportedOrUnknown comp)
-      then do
-        exeLevel <- checkProfileLevel tryExeProfileLevel
-        libLevel <- checkProfileLevel tryLibProfileLevel
-        let apply buildOptions =
-              buildOptions
-                { LBC.withProfLib = tryLibProfiling
-                , LBC.withProfLibDetail = libLevel
-                , LBC.withProfExe = tryExeProfiling
-                , LBC.withProfExeDetail = exeLevel
-                }
-        let compilerSupportsProfilingDynamic = profilingDynamicSupportedOrUnknown comp
-        apply2 <-
-          if compilerSupportsProfilingDynamic
-            then -- Case 1: We support profiled shared libraries so turn on shared profiling
-            -- libraries if the user asked for it.
-            return $ \buildOptions -> apply buildOptions{LBC.withProfLibShared = tryLibProfilingShared}
-            else -- Case 2: Compiler doesn't support profiling shared so turn them off
-            do
-              -- If we wanted to enable profiling shared libraries.. tell the
-              -- user we couldn't.
-              when (profilingVanillaSupportedOrUnknown comp && tryLibProfilingShared) $
-                warn
-                  verbosity
-                  ( "The compiler "
-                      ++ showCompilerId comp
-                      ++ " does not support "
-                      ++ "profiling shared objects. Static profiled objects "
-                      ++ "will be built."
-                  )
-              return $ \buildOptions ->
-                let original_options = apply buildOptions
-                 in original_options
-                      { LBC.withProfLibShared = False
-                      , LBC.withProfLib = profilingVanillaSupportedOrUnknown comp && (tryLibProfilingShared || LBC.withProfLib original_options)
-                      , LBC.withDynExe = if LBC.withProfExe original_options then False else LBC.withDynExe original_options
-                      }
-
-        when (tryExeProfiling && not (tryLibProfiling || tryLibProfilingShared)) $ do
-          warn
-            verbosity
-            ( "Executables will be built with profiling, but library "
-                ++ "profiling is disabled. Linking will fail if any executables "
-                ++ "depend on the library."
-            )
-        return apply2
-      else do
-        let apply buildOptions =
-              buildOptions
-                { LBC.withProfLib = False
-                , LBC.withProfLibShared = False
-                , LBC.withProfLibDetail = ProfDetailNone
-                , LBC.withProfExe = False
-                , LBC.withProfExeDetail = ProfDetailNone
-                }
-        when (tryExeProfiling || tryLibProfiling) $
-          warn
-            verbosity
-            ( "The compiler "
-                ++ showCompilerId comp
-                ++ " does not support "
-                ++ "profiling. Profiling has been disabled."
-            )
-        return apply
-
-  return applyProfiling
 
 -- -----------------------------------------------------------------------------
 -- Configuring package dependencies

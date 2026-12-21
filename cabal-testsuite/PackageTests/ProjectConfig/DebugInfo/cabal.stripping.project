@@ -1,0 +1,5 @@
+packages: .
+package debug-info
+  debug-info: 2
+  executable-stripping: True
+  library-stripping: True

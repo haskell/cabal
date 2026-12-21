@@ -222,7 +222,7 @@ import qualified Distribution.Solver.Types.ComponentDeps as CD
 import qualified Distribution.Compat.Graph as Graph
 
 import Control.Exception (assert)
-import Control.Monad (mapM_, sequence)
+import Control.Monad (sequence)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State as State (State, execState, runState, state)
 import qualified Data.Binary as Binary
@@ -1751,7 +1751,8 @@ elaborateInstallPlan
           f _ = Nothing
 
       elaboratedInstallPlan :: LogProgress ElaboratedInstallPlan
-      elaboratedInstallPlan =
+      elaboratedInstallPlan = do
+        buildOptionsWarnings
         flip InstallPlan.fromSolverInstallPlanWithProgress solverPlan $ \mapDep planpkg ->
           case planpkg of
             SolverInstallPlan.PreExisting pkg ->
@@ -1793,17 +1794,15 @@ elaborateInstallPlan
                 (map fst src_comps)
             let whyNotPerComp = why_not_per_component src_comps
             case NE.nonEmpty whyNotPerComp of
-              Nothing -> do
-                elaborationWarnings
-                return comps
+              Nothing -> return comps
               Just notPerCompReasons -> do
                 checkPerPackageOk comps notPerCompReasons
-                pkgComp <-
-                  elaborateSolverToPackage
-                    notPerCompReasons
-                    spkg
-                    g
-                    (comps ++ maybeToList setupComponent)
+                let pkgComp =
+                      elaborateSolverToPackage
+                        notPerCompReasons
+                        spkg
+                        g
+                        (comps ++ maybeToList setupComponent)
                 return [pkgComp]
           Left cns ->
             dieProgress $
@@ -1870,7 +1869,7 @@ elaborateInstallPlan
                   <+> fsep (punctuate comma $ map (text . whyNotPerComponent) $ toList reasons)
           -- TODO: Maybe exclude Backpack too
 
-          (elab0, elaborationWarnings) = elaborateSolverToCommon spkg
+          elab0 = elaborateSolverToCommon spkg
           pkgid = elabPkgSourceId elab0
           pd = elabPkgDescription elab0
 
@@ -2164,7 +2163,7 @@ elaborateInstallPlan
         -> SolverPackage UnresolvedPkgLoc
         -> ComponentsGraph
         -> [ElaboratedConfiguredPackage]
-        -> LogProgress ElaboratedConfiguredPackage
+        -> ElaboratedConfiguredPackage
       elaborateSolverToPackage
         pkgWhyNotPerComponent
         pkg@( SolverPackage
@@ -2175,15 +2174,13 @@ elaborateInstallPlan
                 _exe_deps0
               )
         compGraph
-        comps = do
+        comps =
           -- Knot tying: the final elab includes the
           -- pkgInstalledId, which is calculated by hashing many
           -- of the other fields of the elaboratedPackage.
-          elaborationWarnings
-          return elab
+          elab
           where
-            (elab0@ElaboratedConfiguredPackage{..}, elaborationWarnings) =
-              elaborateSolverToCommon pkg
+            elab0@ElaboratedConfiguredPackage{..} = elaborateSolverToCommon pkg
 
             elab1 =
               elab0
@@ -2270,7 +2267,7 @@ elaborateInstallPlan
 
       elaborateSolverToCommon
         :: SolverPackage UnresolvedPkgLoc
-        -> (ElaboratedConfiguredPackage, LogProgress ())
+        -> ElaboratedConfiguredPackage
       elaborateSolverToCommon
         pkg@( SolverPackage
                 (SourcePackage pkgid gdesc srcloc descOverride)
@@ -2279,17 +2276,9 @@ elaborateInstallPlan
                 deps0
                 _exe_deps0
               ) =
-          (elaboratedPackage, wayWarnings pkgid >> buildOptionsAdjustmentWarnings)
+          elaboratedPackage
           where
             elaboratedPackage = ElaboratedConfiguredPackage{..}
-
-            buildOptionsAdjustmentWarnings :: LogProgress ()
-            buildOptionsAdjustmentWarnings =
-              mapM_ (warnProgress . text) $
-                Cabal.buildOptionsAdjustmentWarnings
-                  compiler
-                  elabBuildOptionsRaw
-                  elabBuildOptions
 
             -- These get filled in later
             elabUnitId = error "elaborateSolverToCommon: elabUnitId"
@@ -2393,57 +2382,10 @@ elaborateInstallPlan
 
             elabPkgDescriptionOverride = descOverride
 
-            -- Raw build options derived from per-package config.
-            -- This is the cabal-install equivalent of Cabal's 'buildOptionsFromConfigFlags',
-            -- except we have more information to go on than just ConfigFlags.
-            --
-            -- Options that depend on compiler and toolchain capabilities are
-            -- passed through 'Cabal.adjustBuildOptions', so that
-            -- 'elabBuildOptions' accurately reflects what will actually be built.
-            elabBuildOptionsRaw =
-              LBC.BuildOptions
-                { withVanillaLib = perPkgOptionFlag True pkgid packageConfigVanillaLib -- TODO: [required feature]: also needs to be handled recursively
-                , withSharedLib = canBuildSharedLibs && pkgid `Set.member` pkgsUseSharedLibrary
-                , withStaticLib = perPkgOptionFlag False pkgid packageConfigStaticLib
-                , withDynExe =
-                    perPkgOptionFlag False pkgid packageConfigDynExe
-                      -- We can't produce a dynamic executable if the user
-                      -- wants to enable executable profiling but the
-                      -- compiler doesn't support prof+dyn.
-                      && (okProfDyn || not profExe)
-                , withFullyStaticExe = perPkgOptionFlag False pkgid packageConfigFullyStaticExe
-                , withGHCiLib = perPkgOptionFlag False pkgid packageConfigGHCiLib -- TODO: [required feature] needs to default to enabled on windows still
-                , withProfExe = profExe
-                , withProfLib = canBuildProfilingLibs && pkgid `Set.member` pkgsUseProfilingLibrary
-                , withProfLibShared = canBuildProfilingSharedLibs && pkgid `Set.member` pkgsUseProfilingLibraryShared
-                , withBytecodeLib = perPkgOptionFlag False pkgid packageConfigBytecodeLib
-                , exeCoverage = perPkgOptionFlag False pkgid packageConfigCoverage
-                , libCoverage = perPkgOptionFlag False pkgid packageConfigCoverage
-                , withOptimization = perPkgOptionFlag NormalOptimisation pkgid packageConfigOptimization
-                , splitObjs = perPkgOptionFlag False pkgid packageConfigSplitObjs
-                , splitSections = perPkgOptionFlag False pkgid packageConfigSplitSections
-                , stripLibs = perPkgOptionFlag False pkgid packageConfigStripLibs
-                , stripExes = perPkgOptionFlag False pkgid packageConfigStripExes
-                , withDebugInfo = perPkgOptionFlag NoDebugInfo pkgid packageConfigDebugInfo
-                , relocatable = perPkgOptionFlag False pkgid packageConfigRelocatable
-                , withProfLibDetail = elabProfLibDetail
-                , withProfExeDetail = elabProfExeDetail
-                , programPrefix = elabProgPrefix
-                , programSuffix = elabProgSuffix
-                }
-            okProfDyn = profilingDynamicSupportedOrUnknown compiler
-            profExe = perPkgOptionFlag False pkgid packageConfigProf
-
-            elabBuildOptions = Cabal.adjustBuildOptions compiler compilerProgDb elabBuildOptionsRaw
-
-            ( elabProfExeDetail
-              , elabProfLibDetail
-              ) =
-                perPkgOptionLibExeFlag
-                  ProfDetailDefault
-                  pkgid
-                  packageConfigProfDetail
-                  packageConfigProfLibDetail
+            -- The build options that will actually be used, as opposed to those
+            -- that were requested. These are recorded in the package hash, and
+            -- are passed to configure (in-library or using an external Setup).
+            elabBuildOptions = adjustBuildOptions (requestedBuildOptions pkgid)
 
             elabDumpBuildInfo = perPkgOptionFlag NoDumpBuildInfo pkgid packageConfigDumpBuildInfo
 
@@ -2528,6 +2470,74 @@ elaborateInstallPlan
             elabTestTestOptions = perPkgOptionList pkgid packageConfigTestTestOptions
 
             elabBenchmarkOptions = perPkgOptionList pkgid packageConfigBenchmarkOptions
+
+      requestedBuildOptions :: PackageId -> LBC.BuildOptions
+      requestedBuildOptions pkgid =
+        LBC.BuildOptions
+          { withVanillaLib = perPkgOptionFlag True pkgid packageConfigVanillaLib -- TODO: [required feature]: also needs to be handled recursively
+          , withSharedLib = pkgid `Set.member` pkgsUseSharedLibrary
+          , withStaticLib = perPkgOptionFlag False pkgid packageConfigStaticLib
+          , withDynExe = perPkgOptionFlag False pkgid packageConfigDynExe
+          , withFullyStaticExe = perPkgOptionFlag False pkgid packageConfigFullyStaticExe
+          , withGHCiLib = perPkgOptionFlag False pkgid packageConfigGHCiLib -- TODO: [required feature] needs to default to enabled on windows still
+          , withProfExe = perPkgOptionFlag False pkgid packageConfigProf
+          , withProfLib = pkgid `Set.member` pkgsUseProfilingLibrary
+          , withProfLibShared = pkgid `Set.member` pkgsUseProfilingLibraryShared
+          , withBytecodeLib = perPkgOptionFlag False pkgid packageConfigBytecodeLib
+          , exeCoverage = perPkgOptionFlag False pkgid packageConfigCoverage
+          , libCoverage = perPkgOptionFlag False pkgid packageConfigCoverage
+          , withOptimization = perPkgOptionFlag NormalOptimisation pkgid packageConfigOptimization
+          , splitObjs = perPkgOptionFlag False pkgid packageConfigSplitObjs
+          , splitSections = perPkgOptionFlag False pkgid packageConfigSplitSections
+          , stripLibs = perPkgOptionFlag False pkgid packageConfigStripLibs
+          , stripExes = perPkgOptionFlag False pkgid packageConfigStripExes
+          , withDebugInfo = perPkgOptionFlag NoDebugInfo pkgid packageConfigDebugInfo
+          , relocatable = perPkgOptionFlag False pkgid packageConfigRelocatable
+          , withProfLibDetail = profLibDetail
+          , withProfExeDetail = profExeDetail
+          , programPrefix = perPkgOptionMaybe pkgid packageConfigProgPrefix
+          , programSuffix = perPkgOptionMaybe pkgid packageConfigProgSuffix
+          }
+        where
+          (profExeDetail, profLibDetail) =
+            perPkgOptionLibExeFlag
+              ProfDetailDefault
+              pkgid
+              packageConfigProfDetail
+              packageConfigProfLibDetail
+
+      adjustBuildOptions :: LBC.BuildOptions -> LBC.BuildOptions
+      adjustBuildOptions = Cabal.adjustBuildOptions compiler compilerProgDb
+
+      buildOptionsWarnings :: LogProgress ()
+      buildOptionsWarnings =
+        for_ (Map.toList pkgsByWarning) $ \(msg, pkgids) ->
+          addProgressCtx (affectedPackages (Set.toList pkgids)) $
+            warnProgress (vcat $ map text $ lines msg)
+        where
+          pkgsByWarning :: Map String (Set PackageId)
+          pkgsByWarning =
+            Map.fromListWith
+              (<>)
+              [ (msg, Set.singleton pkgid)
+              | SolverInstallPlan.Configured pkg <- SolverInstallPlan.toList solverPlan
+              , let pkgid = packageId pkg
+                    requested = requestedBuildOptions pkgid
+              , msg <-
+                  Cabal.buildOptionsAdjustmentWarnings
+                    compiler
+                    requested
+                    (adjustBuildOptions requested)
+              ]
+
+          affectedPackages :: [PackageId] -> Disp.Doc
+          affectedPackages [pkgid] = text "In the package" <+> quotes (pretty pkgid)
+          affectedPackages pkgids =
+            text "In the packages"
+              <+> fsep (punctuate comma $ map (quotes . pretty) shown ++ others)
+            where
+              (shown, hidden) = splitAt 5 pkgids
+              others = [text "and" <+> Disp.int (length hidden) <+> text "more" | not (null hidden)]
 
       perPkgOptionFlag :: a -> PackageId -> (PackageConfig -> Flag a) -> a
       perPkgOptionFlag def = fmap (fromFlagOrDefault def) . perPkgOption
@@ -2626,40 +2636,20 @@ elaborateInstallPlan
       -- function of the Compiler or CompilerInfo.
       compilerShouldUseSharedLibByDefault =
         case compilerFlavor compiler of
-          GHC -> GHC.compilerBuildWay compiler == DynWay && canBuildSharedLibs
+          GHC -> GHC.compilerBuildWay compiler == DynWay
           _ -> False
 
       compilerShouldUseProfilingLibByDefault =
         case compilerFlavor compiler of
-          GHC -> GHC.compilerBuildWay compiler == ProfWay && canBuildProfilingLibs
+          GHC -> GHC.compilerBuildWay compiler == ProfWay
           _ -> False
 
       compilerShouldUseProfilingSharedLibByDefault =
         case compilerFlavor compiler of
-          GHC -> GHC.compilerBuildWay compiler == ProfDynWay && canBuildProfilingSharedLibs
+          GHC -> GHC.compilerBuildWay compiler == ProfDynWay
           _ -> False
 
-      -- Returns False if we definitely can't build shared libs
-      canBuildWayLibs predicate = case predicate compiler of
-        Just can_build -> can_build
-        -- If we don't know for certain, just assume we can
-        -- which matches behaviour in previous cabal releases
-        Nothing -> True
-
-      canBuildSharedLibs = canBuildWayLibs dynamicSupported
-      canBuildProfilingLibs = canBuildWayLibs profilingVanillaSupported
-      canBuildProfilingSharedLibs = canBuildWayLibs profilingDynamicSupported
-
-      wayWarnings pkg = do
-        when
-          (needsProfilingLib pkg && not canBuildProfilingLibs)
-          (warnProgress (text "Compiler does not support building p libraries, profiling is disabled"))
-        when
-          (needsSharedLib pkg && not canBuildSharedLibs)
-          (warnProgress (text "Compiler does not support building dyn libraries, dynamic libraries are disabled"))
-        when
-          (needsProfilingLibShared pkg && not canBuildProfilingSharedLibs)
-          (warnProgress (text "Compiler does not support building p_dyn libraries, profiling dynamic libraries are disabled."))
+      canBuildProfilingSharedLibs = profilingDynamicSupportedOrUnknown compiler
 
       pkgsUseProfilingLibrary :: Set PackageId
       pkgsUseProfilingLibrary =
@@ -4192,11 +4182,11 @@ setupHsConfigureFlags
         , configDynExe
         , configFullyStaticExe
         , configGHCiLib
-        , -- configProfExe -- overridden
-        configProfLib
+        , configProfExe
+        , configProfLib
         , configProfShared
-        , -- , configProf -- overridden
-        configProfDetail
+        , configProf
+        , configProfDetail
         , configProfLibDetail
         , configCoverage
         , configLibCoverage
@@ -4208,8 +4198,6 @@ setupHsConfigureFlags
         , configStripLibs
         , configDebugInfo
         } = LBC.buildOptionsConfigFlags elabBuildOptions
-      configProfExe = mempty
-      configProf = toFlag $ LBC.withProfExe elabBuildOptions
 
       configInstantiateWith = Map.toList elabInstantiatedWith
 

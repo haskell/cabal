@@ -2,7 +2,7 @@
 Resolving dependencies...
 Warning:
     This compiler does not support bytecode libraries; ignoring --enable-library-bytecode
-    In the inplace package 'library-bytecode-unsupported-0.1'
+    In the package 'library-bytecode-unsupported-0.1'
 Build profile: -w ghc-<GHCVER> -O1
 In order, the following will be built:
  - library-bytecode-unsupported-0.1 (lib) (first run)
