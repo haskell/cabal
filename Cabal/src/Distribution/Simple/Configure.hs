@@ -2949,16 +2949,21 @@ restoreCompilerProgDb comp progs =
 -- generic error message.
 -- TODO: produce a log file from the compiler errors, if any.
 checkForeignDeps :: PackageDescription -> LocalBuildInfo -> Verbosity -> IO ()
-checkForeignDeps pkg lbi verbosity =
-  ifBuildsWith
-    allHeaders
-    (commonCcArgs ++ makeLdArgs (map Text.unpack allLibs)) -- I'm feeling lucky
-    (return ())
-    ( do
-        missingLibs <- findMissingLibs
-        missingHdr <- findOffendingHdr
-        explainErrors missingHdr (map Text.unpack missingLibs)
-    )
+checkForeignDeps pkg lbi verbosity
+  -- We test that our link options are correct by doing a test link,
+  -- but we only do this if we have some headers and libraries to link against,
+  -- since this can be relatively expensive. See #12729.
+  | null allHeaders && null allLibs = checkDuplicateHeaders
+  | otherwise =
+      ifBuildsWith
+        allHeaders
+        (commonCcArgs ++ makeLdArgs (map Text.unpack allLibs)) -- I'm feeling lucky
+        (return ())
+        ( do
+            missingLibs <- findMissingLibs
+            missingHdr <- findOffendingHdr
+            explainErrors missingHdr (map Text.unpack missingLibs)
+        )
   where
     allHeaders = collectField (fmap getSymbolicPath . includes)
     allLibs =
