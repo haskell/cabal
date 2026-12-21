@@ -7,10 +7,6 @@ module Distribution.Client.CmdListBin
     -- * Internals exposed for testing
   , selectPackageTargets
   , selectComponentTarget
-  , noComponentsProblem
-  , matchesMultipleProblem
-  , multipleTargetsProblem
-  , componentNotRightKindProblem
   ) where
 
 import Distribution.Client.Compat.Prelude
@@ -26,6 +22,13 @@ import Distribution.Client.CmdErrorMessages
   , targetSelectorFilter
   , targetSelectorPluralPkgs
   )
+import Distribution.Client.CmdRun
+  ( RunProblem (..)
+  , RunTargetProblem
+  , multipleTargetsProblem
+  , selectPackageTargets
+  )
+import qualified Distribution.Client.CmdRun as CmdRun
 import Distribution.Client.DistDirLayout (DistDirLayout (..))
 import Distribution.Client.NixStyleOptions
   ( NixStyleFlags (..)
@@ -225,7 +228,7 @@ listbinAction flags args globalFlags = do
         moved_bin_file s = fromMaybe (bin_file' s) (movedExePath selectedComponent distDirLayout elaboratedSharedConfig elab)
 
 -------------------------------------------------------------------------------
--- Target Problem: the very similar to CmdRun
+-- Target selection: the same as CmdRun, plus foreign libraries
 -------------------------------------------------------------------------------
 
 singleComponentOrElse :: IO (UnitId, UnqualComponentName) -> TargetsMap -> IO (UnitId, UnqualComponentName)
@@ -237,128 +240,26 @@ singleComponentOrElse action targetsMap =
     [(unitId, CFLibName component)] -> return (unitId, component)
     _ -> action
 
--- | This defines what a 'TargetSelector' means for the @list-bin@ command.
--- It selects the 'AvailableTarget's that the 'TargetSelector' refers to,
--- or otherwise classifies the problem.
---
--- For the @list-bin@ command we select the exe or flib if there is only one
--- and it's buildable. Fail if there are no or multiple buildable exe components.
-selectPackageTargets
-  :: TargetSelector
-  -> [AvailableTarget k]
-  -> Either ListBinTargetProblem [k]
-selectPackageTargets targetSelector targets
-  -- If there is a single executable component, select that. See #7403
-  | [target] <- targetsExesBuildable =
-      Right [target]
-  -- Otherwise, if there is a single executable-like component left, select that.
-  | [target] <- targetsExeLikesBuildable =
-      Right [target]
-  -- but fail if there are multiple buildable executables.
-  | not (null targetsExeLikesBuildable) =
-      Left (matchesMultipleProblem targetSelector targetsExeLikesBuildable')
-  -- If there are executables but none are buildable then we report those
-  | not (null targetsExeLikes') =
-      Left (TargetProblemNoneEnabled targetSelector targetsExeLikes')
-  -- If there are no executables but some other targets then we report that
-  | not (null targets) =
-      Left (noComponentsProblem targetSelector)
-  -- If there are no targets at all then we report that
-  | otherwise =
-      Left (TargetProblemNoTargets targetSelector)
-  where
-    -- Targets that are precisely executables
-    targetsExes = filterTargetsKind ExeKind targets
-    targetsExesBuildable = selectBuildableTargets targetsExes
-
-    -- Any target that could be executed
-    targetsExeLikes =
-      targetsExes
-        ++ filterTargetsKind TestKind targets
-        ++ filterTargetsKind BenchKind targets
-
-    ( targetsExeLikesBuildable
-      , targetsExeLikesBuildable'
-      ) = selectBuildableTargets' targetsExeLikes
-
-    targetsExeLikes' = forgetTargetsDetail targetsExeLikes
-
 -- | For a 'TargetComponent' 'TargetSelector', check if the component can be
 -- selected.
 --
--- For the @run@ command we just need to check it is a executable-like
--- (an executable, a test, or a benchmark), in addition
--- to the basic checks on being buildable etc.
+-- The @list-bin@ command accepts what @run@ accepts, and foreign libraries.
+-- For a package target, it uses the same 'selectPackageTargets' as @run@.
 selectComponentTarget
   :: SubComponentTarget
   -> AvailableTarget k
-  -> Either ListBinTargetProblem k
-selectComponentTarget subtarget@WholeComponent t =
-  case availableTargetComponentName t of
-    CExeName _ -> component
-    CTestName _ -> component
-    CBenchName _ -> component
-    CFLibName _ -> component
-    _ -> Left (componentNotRightKindProblem pkgid cname)
-  where
-    pkgid = availableTargetPackageId t
-    cname = availableTargetComponentName t
-    component = selectComponentTargetBasic subtarget t
+  -> Either RunTargetProblem k
+selectComponentTarget subtarget@WholeComponent t
+  | CFLibName _ <- availableTargetComponentName t =
+      selectComponentTargetBasic subtarget t
 selectComponentTarget subtarget t =
-  Left
-    ( isSubComponentProblem
-        (availableTargetPackageId t)
-        (availableTargetComponentName t)
-        subtarget
-    )
+  CmdRun.selectComponentTarget subtarget t
 
--- | The various error conditions that can occur when matching a
--- 'TargetSelector' against 'AvailableTarget's for the @run@ command.
-data ListBinProblem
-  = -- | The 'TargetSelector' matches targets but no executables
-    TargetProblemNoRightComps TargetSelector
-  | -- | A single 'TargetSelector' matches multiple targets
-    TargetProblemMatchesMultiple TargetSelector [AvailableTarget ()]
-  | -- | Multiple 'TargetSelector's match multiple targets
-    TargetProblemMultipleTargets TargetsMap
-  | -- | The 'TargetSelector' refers to a component that is not an executable
-    TargetProblemComponentNotRightKind PackageId ComponentName
-  | -- | Asking to run an individual file or module is not supported
-    TargetProblemIsSubComponent PackageId ComponentName SubComponentTarget
-  deriving (Eq, Show)
-
-type ListBinTargetProblem = TargetProblem ListBinProblem
-
-noComponentsProblem :: TargetSelector -> ListBinTargetProblem
-noComponentsProblem = CustomTargetProblem . TargetProblemNoRightComps
-
-matchesMultipleProblem :: TargetSelector -> [AvailableTarget ()] -> ListBinTargetProblem
-matchesMultipleProblem selector targets =
-  CustomTargetProblem $
-    TargetProblemMatchesMultiple selector targets
-
-multipleTargetsProblem :: TargetsMap -> TargetProblem ListBinProblem
-multipleTargetsProblem = CustomTargetProblem . TargetProblemMultipleTargets
-
-componentNotRightKindProblem :: PackageId -> ComponentName -> TargetProblem ListBinProblem
-componentNotRightKindProblem pkgid name =
-  CustomTargetProblem $
-    TargetProblemComponentNotRightKind pkgid name
-
-isSubComponentProblem
-  :: PackageId
-  -> ComponentName
-  -> SubComponentTarget
-  -> TargetProblem ListBinProblem
-isSubComponentProblem pkgid name subcomponent =
-  CustomTargetProblem $
-    TargetProblemIsSubComponent pkgid name subcomponent
-
-reportTargetProblems :: Verbosity -> [ListBinTargetProblem] -> IO a
+reportTargetProblems :: Verbosity -> [RunTargetProblem] -> IO a
 reportTargetProblems verbosity =
   dieWithException verbosity . ListBinTargetException . unlines . map renderListBinTargetProblem
 
-renderListBinTargetProblem :: ListBinTargetProblem -> String
+renderListBinTargetProblem :: RunTargetProblem -> String
 renderListBinTargetProblem (TargetProblemNoTargets targetSelector) =
   case targetSelectorFilter targetSelector of
     Just kind
@@ -372,7 +273,7 @@ renderListBinTargetProblem (TargetProblemNoTargets targetSelector) =
 renderListBinTargetProblem problem =
   renderTargetProblem "list-bin" renderListBinProblem problem
 
-renderListBinProblem :: ListBinProblem -> String
+renderListBinProblem :: RunProblem -> String
 renderListBinProblem (TargetProblemMatchesMultiple targetSelector targets) =
   "The list-bin command is for finding a single binary at once. The target '"
     ++ showTargetSelector targetSelector
@@ -391,7 +292,7 @@ renderListBinProblem (TargetProblemMultipleTargets selectorMap) =
       | ts <- uniqueTargetSelectors selectorMap
       ]
     ++ " refer to different executables."
-renderListBinProblem (TargetProblemComponentNotRightKind pkgid cname) =
+renderListBinProblem (TargetProblemComponentNotExe pkgid cname) =
   "The list-bin command is for finding binaries, but the target '"
     ++ showTargetSelector targetSelector
     ++ "' refers to "
@@ -410,7 +311,7 @@ renderListBinProblem (TargetProblemIsSubComponent pkgid cname subtarget) =
     ++ "."
   where
     targetSelector = TargetComponent pkgid cname subtarget
-renderListBinProblem (TargetProblemNoRightComps targetSelector) =
+renderListBinProblem (TargetProblemNoExes targetSelector) =
   "Cannot list-bin the target '"
     ++ showTargetSelector targetSelector
     ++ "' which refers to "

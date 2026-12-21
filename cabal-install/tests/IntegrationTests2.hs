@@ -1193,7 +1193,7 @@ testTargetProblemsListBin config reportSubCase = do
     CmdListBin.selectComponentTarget
     [
       ( flip
-          CmdListBin.matchesMultipleProblem
+          CmdRun.matchesMultipleProblem
           [ AvailableTarget
               "p-0.1"
               (CExeName "p2")
@@ -1253,7 +1253,7 @@ testTargetProblemsListBin config reportSubCase = do
     config
     CmdListBin.selectPackageTargets
     CmdListBin.selectComponentTarget
-    [ (CmdListBin.noComponentsProblem, mkTargetPackage "p-0.1")
+    [ (CmdRun.noExesProblem, mkTargetPackage "p-0.1")
     ]
 
 testTargetProblemsRun :: ProjectConfig -> (String -> IO ()) -> Assertion

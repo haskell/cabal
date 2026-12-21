@@ -8,11 +8,14 @@ module Distribution.Client.CmdRun
   , handleShebang
   , validScript
 
-    -- * Internals exposed for testing
-  , matchesMultipleProblem
-  , noExesProblem
+    -- * Target selection, shared with @list-bin@
   , selectPackageTargets
   , selectComponentTarget
+  , RunProblem (..)
+  , RunTargetProblem
+  , matchesMultipleProblem
+  , multipleTargetsProblem
+  , noExesProblem
   ) where
 
 import Distribution.Client.Compat.Prelude hiding (toList)
