@@ -231,7 +231,6 @@ import Distribution.Simple.Utils
   , cabalVersion
   , createDirectoryIfMissingVerbose
   , die'
-  , dieNoVerbosity
   , dieNoWrap
   , dieWithException
   , findPackageDesc
@@ -241,6 +240,7 @@ import Distribution.Simple.Utils
   , topHandler
   , tryFindPackageDesc
   , warn
+  , wrapText
   )
 import Distribution.Text
   ( display
@@ -281,6 +281,8 @@ import System.FilePath
   )
 import System.IO
   ( BufferMode (LineBuffering)
+  , hFlush
+  , hPutStr
   , hPutStrLn
   , hSetBuffering
   , stderr
@@ -336,6 +338,19 @@ warnIfAssertionsAreEnabled =
 
     assertionsEnabledMsg =
       "Warning: this is a debug build of cabal-install with assertions enabled."
+
+-- | Lay out the errors in the options of a command for printing.
+--
+-- An error can end with a table of options, as when an abbreviation is
+-- ambiguous and the candidates are listed. The table is laid out as it is
+-- in the help of a command, and its rows begin with a space. Those rows are
+-- kept as they are. The other lines are prose and are wrapped.
+layOutOptionErrors :: String -> String
+layOutOptionErrors = unlines . concatMap layOut . lines
+  where
+    layOut line
+      | null line || " " `isPrefixOf` line = [line]
+      | otherwise = lines (wrapText line)
 
 -- | Core worker, similar to 'defaultMainHelper' in Cabal/Distribution.Simple
 --
@@ -424,7 +439,11 @@ mainWorker args = do
           "This file will be generated with sensible "
             ++ "defaults if you run 'cabal update'."
     printOptionsList = putStr . unlines
-    printErrors errs = dieNoVerbosity $ intercalate "\n" errs
+    printErrors errs = do
+      hFlush stdout
+      pname <- getProgName
+      hPutStr stderr . layOutOptionErrors $ "Error: " ++ pname ++ ": " ++ intercalate "\n" errs
+      exitWith (ExitFailure 1)
     printNumericVersion = putStrLn $ display cabalInstallVersion
     printVersion =
       putStrLn $
