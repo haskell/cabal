@@ -1208,7 +1208,7 @@ renderPureArgs version comp platform args =
             ( \pkg ->
                 [ "--package-name="
                     ++ case argComponentName args of
-                      Flag name -> name
+                      Flag name | not isHoogle -> name
                       _ -> prettyShow (pkgName pkg)
                 , "--package-version=" ++ prettyShow (pkgVersion pkg)
                 ]
@@ -1332,6 +1332,10 @@ renderPureArgs version comp platform args =
     isHyperlinkedSource =
       haddockSupportsHyperlinkedSource
         && fromFlagOrDefault False (argLinkedSource args)
+    -- Haddock names the Hoogle file after --package-name, so when it is asked
+    -- for, the component name (<pkg>:<component>) can't be used: the colon is
+    -- not allowed in file names on Windows nor on Hackage (#10973).
+    isHoogle = Hoogle `elem` fromFlagOrDefault [] (argOutput args)
 
 ---------------------------------------------------------------------------------
 
