@@ -78,12 +78,16 @@ tests =
               , ("tests", [LocalPackages])
               , ("documentation", [LocalPackages])
               , ("dry-run", [])
+              , ("PROG-options", [LocalPackages])
+              , ("PROG-option", [])
+              , ("with-PROG", [])
               ]
            ]
         ++ [ testCase ("shape " ++ name) $ assertEqual "" expected (shape name)
            | (name, expected) <-
               [ ("with-ghc", "with-PROG")
               , ("ghc-options", "PROG-options")
+              , ("ghc-location", "PROG-location")
               , ("with-compiler", "with-compiler")
               , ("test-options", "test-options")
               ]
@@ -152,7 +156,6 @@ footprintTable =
     , []
     ,
       [ "PROG-option"
-      , "PROG-options"
       , "benchmark-option"
       , "configure-option"
       , "test-option"
@@ -162,7 +165,8 @@ footprintTable =
     ( [LocalPackages]
     , [LocalPackages]
     ,
-      [ "benchmark-options"
+      [ "PROG-options"
+      , "benchmark-options"
       , "benchmarks"
       , "build-info"
       , "coverage"
@@ -297,9 +301,12 @@ footprintTable =
   ]
 
 -- | The fields of the project file that are not the name of an option.
+--
+-- The @PROG-location@ field is the @--with-PROG@ option under another name.
 fieldsWithoutOption :: [String]
 fieldsWithoutOption =
-  [ "active-repositories"
+  [ "PROG-location"
+  , "active-repositories"
   , "configure-options"
   , "constraints"
   , "env"
@@ -323,14 +330,18 @@ fieldsWithoutOption =
   , "symlink-bindir"
   ]
 
--- | The options generated for each known program are kept under one name.
--- A name is only changed when what is left of it is the name of a program.
+-- | The options and fields generated for each known program are kept under
+-- one name, with @PROG@ standing for the name of the program. A name is only
+-- changed when what is left of it is the name of a program.
 --
 -- >>> shape "with-ghc"
 -- "with-PROG"
 --
 -- >>> shape "ghc-options"
 -- "PROG-options"
+--
+-- >>> shape "ghc-location"
+-- "PROG-location"
 --
 -- >>> shape "with-compiler"
 -- "with-compiler"
@@ -342,9 +353,10 @@ shape name
   | Just prog <- stripPrefix "with-" name, known prog = "with-PROG"
   | Just prog <- stripSuffix "-options" name, known prog = "PROG-options"
   | Just prog <- stripSuffix "-option" name, known prog = "PROG-option"
+  | Just prog <- stripSuffix "-location" name, known prog = "PROG-location"
   | otherwise = name
   where
-    known = (`elem` map (programName . fst) (knownPrograms defaultProgramDb))
+    known = (`elem` programNames)
     stripSuffix suffix = fmap reverse . stripPrefix (reverse suffix) . reverse
 
 -- | The footprints of the field of this name in a project file. There are
@@ -367,6 +379,11 @@ shape name
 --
 -- >>> fieldFootprints "dry-run"
 -- []
+--
+-- The fields of the known programs are looked up by their 'shape'.
+--
+-- >>> fieldFootprints "PROG-options"
+-- [LocalPackages]
 fieldFootprints :: String -> [Footprint]
 fieldFootprints name = maybe [] Set.toList (Map.lookup name fields)
 
@@ -377,14 +394,18 @@ fields =
     [ (name, Set.singleton d)
     | (d, names) <-
         [ (Shared, known (projectConfigSharedFieldGrammar source))
-        , (LocalPackages, known (packageConfigFieldGrammar []))
+        , (LocalPackages, known (packageConfigFieldGrammar programNames))
         , (BuildOnly, known projectConfigBuildOnlyFieldGrammar)
         ]
     , name <- names
     ]
   where
-    known = map BS.unpack . fieldGrammarKnownFieldList
+    known = map (shape . BS.unpack) . fieldGrammarKnownFieldList
     source = ProjectConfigPath ("cabal.project" NE.:| [])
+
+-- | The names of the known programs. Each has options and fields of its own.
+programNames :: [String]
+programNames = map (programName . fst) (knownPrograms defaultProgramDb)
 
 -- | The footprints of these options when given to a nix-style command.
 -- 'Nothing' is for options that do not parse.
