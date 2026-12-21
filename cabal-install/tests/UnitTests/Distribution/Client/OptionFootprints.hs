@@ -2,8 +2,9 @@
 -- whether the project file has a field of the same name with the same
 -- footprints.
 --
--- The project configuration is made of four records. An option leaves a
--- 'Footprint' on each of these that it sets.
+-- Four fields of the project configuration, 'ProjectConfig', are records of
+-- settings. An option leaves a 'Footprint' on each of these that it sets.
+-- The other fields are not looked at.
 module UnitTests.Distribution.Client.OptionFootprints (tests) where
 
 import Distribution.Client.Compat.Prelude
@@ -97,7 +98,7 @@ tests =
     optionNames = map (shape . optionName) (nixStyleOptions (const []) ParseArgs)
 
 -- | The mark an option leaves on the project configuration, named for the
--- one of its four records that the option sets.
+-- one of its four fields of settings that the option sets.
 data Footprint
   = -- | 'projectConfigShared', the settings of the solver and of the plan.
     Shared
@@ -411,8 +412,8 @@ programNames = map (programName . fst) (knownPrograms defaultProgramDb)
 -- 'Nothing' is for options that do not parse.
 --
 -- The options are parsed to flags, the flags are converted to a project
--- configuration, and each of its four records is compared with the same
--- record when no options are given.
+-- configuration, and each of its four fields of settings is compared with
+-- the same field when no options are given.
 --
 -- >>> footprints ["--jobs=2"]
 -- Just [BuildOnly]
@@ -447,9 +448,9 @@ footprints args = case commandParseArgs runCommand False args of
   CommandReadyToGo (setter, _) -> Just . Set.toList . flagsFootprints $ setter defaultFlags
   _ -> Nothing
 
--- | The footprints of these flags. There is one for each record of the
--- project configuration that differs from what it is for the default flags,
--- after the flags are converted.
+-- | The footprints of these flags. There is one for each of the four fields
+-- of settings of the project configuration that differs from what it is for
+-- the default flags, after the flags are converted.
 flagsFootprints :: NixStyleFlags () -> Set.Set Footprint
 flagsFootprints flags =
   Set.fromList $
