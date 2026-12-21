@@ -16,6 +16,7 @@ import Distribution.Client.CmdErrorMessages
   ( plural
   , renderListCommaAnd
   , renderTargetProblem
+  , renderTargetProblemMatchesMultiple
   , renderTargetProblemNoTargets
   , renderTargetSelector
   , showTargetSelector
@@ -52,7 +53,6 @@ import Distribution.Simple.BuildPaths (dllExtension, exeExtension)
 import Distribution.Simple.Command (CommandUI (..))
 import Distribution.Simple.Utils (dieWithException, withOutputMarker, wrapText)
 import Distribution.System (Platform)
-import Distribution.Types.ComponentName (showComponentName)
 import Distribution.Types.UnitId (UnitId)
 import Distribution.Types.UnqualComponentName (UnqualComponentName)
 import Distribution.Verbosity (silent, verboseStderr, verbosityFlags)
@@ -275,16 +275,11 @@ renderListBinTargetProblem problem =
 
 renderListBinProblem :: RunProblem -> String
 renderListBinProblem (TargetProblemMatchesMultiple targetSelector targets) =
-  "The list-bin command is for finding a single binary at once. The target '"
-    ++ showTargetSelector targetSelector
-    ++ "' refers to "
-    ++ renderTargetSelector targetSelector
-    ++ " which includes "
-    ++ renderListCommaAnd
-      ( (("the " ++) <$> showComponentName) . availableTargetComponentName
-          <$> foldMap (`filterTargetsKind` targets) [ExeKind, TestKind, BenchKind]
-      )
-    ++ "."
+  renderTargetProblemMatchesMultiple
+    "list-bin"
+    "finding a single binary"
+    targetSelector
+    targets
 renderListBinProblem (TargetProblemMultipleTargets selectorMap) =
   "The list-bin command is for finding a single binary at once. The targets "
     ++ renderListCommaAnd

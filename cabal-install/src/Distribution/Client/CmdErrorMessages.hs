@@ -11,7 +11,9 @@ import Distribution.Client.ProjectPlanning
   ( AvailableTarget (..)
   , AvailableTargetStatus (..)
   , CannotPruneDependencies (..)
+  , ComponentTarget (..)
   , TargetRequested (..)
+  , showComponentTarget
   )
 import Distribution.Client.TargetProblem
   ( TargetProblem (..)
@@ -21,6 +23,7 @@ import Distribution.Client.TargetSelector
   ( ComponentKind (..)
   , ComponentKindFilter
   , SubComponentTarget (..)
+  , TargetImplicitCwd (..)
   , TargetSelector (..)
   , componentKind
   , showTargetSelector
@@ -34,6 +37,7 @@ import Distribution.Package
   )
 import Distribution.Simple.Utils
   ( dieWithException
+  , sortNub
   )
 import Distribution.Solver.Types.OptionalStanza
   ( OptionalStanza (..)
@@ -443,6 +447,53 @@ renderTargetProblemNoneEnabled verb targetSelector targets =
 ------------------------------------------------------------
 -- Rendering error messages for TargetProblemNoneEnabled
 --
+
+-- | The @run@ and @list-bin@ commands need a single executable-like
+-- component, so they fail when a target matches several. This renders an
+-- error message for that case, listing the components as fully qualified
+-- targets (as @cabal target@ shows them) that can be passed back.
+renderTargetProblemMatchesMultiple
+  :: String
+  -- ^ The command, e.g. @"run"@
+  -> String
+  -- ^ What the command is for, e.g. @"running a single executable"@
+  -> TargetSelector
+  -> [AvailableTarget ()]
+  -> String
+renderTargetProblemMatchesMultiple verb purpose targetSelector targets =
+  "The "
+    ++ verb
+    ++ " command is for "
+    ++ purpose
+    ++ " at once, but "
+    ++ selected
+    ++ ":\n"
+    ++ unlines (map ("  " ++) candidates)
+    ++ "Name one of them as the target. "
+    ++ "'cabal target' lists all the targets in the project."
+  where
+    selected = case targetSelector of
+      TargetPackage TargetImplicitCwd _ _ ->
+        "no target was given, and there are several candidates in "
+          ++ renderTargetSelector targetSelector
+          ++ " in the current directory"
+      _ ->
+        "the target '"
+          ++ showTargetSelector targetSelector
+          ++ "' refers to "
+          ++ renderTargetSelector targetSelector
+          ++ ", with several candidates"
+    candidates =
+      sortNub
+        [ prettyShow (packageName pkgid)
+          ++ ":"
+          ++ showComponentTarget pkgid (ComponentTarget cname WholeComponent)
+        | AvailableTarget
+            { availableTargetPackageId = pkgid
+            , availableTargetComponentName = cname
+            } <-
+            targets
+        ]
 
 -- | Several commands have a @TargetProblemNoTargets@ problem constructor.
 -- This renders an error message for those cases.

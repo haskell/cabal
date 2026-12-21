@@ -25,8 +25,8 @@ import qualified Data.Set as Set
 import Distribution.Client.CmdErrorMessages
   ( plural
   , renderListCommaAnd
-  , renderListPretty
   , renderTargetProblem
+  , renderTargetProblemMatchesMultiple
   , renderTargetProblemNoTargets
   , renderTargetSelector
   , showTargetSelector
@@ -103,14 +103,10 @@ import Distribution.Simple.Utils
   ( dieWithException
   , info
   , notice
-  , sortNub
   , warn
   , wrapText
   )
 
-import Distribution.Types.ComponentName
-  ( componentNameRaw
-  )
 import qualified Distribution.Types.Executable as PD
   ( buildInfo
   , exeName
@@ -602,19 +598,11 @@ renderRunTargetProblem problem =
 
 renderRunProblem :: RunProblem -> String
 renderRunProblem (TargetProblemMatchesMultiple targetSelector targets) =
-  "The run command is for running a single executable at once. The target '"
-    ++ showTargetSelector targetSelector
-    ++ "' refers to "
-    ++ renderTargetSelector targetSelector
-    ++ " which includes \n"
-    ++ unlines
-      ( (\(label, xs) -> "- " ++ label ++ ": " ++ renderListPretty xs)
-          <$> zip
-            ["executables", "test-suites", "benchmarks"]
-            ( filter (not . null) . map sortNub $
-                (map (componentNameRaw . availableTargetComponentName) . (`filterTargetsKind` targets) <$> [ExeKind, TestKind, BenchKind])
-            )
-      )
+  renderTargetProblemMatchesMultiple
+    "run"
+    "running a single executable"
+    targetSelector
+    targets
 renderRunProblem (TargetProblemMultipleTargets selectorMap) =
   "The run command is for running a single executable at once. The targets "
     ++ renderListCommaAnd
