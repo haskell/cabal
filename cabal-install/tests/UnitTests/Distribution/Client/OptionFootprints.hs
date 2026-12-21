@@ -1,0 +1,500 @@
+-- | The footprints of each option shared by the nix-style commands, and
+-- whether the project file has a field of the same name with the same
+-- footprints.
+--
+-- The project configuration is made of four records. An option leaves a
+-- 'Footprint' on each of these that it sets.
+module UnitTests.Distribution.Client.OptionFootprints (tests) where
+
+import Distribution.Client.Compat.Prelude
+import Prelude ()
+
+import Control.Exception (try)
+import Data.List (stripPrefix)
+import qualified Data.List.NonEmpty as NE
+import qualified Data.Map as Map
+import qualified Data.Set as Set
+
+import Distribution.Client.CmdRun (runCommand)
+import Distribution.Client.GlobalFlags (defaultGlobalFlags)
+import Distribution.Client.NixStyleOptions
+  ( NixStyleFlags
+  , defaultNixStyleFlags
+  , nixStyleOptions
+  )
+import Distribution.Client.ProjectConfig (commandLineFlagsToProjectConfig)
+import Distribution.Client.ProjectConfig.FieldGrammar
+  ( packageConfigFieldGrammar
+  , projectConfigBuildOnlyFieldGrammar
+  , projectConfigSharedFieldGrammar
+  )
+import Distribution.Client.ProjectConfig.Types (ProjectConfig (..))
+import Distribution.FieldGrammar (fieldGrammarKnownFieldList)
+import Distribution.ReadE (runReadE)
+import Distribution.Simple.Command
+  ( CommandParse (..)
+  , OptDescr (..)
+  , OptionField (..)
+  , ShowOrParseArgs (..)
+  , commandParseArgs
+  )
+import Distribution.Simple.Program.Db (defaultProgramDb, knownPrograms)
+import Distribution.Simple.Program.Types (programName)
+import Distribution.Solver.Types.ProjectConfigPath (ProjectConfigPath (..))
+
+import Test.Tasty
+import Test.Tasty.HUnit
+
+import qualified Data.ByteString.Char8 as BS
+
+tests :: [TestTree]
+tests =
+  [ testCase "every shared option has the footprints the table says" $ do
+      found <- parsedFootprints
+      let rows = [(name, maybe [] Set.toList ds, fieldFootprints name) | (name, ds) <- Map.toList found]
+      assertEqual "" (sort [(name, o, f) | (o, f, names) <- footprintTable, name <- names]) rows
+  , testCase "every shared option has a sample value" $ do
+      found <- parsedFootprints
+      assertEqual "" [] [name | (name, Nothing) <- Map.toList found]
+  , testCase "every field of the project file has an option" $
+      assertEqual "" fieldsWithoutOption . filter (`notElem` optionNames) $
+        Map.keys fields
+  , testGroup "examples" $
+      [ testCase (unwords args) $ assertEqual "" expected (footprints args)
+      | (args, expected) <-
+          [ (["--jobs=2"], Just [BuildOnly])
+          , (["--enable-tests"], Just [LocalPackages])
+          , (["--project-file=x.project"], Just [Shared])
+          , (["--enable-documentation"], Just [LocalPackages, AllPackages])
+          , (["--jobs=2", "--enable-tests"], Just [LocalPackages, BuildOnly])
+          , (["--enable-append"], Just [])
+          , ([], Just [])
+          , (["--no-such-option"], Nothing)
+          ]
+      ]
+        ++ [ testCase ("field " ++ name) $ assertEqual "" expected (fieldFootprints name)
+           | (name, expected) <-
+              [ ("jobs", [BuildOnly])
+              , ("tests", [LocalPackages])
+              , ("documentation", [LocalPackages])
+              , ("dry-run", [])
+              ]
+           ]
+        ++ [ testCase ("shape " ++ name) $ assertEqual "" expected (shape name)
+           | (name, expected) <-
+              [ ("with-ghc", "with-PROG")
+              , ("ghc-options", "PROG-options")
+              , ("with-compiler", "with-compiler")
+              , ("test-options", "test-options")
+              ]
+           ]
+  ]
+  where
+    optionNames = map (shape . optionName) (nixStyleOptions (const []) ParseArgs)
+
+-- | The mark an option leaves on the project configuration, named for the
+-- one of its four records that the option sets.
+data Footprint
+  = -- | 'projectConfigShared', the settings of the solver and of the plan.
+    Shared
+  | -- | 'projectConfigLocalPackages', the settings of the local packages.
+    LocalPackages
+  | -- | 'projectConfigAllPackages', the settings of every package.
+    AllPackages
+  | -- | 'projectConfigBuildOnly', the settings of a build that are not part
+    -- of the plan.
+    BuildOnly
+  deriving (Eq, Ord, Show, Enum, Bounded)
+
+-- | The footprints of each shared option when given on the command line,
+-- the footprints of the field of that name in a project file, and the names
+-- of the options that have that pair.
+footprintTable :: [([Footprint], [Footprint], [String])]
+footprintTable =
+  [
+    ( []
+    , []
+    ,
+      [ "append"
+      , "backup"
+      , "force-reinstalls"
+      ]
+    )
+  ,
+    ( [BuildOnly]
+    , []
+    ,
+      [ "dependencies-only"
+      , "dry-run"
+      , "keep-temp-files"
+      , "only-dependencies"
+      , "only-download"
+      ]
+    )
+  ,
+    ( [BuildOnly]
+    , [BuildOnly]
+    ,
+      [ "build-log"
+      , "build-summary"
+      , "build-timings"
+      , "jobs"
+      , "keep-going"
+      , "offline"
+      , "remote-build-reporting"
+      , "report-planning-failure"
+      , "semaphore"
+      , "verbose"
+      ]
+    )
+  ,
+    ( [LocalPackages]
+    , []
+    ,
+      [ "PROG-option"
+      , "PROG-options"
+      , "benchmark-option"
+      , "configure-option"
+      , "test-option"
+      ]
+    )
+  ,
+    ( [LocalPackages]
+    , [LocalPackages]
+    ,
+      [ "benchmark-options"
+      , "benchmarks"
+      , "build-info"
+      , "coverage"
+      , "debug-info"
+      , "executable-dynamic"
+      , "executable-profiling"
+      , "executable-static"
+      , "executable-stripping"
+      , "extra-framework-dirs"
+      , "extra-include-dirs"
+      , "extra-lib-dirs"
+      , "extra-lib-dirs-static"
+      , "flags"
+      , "haddock-all"
+      , "haddock-base-url"
+      , "haddock-benchmarks"
+      , "haddock-contents-location"
+      , "haddock-css"
+      , "haddock-executables"
+      , "haddock-for-hackage"
+      , "haddock-hscolour-css"
+      , "haddock-html-location"
+      , "haddock-output-dir"
+      , "haddock-resources-dir"
+      , "haddock-tests"
+      , "library-bytecode"
+      , "library-coverage"
+      , "library-for-ghci"
+      , "library-profiling"
+      , "library-profiling-detail"
+      , "library-stripping"
+      , "library-vanilla"
+      , "optimization"
+      , "profiling"
+      , "profiling-detail"
+      , "profiling-shared"
+      , "program-prefix"
+      , "program-suffix"
+      , "relocatable"
+      , "run-tests"
+      , "shared"
+      , "split-objs"
+      , "split-sections"
+      , "static"
+      , "test-fail-when-no-test-suites"
+      , "test-keep-tix-files"
+      , "test-log"
+      , "test-machine-log"
+      , "test-options"
+      , "test-show-details"
+      , "test-wrapper"
+      , "tests"
+      ]
+    )
+  ,
+    ( [LocalPackages, AllPackages]
+    , []
+    ,
+      [ "with-PROG"
+      ]
+    )
+  ,
+    ( [LocalPackages, AllPackages]
+    , [LocalPackages]
+    ,
+      [ "documentation"
+      , "extra-prog-path"
+      , "haddock-hoogle"
+      , "haddock-html"
+      , "haddock-hyperlink-source"
+      , "haddock-internal"
+      , "haddock-quickjump"
+      , "haddock-use-unicode"
+      ]
+    )
+  ,
+    ( [Shared]
+    , []
+    ,
+      [ "constraint"
+      , "package-db"
+      , "preference"
+      , "project-file-parser"
+      ]
+    )
+  ,
+    ( [Shared]
+    , [Shared]
+    ,
+      [ "allow-boot-library-installs"
+      , "allow-newer"
+      , "allow-older"
+      , "bindir"
+      , "builddir"
+      , "bytecodelibdir"
+      , "cabal-lib-version"
+      , "compiler"
+      , "count-conflicts"
+      , "datadir"
+      , "datasubdir"
+      , "doc-index-file"
+      , "docdir"
+      , "dynlibdir"
+      , "fine-grained-conflicts"
+      , "haddockdir"
+      , "htmldir"
+      , "ignore-project"
+      , "independent-goals"
+      , "index-state"
+      , "libdir"
+      , "libexecdir"
+      , "libexecsubdir"
+      , "libsubdir"
+      , "max-backjumps"
+      , "minimize-conflict-set"
+      , "per-component"
+      , "prefer-oldest"
+      , "prefer-version"
+      , "prefix"
+      , "project-dir"
+      , "project-file"
+      , "reject-unconstrained-dependencies"
+      , "reorder-goals"
+      , "solver"
+      , "strong-flags"
+      , "sysconfdir"
+      , "with-compiler"
+      , "with-hc-pkg"
+      , "write-ghc-environment-files"
+      ]
+    )
+  ]
+
+-- | The fields of the project file that are not the name of an option.
+fieldsWithoutOption :: [String]
+fieldsWithoutOption =
+  [ "active-repositories"
+  , "configure-options"
+  , "constraints"
+  , "env"
+  , "extra-prog-path-shared-only"
+  , "haddock-foreign-libraries"
+  , "haddock-index-location"
+  , "haddock-keep-temp-files"
+  , "http-transport"
+  , "ignore-expiry"
+  , "install-method"
+  , "installdir"
+  , "lib"
+  , "logs-dir"
+  , "multi-repl"
+  , "overwrite-policy"
+  , "package-dbs"
+  , "package-env"
+  , "preferences"
+  , "remote-repo-cache"
+  , "store-dir"
+  , "symlink-bindir"
+  ]
+
+-- | The options generated for each known program are kept under one name.
+-- A name is only changed when what is left of it is the name of a program.
+--
+-- >>> shape "with-ghc"
+-- "with-PROG"
+--
+-- >>> shape "ghc-options"
+-- "PROG-options"
+--
+-- >>> shape "with-compiler"
+-- "with-compiler"
+--
+-- >>> shape "test-options"
+-- "test-options"
+shape :: String -> String
+shape name
+  | Just prog <- stripPrefix "with-" name, known prog = "with-PROG"
+  | Just prog <- stripSuffix "-options" name, known prog = "PROG-options"
+  | Just prog <- stripSuffix "-option" name, known prog = "PROG-option"
+  | otherwise = name
+  where
+    known = (`elem` map (programName . fst) (knownPrograms defaultProgramDb))
+    stripSuffix suffix = fmap reverse . stripPrefix (reverse suffix) . reverse
+
+-- | The footprints of the field of this name in a project file. There are
+-- none when there is no such field. The names come from the field grammars
+-- of the project file parser.
+--
+-- >>> fieldFootprints "jobs"
+-- [BuildOnly]
+--
+-- >>> fieldFootprints "tests"
+-- [LocalPackages]
+--
+-- The @--enable-documentation@ option sets the local packages and all
+-- packages, but the field is one for the local packages.
+--
+-- >>> fieldFootprints "documentation"
+-- [LocalPackages]
+--
+-- There is no field for @--dry-run@.
+--
+-- >>> fieldFootprints "dry-run"
+-- []
+fieldFootprints :: String -> [Footprint]
+fieldFootprints name = maybe [] Set.toList (Map.lookup name fields)
+
+fields :: Map.Map String (Set.Set Footprint)
+fields =
+  Map.fromListWith
+    Set.union
+    [ (name, Set.singleton d)
+    | (d, names) <-
+        [ (Shared, known (projectConfigSharedFieldGrammar source))
+        , (LocalPackages, known (packageConfigFieldGrammar []))
+        , (BuildOnly, known projectConfigBuildOnlyFieldGrammar)
+        ]
+    , name <- names
+    ]
+  where
+    known = map BS.unpack . fieldGrammarKnownFieldList
+    source = ProjectConfigPath ("cabal.project" NE.:| [])
+
+-- | The footprints of these options when given to a nix-style command.
+-- 'Nothing' is for options that do not parse.
+--
+-- The options are parsed to flags, the flags are converted to a project
+-- configuration, and each of its four records is compared with the same
+-- record when no options are given.
+--
+-- >>> footprints ["--jobs=2"]
+-- Just [BuildOnly]
+--
+-- >>> footprints ["--enable-tests"]
+-- Just [LocalPackages]
+--
+-- >>> footprints ["--project-file=x.project"]
+-- Just [Shared]
+--
+-- An option can leave more than one footprint.
+--
+-- >>> footprints ["--enable-documentation"]
+-- Just [LocalPackages,AllPackages]
+--
+-- >>> footprints ["--jobs=2", "--enable-tests"]
+-- Just [LocalPackages,BuildOnly]
+--
+-- The @--enable-append@ option is taken but leaves no footprint. It is read
+-- from the flags by the configure command and is not converted.
+--
+-- >>> footprints ["--enable-append"]
+-- Just []
+--
+-- >>> footprints []
+-- Just []
+--
+-- >>> footprints ["--no-such-option"]
+-- Nothing
+footprints :: [String] -> Maybe [Footprint]
+footprints args = case commandParseArgs runCommand False args of
+  CommandReadyToGo (setter, _) -> Just . Set.toList . flagsFootprints $ setter defaultFlags
+  _ -> Nothing
+
+-- | The footprints of these flags. There is one for each record of the
+-- project configuration that differs from what it is for the default flags,
+-- after the flags are converted.
+flagsFootprints :: NixStyleFlags () -> Set.Set Footprint
+flagsFootprints flags =
+  Set.fromList $
+    [Shared | projectConfigShared config /= projectConfigShared base]
+      ++ [LocalPackages | projectConfigLocalPackages config /= projectConfigLocalPackages base]
+      ++ [AllPackages | projectConfigAllPackages config /= projectConfigAllPackages base]
+      ++ [BuildOnly | projectConfigBuildOnly config /= projectConfigBuildOnly base]
+  where
+    config = convert flags
+    base = convert defaultFlags
+    convert fs = commandLineFlagsToProjectConfig defaultGlobalFlags fs mempty
+
+defaultFlags :: NixStyleFlags ()
+defaultFlags = defaultNixStyleFlags ()
+
+-- | The footprints of each shared option as the parser has it, trying each
+-- way of giving the option and each sample value it accepts.
+--
+-- 'Nothing' is for an option that could not be tried, as its reader took
+-- none of the sample values or the flags could not be converted after it.
+parsedFootprints :: IO (Map.Map String (Maybe (Set.Set Footprint)))
+parsedFootprints =
+  Map.fromListWith (<>) <$> traverse changed (nixStyleOptions (const []) ParseArgs)
+  where
+    changed (OptionField name descrs) = do
+      found <- catMaybes <$> traverse setterFootprints (concatMap setters descrs)
+      pure (shape name, if null found then Nothing else Just (Set.unions found))
+
+    setterFootprints setter =
+      either (const Nothing :: SomeException -> Maybe a) Just
+        <$> try (evaluate (force' (flagsFootprints (setter defaultFlags))))
+
+    force' ds = length (show ds) `seq` ds
+
+-- | What an option can do to the flags, for each way of giving it and each
+-- sample value its reader accepts.
+setters :: OptDescr flags -> [flags -> flags]
+setters descr = case descr of
+  ReqArg _ _ _ reader _ -> withValues reader
+  OptArg _ _ _ reader def _ -> def : withValues reader
+  ChoiceOpt choices -> [setter | (_, _, setter, _) <- choices]
+  BoolOpt _ _ _ set _ -> [set True, set False]
+  where
+    withValues reader = [setter | value <- sampleValues, Right setter <- [runReadE reader value]]
+
+-- | Values to try for the options that take one. An option accepts the
+-- values that suit it and the rest are passed over.
+sampleValues :: [String]
+sampleValues =
+  [ "a"
+  , "b"
+  , "1"
+  , "2"
+  , "always"
+  , "never"
+  , "foo ==1.0"
+  , "HEAD"
+  , "2020-01-01T00:00:00Z"
+  , "Sig=foo-1.0:Impl"
+  , "copy"
+  , "latest"
+  , "oldest"
+  , "legacy"
+  , "parsec"
+  , "modular"
+  , "none"
+  , "all"
+  , "anonymous"
+  ]
