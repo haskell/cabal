@@ -72,10 +72,13 @@ listbinCommand =
     { commandName = "list-bin"
     , commandSynopsis = "List the path to a single executable."
     , commandUsage = \pname ->
-        "Usage: " ++ pname ++ " list-bin [FLAGS] TARGET\n"
+        "Usage: " ++ pname ++ " list-bin [FLAGS] [TARGET]\n"
     , commandDescription = Just $ \_ ->
         wrapText
-          "List the path to a build product."
+          ( "List the path to a build product.\n\n"
+              ++ "The default is to use the package in the current directory "
+              ++ "if it contains just one executable-like, as for 'cabal run'."
+          )
     , commandNotes = Nothing
     , commandDefaultFlags = defaultNixStyleFlags ()
     , commandOptions = nixStyleOptions (const [])
@@ -88,13 +91,13 @@ listbinCommand =
 listbinAction :: NixStyleFlags () -> [String] -> GlobalFlags -> IO ()
 listbinAction flags args globalFlags = do
   -- fail early if multiple target selectors specified
-  target <- case args of
-    [] -> dieWithException verbosity NoTargetProvided
-    [x] -> return x
-    _ -> dieWithException verbosity OneTargetRequired
+  when (length args > 1) $
+    dieWithException verbosity OneTargetRequired
 
   -- configure and elaborate target selectors
-  withContextAndSelectors verbosity RejectNoTargets (Just ExeKind) flags [target] globalFlags OtherCommand $ \targetCtx ctx targetSelectors -> do
+  -- (with no target, this selects the package in the current directory,
+  -- like 'cabal run')
+  withContextAndSelectors verbosity RejectNoTargets (Just ExeKind) flags args globalFlags OtherCommand $ \targetCtx ctx targetSelectors -> do
     baseCtx <- case targetCtx of
       ProjectContext -> return ctx
       GlobalContext -> return ctx

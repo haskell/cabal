@@ -1,0 +1,9 @@
+# cabal list-bin
+Resolving dependencies...
+Error: [Cabal-7044]
+The list-bin command is for finding a single binary at once. The target '' refers to the package pkg-1.0 which includes the executable 'foo' and the executable 'bar'.
+# cabal list-bin
+Build profile: -w ghc-<GHCVER> -O1
+In order, the following will be built:
+ - pkg-1.0 (exe:bar) (first run)
+<ROOT>/cabal.dist/work/./dist/build/<ARCH>/ghc-<GHCVER>/pkg-1.0/x/bar/build/bar/bar

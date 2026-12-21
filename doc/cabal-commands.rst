@@ -1123,6 +1123,10 @@ complain that the target doesn't resolve to a single binary. In the latter case,
 it will name the binary products contained in the package. These products can
 be used to narrow the search and get an actual path to a particular executable.
 
+Without a target, ``cabal list-bin`` behaves like ``cabal run``: it uses the
+package in the current directory, if that package contains just one
+executable (or, failing that, just one test suite or benchmark).
+
 Example showing a failure to resolve to a single executable.
 
 ::
