@@ -197,6 +197,16 @@ cabal project with the following defaults enabled:
 Manual QA is not expected to find every possible bug, but to really challenge the assumptions of the contributor, and to verify that their own testing
 of their patch is not influenced by their setup or implicit knowledge of the system.
 
+## LLM Policy
+
+If you write your PR using LLMs, you must add the `ai-assisted` label.
+
+Additionally, please edit the pull request to remove verbosity.
+Good documentation, release notes, comments are clear and concise.
+
+We acknowledge the dangers and promises of LLMs, and share the nuanced view
+and many of the practical recommendations that the Haskell community expressed
+in the [GHC Policy on LLM contributions](https://gitlab.haskell.org/ghc/ghc/-/wikis/contributing/AI).
 
 ## Code Style
 
