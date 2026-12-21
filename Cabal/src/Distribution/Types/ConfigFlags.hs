@@ -83,10 +83,9 @@ data PackageConfigFlags = PackageConfigFlags
   , configProgramArgs :: [(String, [String])]
   -- ^ user specified programs args
   , configProgramPathExtra :: NubList FilePath
-  -- ^ Extra program search paths, to search before falling back to @PATH@.
+  -- ^ The --extra-prog-path directories.
   --
-  -- This consists of (B) followed by (E) from Note [Program search paths]
-  -- in "Distribution.Simple.Configure".
+  -- See (E) in Note [Program search paths] in "Distribution.Simple.Configure".
   , configHcFlavor :: Flag CompilerFlavor
   -- ^ The \"flavor\" of the compiler, e.g. GHC.
   , configHcPath :: Flag FilePath
@@ -227,6 +226,12 @@ data ComponentConfigFlags = ComponentConfigFlags
   -- testsuites run with @--enable-coverage@. Notably, this list must exclude
   -- indefinite libraries and instantiations because HPC does not support
   -- backpack (Nov. 2023).
+  , configBuildToolDirs :: NubList FilePath
+  -- ^ The directories of the build tools for the component.
+  --
+  -- See (B) in Note [Program search paths] in "Distribution.Simple.Configure".
+  , configPackageDataDirs :: [(PackageName, FilePath)]
+  -- ^ Data directories of packages the component (transitively) depends on.
   }
   deriving (Eq, Generic, Read, Show)
   deriving (Semigroup, Monoid) via Generically ComponentConfigFlags

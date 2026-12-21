@@ -945,7 +945,7 @@ addInternalBuildTools pwd pkg lbi bi progs =
     $ foldr updateProgram progs internalBuildTools
   where
     internalToolPaths = map (takeDirectory . programPath) internalBuildTools
-    pkgDataDirVar = (pkgPathEnvVar pkg "datadir", Just dataDirPath)
+    pkgDataDirVar = (pkgPathEnvVar (packageName pkg) "datadir", Just dataDirPath)
     internalBuildTools =
       [ (simpleConfiguredProgram toolName' (FoundOnSystem toolLocation))
         { programOverrideEnv = [pkgDataDirVar]

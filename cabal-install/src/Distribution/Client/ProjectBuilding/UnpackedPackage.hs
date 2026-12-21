@@ -362,6 +362,7 @@ buildAndRegisterUnpackedPackage
         flip filterConfigureFlags v
           <$> setupHsConfigureFlags
             (fmap makeSymbolicPath . canonicalizePath)
+            distDirLayout
             plan
             rpkg
             pkgshared

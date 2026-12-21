@@ -1,7 +1,8 @@
 #!/bin/sh
-# Check the environment the configure script runs in.
+# Check the environment the configure script runs in. The script is run once
+# for the whole package, so it does not see the build tools of the components.
 out=$(tool)
-if [ "$out" != build-tool-depends ]; then
+if [ "$out" != scripts-extra ]; then
   echo "configure ran the wrong tool: $out" >&2
   exit 1
 fi

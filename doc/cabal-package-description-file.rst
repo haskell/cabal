@@ -3278,6 +3278,11 @@ will be passed via environment variables:
  - ``CABAL_FLAG_<flag>`` will be set to either ``0`` or ``1`` depending upon
    whether flag ``<flag>`` is enabled. Note that any any non-alpha-numeric
    characters in the flag name are replaced with ``_``.
+ - ``PATH`` will contain the :cfg-field:`extra-prog-path` directories, followed
+   by the ``PATH`` that Cabal was run with. It does not contain the
+   :pkg-field:`build-tool-depends` executables, as these belong to individual
+   components, whereas the ``configure`` script is run once for the whole
+   package.
 
 .. warning::
 

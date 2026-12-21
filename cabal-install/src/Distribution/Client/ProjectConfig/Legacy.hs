@@ -1123,6 +1123,8 @@ convertToLegacyAllPackageConfig
           , configCoverageFor = mempty
           , configIgnoreBuildTools = mempty
           , configBytecodeLib = mempty
+          , configBuildToolDirs = mempty
+          , configPackageDataDirs = mempty
           }
 
       haddockFlags =
@@ -1200,6 +1202,8 @@ convertToLegacyPerPackageConfig PackageConfig{..} =
         , configAllowDependingOnPrivateLibs = mempty
         , configCoverageFor = mempty
         , configIgnoreBuildTools = mempty
+        , configBuildToolDirs = mempty
+        , configPackageDataDirs = mempty
         }
 
     installFlags =

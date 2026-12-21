@@ -77,6 +77,8 @@ module Distribution.Simple.Setup.Config
       , configAllowDependingOnPrivateLibs
       , configCoverageFor
       , configIgnoreBuildTools
+      , configBuildToolDirs
+      , configPackageDataDirs
       , ConfigCommonFlags
       , configVerbosity
       , configDistPref
@@ -258,6 +260,10 @@ pattern ConfigFlags
   -- ^ 'Distribution.Types.ConfigFlags.configCoverageFor'
   -> Flag Bool
   -- ^ 'Distribution.Types.ConfigFlags.configIgnoreBuildTools'
+  -> NubList FilePath
+  -- ^ 'Distribution.Types.ConfigFlags.configBuildToolDirs'
+  -> [(PackageName, FilePath)]
+  -- ^ 'Distribution.Types.ConfigFlags.configPackageDataDirs'
   -> ConfigFlags
 pattern ConfigFlags
   { configCommonFlags
@@ -318,6 +324,8 @@ pattern ConfigFlags
   , configAllowDependingOnPrivateLibs
   , configCoverageFor
   , configIgnoreBuildTools
+  , configBuildToolDirs
+  , configPackageDataDirs
   } =
   CF.NewConfigFlags
     { CF.commonFlags = configCommonFlags
@@ -383,6 +391,8 @@ pattern ConfigFlags
         , CF.configPromisedDependencies = configPromisedDependencies
         , CF.configInstantiateWith = configInstantiateWith
         , CF.configCoverageFor = configCoverageFor
+        , CF.configBuildToolDirs = configBuildToolDirs
+        , CF.configPackageDataDirs = configPackageDataDirs
         }
     }
 
@@ -963,6 +973,27 @@ configureOptions showOrParseArgs =
           configIgnoreBuildTools
           (\v flags -> flags{configIgnoreBuildTools = v})
           trueArg
+       , option
+          ""
+          ["build-tool-dirs"]
+          "The search directory to use for the 'build-tool-depends' of a component"
+          configBuildToolDirs
+          (\v flags -> flags{configBuildToolDirs = v})
+          (reqArg' "PATH" (\x -> toNubList [x]) fromNubList)
+       , option
+          ""
+          ["package-datadir"]
+          "The data directory to use for the given package"
+          configPackageDataDirs
+          (\v flags -> flags{configPackageDataDirs = v})
+          ( reqArg
+              "PKG=DIR"
+              ( parsecToReadE
+                  (const "expected PKG=DIR")
+                  (fmap (: []) ((,) <$> parsec <* P.char '=' <*> P.munch (const True)))
+              )
+              (map (\(pkgName, dir) -> prettyShow pkgName ++ "=" ++ dir))
+          )
        ]
   where
     liftInstallDirs =

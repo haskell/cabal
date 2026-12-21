@@ -549,6 +549,8 @@ instance Semigroup SavedConfig where
           , configCoverageFor = combine configCoverageFor
           , configIgnoreBuildTools = combine configIgnoreBuildTools
           , configBytecodeLib = combine configBytecodeLib
+          , configBuildToolDirs = lastNonEmptyNL configBuildToolDirs
+          , configPackageDataDirs = lastNonEmpty configPackageDataDirs
           }
         where
           combine = combine' savedConfigureFlags

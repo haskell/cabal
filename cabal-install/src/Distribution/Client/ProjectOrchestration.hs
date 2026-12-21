@@ -1090,6 +1090,7 @@ printPlan
     { buildSettings = BuildTimeSettings{buildSettingDryRun, buildSettingKeepTempFiles}
     , projectConfig
     , currentCommand
+    , distDirLayout
     }
   ProjectBuildContext
     { elaboratedPlanToExecute = elaboratedPlan
@@ -1189,6 +1190,7 @@ printPlan
               runIdentity
                 ( setupHsConfigureFlags
                     (\_ -> return (error "unused"))
+                    distDirLayout
                     elaboratedPlan
                     (ReadyPackage elab)
                     elaboratedShared

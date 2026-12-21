@@ -799,9 +799,9 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
                SBenchPhase    -> ()
     LibraryMethod (InLibraryConfigureArgs elabSharedConfig elabReadyPkg ipiTVar) -> do
       -- Start from the project-level compiler ProgramDb with the default
-      -- program search path; 'mkProgramDb' below prepends the search
-      -- directories of the package. See (2) in Note [Constructing the ProgramDb].
-      baseProgDb <- setupProgramDb verbosity options []
+      -- program search path; 'mkProgramDb' below prepends the extra-prog-path
+      -- of the package. See (2) in Note [Constructing the ProgramDb].
+      let baseProgDb = setProgramSearchPath defaultProgramSearchPath (useProgramDb options)
       setupProgDb <-
         -- Restore the unconfigured programs (see (1) in
         -- Note [Constructing the ProgramDb]), and apply the per-package
@@ -895,14 +895,14 @@ things:
             (e.g. a location for the program) leads to another program (see
             'reuseConfiguredPrograms'), so that the
             'configureAllKnownPrograms' call inside the Cabal per-package
-            'configureFinal' only configures them again when needed, with their
-            compiler-specific 'Program'. A build tool of the package of the
-            same name replaces them: see (B) in Note [Program search paths]
+            'configurePackage' only configures them again when needed, with their
+            compiler-specific 'Program'. A component's build tool of the same
+            name replaces them: see (B) in Note [Program search paths]
             in Distribution.Simple.Configure.
 
         (b) Builtin preprocessors (e.g. alex, happy) are NOT configured at the
             project level; restoring them here means the call to
-            'configureAllKnownPrograms' in 'configureFinal' can find them using
+            'configureAllKnownPrograms' in 'configurePackage' can find them using
             the per-package search path (including 'extra-prog-path').
 
         (c) Compiler programs that were not found at the project level are
@@ -911,9 +911,12 @@ things:
             as plain builtin programs.
 
   (2) We replace the program search path of the compiler program database
-      with the program search path of the package, which includes its build
-      tools, as these may be used at compile time (e.g. with a Template Haskell
-      splice). See Note [Program search paths] in Distribution.Simple.Configure.
+      with the default one, to which 'mkProgramDb' adds the extra-prog-path
+      of the package: this is the program search path of the package.
+
+      The build tools of the component and the datadir variables are not added
+      here: they are component-level, so they are given to 'configureComponents'
+      (see Note [Program search paths] in Distribution.Simple.Configure).
 -}
 
 -- ------------------------------------------------------------

@@ -37,4 +37,4 @@ md5CheckGenericPackageDescription proxy = md5Check proxy
 
 md5CheckPersistedBuildInfo :: Proxy PersistedBuildInfo -> Assertion
 md5CheckPersistedBuildInfo proxy = md5Check proxy
-    0x0563d730a1425415e5fd9f9c46268d0b
+    0x47c4787d7998ed1470a382c6ceed7b79

@@ -4056,7 +4056,14 @@ setupHsScriptOptions
       , useLoggingHandle = Nothing -- this gets set later
       , useWorkingDir = Just srcdir
       , useProgramSearchDirs = elabProgramSearchDirs elab
-      , useExtraEnvOverrides = dataDirsEnvironmentForUnits distdir plan [elabUnitId]
+      , -- Specify the data-dirs of the dependencies of the Setup script.
+        useExtraEnvOverrides =
+          dataDirsEnvironmentForUnits distdir plan $
+            [newSimpleUnitId (confInstId dep) | (dep, _) <- elabSetupDependencies elab]
+              -- A Setup built against Cabal < 3.19 does not have --package-datadir;
+              -- in that case we must also pass the data-dirs of the dependencies
+              -- of the component being built.
+              ++ [elabUnitId | cliVersion < mkVersion [3, 19]]
       , useWin32CleanHack = False -- TODO: [required eventually]
       , setupCacheLock = Just cacheLock
       , isInteractive = False
@@ -4169,6 +4176,7 @@ setupHsConfigureFlags
   -- ^ How to transform a path which is relative to cabal-install cwd to one which
   -- is relative to the route of the package about to be compiled. The simplest way
   -- to do this is to convert the potentially relative path into an absolute path.
+  -> DistDirLayout
   -> ElaboratedInstallPlan
   -> ElaboratedReadyPackage
   -> ElaboratedSharedConfig
@@ -4177,6 +4185,7 @@ setupHsConfigureFlags
   -> m Cabal.ConfigFlags
 setupHsConfigureFlags
   mkSymbolicPath
+  distDirLayout
   plan
   (ReadyPackage elab@ElaboratedConfiguredPackage{..})
   sharedConfig@ElaboratedSharedConfig{..}
@@ -4230,8 +4239,10 @@ setupHsConfigureFlags
 
       configProgramPaths = Map.toList elabProgramPaths
       configProgramArgs = Map.toList elabProgramArgs
-      -- See (B) and (E) in Note [Program search paths] in Distribution.Simple.Configure.
-      configProgramPathExtra = toNubList (elabProgramSearchDirs elab)
+      -- See (E) in Note [Program search paths] in Distribution.Simple.Configure.
+      configProgramPathExtra = toNubList elabProgramPathExtra
+      configBuildToolDirs = toNubList (elabExeDependencyPaths elab)
+      configPackageDataDirs = dataDirsForUnits distDirLayout plan [elabUnitId]
       configHcFlavor = toFlag (compilerFlavor pkgConfigCompiler)
       configHcPath = mempty -- we use configProgramPaths instead
       configHcPkg = mempty -- we use configProgramPaths instead
