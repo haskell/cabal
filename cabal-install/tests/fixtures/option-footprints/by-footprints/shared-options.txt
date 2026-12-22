@@ -1,77 +1,27 @@
-# The shared options of the nix-style commands and the project file
-# fields, grouped by their footprints.
+# The footprints of the options shared by the nix-style commands, with the
+# names grouped by their footprints.
 #
 # A footprint is a part of the project configuration, ProjectConfig, that
-# the option or field sets. A "none" is for an option that sets no part
-# of it and a "-" is for no shared option, or no field, of that name.
-# PROG stands for the name of a program, such as ghc.
+# a field or an option sets. A "(none)" is for an option that sets no
+# part of it. PROG stands for the name of a program, such as ghc.
 #
-# Only the shared options are covered. A field with a "-" may be set by a
-# global option, such as --http-transport, or by an option of one command,
-# such as --installdir of install, or by a shared option of another name,
-# as the constraints field is by --constraint.
-#
-# The footprints of a field are those it has at the top level of a project
-# file. The same field in a stanza can set another part.
+# The options of one command, such as --installdir of install, are not
+# shared and are not covered.
 #
 # This file is generated. If a test fails and the footprints it found are
 # as intended, update this file with:
 #
 #   cabal test cabal-install:test:unit-tests --test-options='-p OptionFootprints --accept'
+#
+# Each of these files has the same groups in the same order. A group is
+# empty when there is no name with those footprints.
 
-on the command line: -
-in a project file: Shared
-  active-repositories
-  constraints
-  extra-prog-path-shared-only
-  multi-repl
-  package-dbs
-  preferences
-  store-dir
-
-on the command line: -
-in a project file: LocalPackages
-  PROG-location
-  configure-options
-  haddock-foreign-libraries
-  haddock-index-location
-
-on the command line: -
-in a project file: BuildOnly
-  env
-  haddock-keep-temp-files
-  http-transport
-  ignore-expiry
-  install-method
-  installdir
-  lib
-  logs-dir
-  overwrite-policy
-  package-env
-  remote-repo-cache
-  symlink-bindir
-
-on the command line: -
-in a project file: Packages
-  extra-packages
-  optional-packages
-  packages
-
-on the command line: none
-in a project file: -
+(none)
   append
   backup
   force-reinstalls
 
-on the command line: Shared
-in a project file: -
-  constraint
-  package-db
-  preference
-  project-file-parser
-
-on the command line: Shared
-in a project file: Shared
+Shared
   allow-boot-library-installs
   allow-newer
   allow-older
@@ -80,6 +30,7 @@ in a project file: Shared
   bytecodelibdir
   cabal-lib-version
   compiler
+  constraint
   count-conflicts
   datadir
   datasubdir
@@ -98,12 +49,15 @@ in a project file: Shared
   libsubdir
   max-backjumps
   minimize-conflict-set
+  package-db
   per-component
   prefer-oldest
   prefer-version
+  preference
   prefix
   project-dir
   project-file
+  project-file-parser
   reject-unconstrained-dependencies
   reorder-goals
   solver
@@ -113,19 +67,14 @@ in a project file: Shared
   with-hc-pkg
   write-ghc-environment-files
 
-on the command line: LocalPackages
-in a project file: -
+LocalPackages
   PROG-option
-  benchmark-option
-  configure-option
-  test-option
-
-on the command line: LocalPackages
-in a project file: LocalPackages
   PROG-options
+  benchmark-option
   benchmark-options
   benchmarks
   build-info
+  configure-option
   coverage
   debug-info
   executable-dynamic
@@ -172,17 +121,13 @@ in a project file: LocalPackages
   test-keep-tix-files
   test-log
   test-machine-log
+  test-option
   test-options
   test-show-details
   test-wrapper
   tests
 
-on the command line: LocalPackages AllPackages
-in a project file: -
-  with-PROG
-
-on the command line: LocalPackages AllPackages
-in a project file: LocalPackages
+LocalPackages AllPackages
   documentation
   extra-prog-path
   haddock-hoogle
@@ -191,24 +136,23 @@ in a project file: LocalPackages
   haddock-internal
   haddock-quickjump
   haddock-use-unicode
+  with-PROG
 
-on the command line: BuildOnly
-in a project file: -
-  dependencies-only
-  dry-run
-  keep-temp-files
-  only-dependencies
-  only-download
-
-on the command line: BuildOnly
-in a project file: BuildOnly
+BuildOnly
   build-log
   build-summary
   build-timings
+  dependencies-only
+  dry-run
   jobs
   keep-going
+  keep-temp-files
   offline
+  only-dependencies
+  only-download
   remote-build-reporting
   report-planning-failure
   semaphore
   verbose
+
+Packages

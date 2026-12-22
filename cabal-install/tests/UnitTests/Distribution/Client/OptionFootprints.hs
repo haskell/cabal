@@ -1,21 +1,21 @@
--- | The footprints of each option shared by the nix-style commands, and
--- whether the project file has a field of the same name with the same
--- footprints.
+-- | The footprints of each global option and of each option shared by the
+-- nix-style commands, and whether the project file has a field of the same
+-- name with the same footprints.
 --
 -- An option leaves a 'Footprint' on each part of the project configuration,
 -- 'ProjectConfig', that it sets. Between them the footprints cover every
 -- field of that record.
 --
--- Only the shared options are covered. The global options and the options
--- of one command, such as those of @install@, also set parts of the project
--- configuration and are not looked at.
+-- The options of one command, such as those of @install@, also set parts of
+-- the project configuration and are not looked at.
 --
 -- = Updating this test
 --
--- The footprints are kept in two files in @tests/fixtures/option-footprints@,
--- by option and by footprints. When an option or a field is added or
--- changed, the golden tests fail and show the lines that differ. The files
--- say how to update them.
+-- The footprints are kept in files in @tests/fixtures/option-footprints@,
+-- one for each source of names, listed by option and again grouped by
+-- footprints. When an option or a field is added or changed, the golden
+-- tests fail and show the lines that differ. The files say how to update
+-- them.
 --
 -- A new option that takes a value may fail the test "every shared option
 -- has a sample value". Add a value that the option accepts to
@@ -32,7 +32,7 @@ import qualified Data.Map as Map
 import qualified Data.Set as Set
 
 import Distribution.Client.CmdRun (runCommand)
-import Distribution.Client.GlobalFlags (defaultGlobalFlags)
+import Distribution.Client.GlobalFlags (GlobalFlags, defaultGlobalFlags)
 import Distribution.Client.NixStyleOptions
   ( NixStyleFlags
   , defaultNixStyleFlags
@@ -46,10 +46,13 @@ import Distribution.Client.ProjectConfig.FieldGrammar
   , projectConfigSharedFieldGrammar
   )
 import Distribution.Client.ProjectConfig.Types (ProjectConfig (..))
+import Distribution.Client.Setup (globalCommand)
 import Distribution.FieldGrammar (fieldGrammarKnownFieldList)
 import Distribution.ReadE (runReadE)
 import Distribution.Simple.Command
-  ( CommandParse (..)
+  ( Command
+  , CommandParse (..)
+  , CommandUI (..)
   , OptDescr (..)
   , OptionField (..)
   , ShowOrParseArgs (..)
@@ -63,18 +66,27 @@ import Test.Tasty
 import Test.Tasty.HUnit
 
 import qualified Data.ByteString.Char8 as BS
-import System.FilePath ((</>))
+import System.Directory (createDirectoryIfMissing)
+import System.FilePath (takeDirectory, (</>))
 import Test.Tasty.Golden.Advanced (goldenTest)
 
 tests :: [TestTree]
 tests =
   [ testGroup
       "golden"
-      [ golden "footprints by option" "by-option.txt" byOption
-      , golden "options by footprints" "by-footprints.txt" byFootprints
+      [ testGroup
+          "by option"
+          $ [golden (sourceFile source) ("by-option" </> sourceFile source) (byOption source) | source <- sources]
+            ++ [golden "differences.txt" ("by-option" </> "differences.txt") differences]
+      , testGroup
+          "by footprints"
+          [golden (sourceFile source) ("by-footprints" </> sourceFile source) (byFootprints source) | source <- sources]
       ]
   , testCase "every shared option has a sample value" $ do
-      found <- parsedFootprints
+      found <- sharedFootprints
+      assertEqual "" [] [name | (name, Nothing) <- Map.toList found]
+  , testCase "every global option has a sample value" $ do
+      found <- globalFootprints
       assertEqual "" [] [name | (name, Nothing) <- Map.toList found]
   , testGroup "examples" $
       [ testCase (if null args then "no options" else unwords args) $
@@ -135,46 +147,69 @@ data Footprint
     Provenance
   deriving (Eq, Ord, Show, Enum, Bounded)
 
--- | The footprints of an option and of the project file field of the same
--- name.
-data Footprints = Footprints
-  { onCommandLine :: Maybe [Footprint]
-  -- ^ The footprints of the option when given on the command line. 'Nothing'
-  -- when there is no shared option of this name.
-  , inProjectFile :: Maybe [Footprint]
-  -- ^ The footprints of the field of the same name at the top level of a
-  -- project file. 'Nothing' when there is no field of this name.
+-- | Something that gives names their footprints. Each source has a golden
+-- file of its own.
+data Source = Source
+  { sourceFile :: FilePath
+  -- ^ The name of the golden file.
+  , sourceNames :: String
+  -- ^ What the names are, in the plural, for the top of the golden file.
+  , sourceName :: String
+  -- ^ What a name is, in the singular, for telling sources apart.
+  , sourceNotes :: [String]
+  -- ^ What a reader of the golden file should know about this source.
+  , sourceFootprints :: IO (Map.Map String [Footprint])
+  -- ^ The footprints of each name.
   }
-  deriving (Eq, Ord, Show)
 
--- | The footprints of each shared option and of each project file field, by
--- name.
-allFootprints :: IO (Map.Map String Footprints)
-allFootprints = do
-  found <- parsedFootprints
-  let ofOption name ds =
-        Footprints
-          { onCommandLine = Just (maybe [] Set.toList ds)
-          , inProjectFile = Set.toList <$> Map.lookup name fields
-          }
-      ofField ds = Footprints{onCommandLine = Nothing, inProjectFile = Just (Set.toList ds)}
-  pure $ Map.mapWithKey ofOption found <> Map.map ofField (fields `Map.difference` found)
+-- | The sources, with the project file fields first.
+sources :: [Source]
+sources =
+  [ Source
+      { sourceFile = "project-fields.txt"
+      , sourceNames = "the fields at the top level of a project file"
+      , sourceName = "project field"
+      , sourceNotes =
+          [ "# The same field in a stanza of a project file can set another part."
+          ]
+      , sourceFootprints = pure (Map.map Set.toList fields)
+      }
+  , Source
+      { sourceFile = "global-options.txt"
+      , sourceNames = "the global options"
+      , sourceName = "global option"
+      , sourceNotes = []
+      , sourceFootprints = found <$> globalFootprints
+      }
+  , Source
+      { sourceFile = "shared-options.txt"
+      , sourceNames = "the options shared by the nix-style commands"
+      , sourceName = "shared option"
+      , sourceNotes =
+          [ "# The options of one command, such as --installdir of install, are not"
+          , "# shared and are not covered."
+          ]
+      , sourceFootprints = found <$> sharedFootprints
+      }
+  ]
+  where
+    found = Map.map (maybe [] Set.toList)
 
--- | A test that the footprints, rendered this way, are those in the file of
--- this name. A failure shows the lines that differ and how to update the
+-- | A test that this text is what is in the golden file at this path. A
+-- failure shows the lines that differ and where to find how to update the
 -- file.
-golden :: TestName -> FilePath -> (Map.Map String Footprints -> String) -> TestTree
-golden name file render =
+golden :: TestName -> FilePath -> IO String -> TestTree
+golden name file text =
   goldenTest
     name
     (BS.unpack <$> BS.readFile path)
-    (render <$> allFootprints)
-    (\expected actual -> pure (differences (lines expected) (lines actual)))
-    (writeFile path)
+    text
+    (\expected actual -> pure (changes (lines expected) (lines actual)))
+    (\new -> createDirectoryIfMissing True (takeDirectory path) >> writeFile path new)
   where
     path = "tests" </> "fixtures" </> "option-footprints" </> file
 
-    differences expected actual
+    changes expected actual
       | expected == actual = Nothing
       | otherwise =
           Just . unlines $
@@ -183,67 +218,81 @@ golden name file render =
               ++ map ("+ " ++) (filter (`notElem` expected) actual)
               ++ ["The file says how to update it."]
 
--- | One line for each name, with its footprints on the command line and in a
--- project file.
-byOption :: Map.Map String Footprints -> String
-byOption named =
-  unlines $
-    [ "# The footprints of each shared option of the nix-style commands and of"
-    , "# each project file field, one to a line as"
+-- | The names of a source, one to a line, each with its footprints.
+byOption :: Source -> IO String
+byOption source = do
+  named <- sourceFootprints source
+  pure . unlines $
+    ["# The footprints of " ++ sourceNames source ++ ".", "#"]
+      ++ legend source
+      ++ [""]
+      ++ [name ++ ": " ++ showFootprints fs | (name, fs) <- Map.toList named]
+
+-- | The names of a source, grouped by their footprints. Every file has the
+-- same groups in the same order, so that two of them can be compared. A
+-- group is empty when the source has no name with those footprints.
+byFootprints :: Source -> IO String
+byFootprints source = do
+  named <- sourceFootprints source
+  groups <- Set.toList . Set.fromList . concatMap Map.elems <$> traverse sourceFootprints sources
+  let grouped = Map.fromListWith (flip (++)) [(fs, [name]) | (name, fs) <- Map.toList named]
+  pure . unlines $
+    ["# The footprints of " ++ sourceNames source ++ ", with the", "# names grouped by their footprints.", "#"]
+      ++ legend source
+      ++ [ "#"
+         , "# Each of these files has the same groups in the same order. A group is"
+         , "# empty when there is no name with those footprints."
+         ]
+      ++ concat [["", showFootprints fs] ++ map ("  " ++) (Map.findWithDefault [] fs grouped) | fs <- groups]
+
+-- | The names that more than one source has, where the sources do not give
+-- the name the same footprints. There is a column for each source.
+differences :: IO String
+differences = do
+  bySource <- traverse sourceFootprints sources
+  let names = Set.toList (foldMap Map.keysSet bySource)
+      columns name = map (Map.lookup name) bySource
+      differ = (> 1) . length . nub . catMaybes
+  pure . unlines $
+    [ "# The names that have one set of footprints from one source and another"
+    , "# set from another source, one name to a line as"
     , "#"
-    , "#   name: on the command line | in a project file"
+    , "#   name: " ++ intercalate " | " (map sourceName sources)
+    , "#"
+    , "# A footprint is a part of the project configuration, ProjectConfig, that"
+    , "# a field or an option sets. A \"-\" is for a source that has no such"
+    , "# name."
     , "#"
     ]
-      ++ legend
+      ++ howToUpdate
       ++ [""]
-      ++ [ name ++ ": " ++ showFootprints c ++ " | " ++ showFootprints f
-         | (name, Footprints{onCommandLine = c, inProjectFile = f}) <- Map.toList named
+      ++ [ name ++ ": " ++ intercalate " | " (map (maybe "-" showFootprints) (columns name))
+         | name <- names
+         , differ (columns name)
          ]
 
--- | The names that have each pair of footprints, on the command line and in
--- a project file.
-byFootprints :: Map.Map String Footprints -> String
-byFootprints named =
-  unlines $
-    [ "# The shared options of the nix-style commands and the project file"
-    , "# fields, grouped by their footprints."
-    , "#"
-    ]
-      ++ legend
-      ++ concat
-        [ ["", "on the command line: " ++ showFootprints c, "in a project file: " ++ showFootprints f]
-          ++ map ("  " ++) names
-        | (Footprints{onCommandLine = c, inProjectFile = f}, names) <- Map.toList grouped
-        ]
-  where
-    grouped = Map.fromListWith (flip (++)) [(fps, [name]) | (name, fps) <- Map.toList named]
-
--- | What the words in the golden files mean and how to update the files.
-legend :: [String]
-legend =
+-- | What the words in a golden file mean and how to update the file.
+legend :: Source -> [String]
+legend source =
   [ "# A footprint is a part of the project configuration, ProjectConfig, that"
-  , "# the option or field sets. A \"none\" is for an option that sets no part"
-  , "# of it and a \"-\" is for no shared option, or no field, of that name."
-  , "# PROG stands for the name of a program, such as ghc."
+  , "# a field or an option sets. A \"(none)\" is for an option that sets no"
+  , "# part of it. PROG stands for the name of a program, such as ghc."
   , "#"
-  , "# Only the shared options are covered. A field with a \"-\" may be set by a"
-  , "# global option, such as --http-transport, or by an option of one command,"
-  , "# such as --installdir of install, or by a shared option of another name,"
-  , "# as the constraints field is by --constraint."
-  , "#"
-  , "# The footprints of a field are those it has at the top level of a project"
-  , "# file. The same field in a stanza can set another part."
-  , "#"
-  , "# This file is generated. If a test fails and the footprints it found are"
+  ]
+    ++ concat [sourceNotes source ++ ["#"] | not (null (sourceNotes source))]
+    ++ howToUpdate
+
+howToUpdate :: [String]
+howToUpdate =
+  [ "# This file is generated. If a test fails and the footprints it found are"
   , "# as intended, update this file with:"
   , "#"
   , "#   cabal test cabal-install:test:unit-tests --test-options='-p OptionFootprints --accept'"
   ]
 
-showFootprints :: Maybe [Footprint] -> String
-showFootprints Nothing = "-"
-showFootprints (Just []) = "none"
-showFootprints (Just fs) = unwords (map show fs)
+showFootprints :: [Footprint] -> String
+showFootprints [] = "(none)"
+showFootprints fs = unwords (map show fs)
 
 -- | The options and fields generated for each known program are kept under
 -- one name, with @PROG@ standing for the name of the program. A name is only
@@ -370,11 +419,15 @@ footprints args = case commandParseArgs runCommand False args of
   CommandReadyToGo (setter, _) -> Just . Set.toList . flagsFootprints $ setter defaultFlags
   _ -> Nothing
 
--- | The footprints of these flags. There is one for each part of the
--- project configuration that differs from what it is for the default flags,
--- after the flags are converted.
+-- | The footprints of these flags of a nix-style command, after the flags
+-- are converted to a project configuration.
 flagsFootprints :: NixStyleFlags () -> Set.Set Footprint
-flagsFootprints flags =
+flagsFootprints = configFootprints . sharedConfig
+
+-- | The footprints on this project configuration. There is one for each
+-- part of it that differs from what it is when no options are given.
+configFootprints :: ProjectConfig -> Set.Set Footprint
+configFootprints config =
   Set.fromList $
     [Shared | differs projectConfigShared]
       ++ [LocalPackages | differs projectConfigLocalPackages]
@@ -387,21 +440,43 @@ flagsFootprints flags =
     differs :: Eq a => (ProjectConfig -> a) -> Bool
     differs part = part config /= part base
     packages c = (projectPackages c, projectPackagesOptional c, projectPackagesRepo c, projectPackagesNamed c)
-    config = convert flags
-    base = convert defaultFlags
-    convert fs = commandLineFlagsToProjectConfig defaultGlobalFlags fs mempty
+    base = sharedConfig defaultFlags
+
+-- | The project configuration for these flags of a nix-style command and
+-- no global options.
+sharedConfig :: NixStyleFlags () -> ProjectConfig
+sharedConfig flags = commandLineFlagsToProjectConfig defaultGlobalFlags flags mempty
+
+-- | The project configuration for these global flags and no other options.
+globalConfig :: GlobalFlags -> ProjectConfig
+globalConfig flags = commandLineFlagsToProjectConfig flags defaultFlags mempty
 
 defaultFlags :: NixStyleFlags ()
 defaultFlags = defaultNixStyleFlags ()
 
--- | The footprints of each shared option as the parser has it, trying each
--- way of giving the option and each sample value it accepts.
+-- | The footprints of each shared option of the nix-style commands.
+sharedFootprints :: IO (Map.Map String (Maybe (Set.Set Footprint)))
+sharedFootprints = parsedFootprints sharedConfig defaultFlags (nixStyleOptions (const []) ParseArgs)
+
+-- | The footprints of each global option.
+globalFootprints :: IO (Map.Map String (Maybe (Set.Set Footprint)))
+globalFootprints =
+  parsedFootprints globalConfig defaultGlobalFlags $
+    commandOptions (globalCommand ([] :: [Command ()])) ParseArgs
+
+-- | The footprints of each of these options as the parser has it, trying
+-- each way of giving the option and each sample value it accepts. The flags
+-- that an option sets are converted to a project configuration.
 --
 -- 'Nothing' is for an option that could not be tried, as its reader took
 -- none of the sample values or the flags could not be converted after it.
-parsedFootprints :: IO (Map.Map String (Maybe (Set.Set Footprint)))
-parsedFootprints =
-  Map.fromListWith (<>) <$> traverse changed (nixStyleOptions (const []) ParseArgs)
+parsedFootprints
+  :: (flags -> ProjectConfig)
+  -> flags
+  -> [OptionField flags]
+  -> IO (Map.Map String (Maybe (Set.Set Footprint)))
+parsedFootprints convert defaults options =
+  Map.fromListWith (<>) <$> traverse changed options
   where
     changed (OptionField name descrs) = do
       found <- catMaybes <$> traverse setterFootprints (concatMap setters descrs)
@@ -409,7 +484,7 @@ parsedFootprints =
 
     setterFootprints setter =
       either (const Nothing :: SomeException -> Maybe a) Just
-        <$> try (evaluate (flagsFootprints (setter defaultFlags)))
+        <$> try (evaluate (configFootprints (convert (setter defaults))))
 
 -- | What an option can do to the flags, for each way of giving it and each
 -- sample value its reader accepts.
@@ -445,4 +520,6 @@ sampleValues =
   , "none"
   , "all"
   , "anonymous"
+  , "repo:http://example.org/"
+  , "repo:/path/to/repo"
   ]
