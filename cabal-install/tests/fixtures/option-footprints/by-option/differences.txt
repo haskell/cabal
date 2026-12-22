@@ -1,11 +1,11 @@
-# The names that have one set of footprints from one source and another
-# set from another source, one name to a line as
+# A name can be a project field, a global option and a shared option. These
+# are the names that do not have the same footprints as each, one name to a
+# line as
 #
 #   name: project field | global option | shared option
 #
-# A footprint is a part of the project configuration, ProjectConfig, that
-# a field or an option sets. A "-" is for a source that has no such
-# name.
+# A "-" is for a name that is not one of the three. A name that has the same
+# footprints as each, or that is only one of them, is not listed.
 #
 # This file is generated. If a test fails and the footprints it found are
 # as intended, update this file with:
