@@ -1,0 +1,166 @@
+# The footprints of each shared option of the nix-style commands and of
+# each project file field, one to a line as
+#
+#   name: on the command line | in a project file
+#
+# A footprint is one of the four fields of settings of ProjectConfig that
+# the option or field sets. A "none" is for an option that sets none of
+# them and a "-" is for no option, or no field, of that name. PROG stands
+# for the name of a program, such as ghc.
+#
+# This file is generated. To update it, run
+#
+#   cabal run cabal-install:test:unit-tests -- -p OptionFootprints --accept
+
+PROG-location: - | LocalPackages
+PROG-option: LocalPackages | -
+PROG-options: LocalPackages | LocalPackages
+active-repositories: - | Shared
+allow-boot-library-installs: Shared | Shared
+allow-newer: Shared | Shared
+allow-older: Shared | Shared
+append: none | -
+backup: none | -
+benchmark-option: LocalPackages | -
+benchmark-options: LocalPackages | LocalPackages
+benchmarks: LocalPackages | LocalPackages
+bindir: Shared | Shared
+build-info: LocalPackages | LocalPackages
+build-log: BuildOnly | BuildOnly
+build-summary: BuildOnly | BuildOnly
+build-timings: BuildOnly | BuildOnly
+builddir: Shared | Shared
+bytecodelibdir: Shared | Shared
+cabal-lib-version: Shared | Shared
+compiler: Shared | Shared
+configure-option: LocalPackages | -
+configure-options: - | LocalPackages
+constraint: Shared | -
+constraints: - | Shared
+count-conflicts: Shared | Shared
+coverage: LocalPackages | LocalPackages
+datadir: Shared | Shared
+datasubdir: Shared | Shared
+debug-info: LocalPackages | LocalPackages
+dependencies-only: BuildOnly | -
+doc-index-file: Shared | Shared
+docdir: Shared | Shared
+documentation: LocalPackages AllPackages | LocalPackages
+dry-run: BuildOnly | -
+dynlibdir: Shared | Shared
+env: - | BuildOnly
+executable-dynamic: LocalPackages | LocalPackages
+executable-profiling: LocalPackages | LocalPackages
+executable-static: LocalPackages | LocalPackages
+executable-stripping: LocalPackages | LocalPackages
+extra-framework-dirs: LocalPackages | LocalPackages
+extra-include-dirs: LocalPackages | LocalPackages
+extra-lib-dirs: LocalPackages | LocalPackages
+extra-lib-dirs-static: LocalPackages | LocalPackages
+extra-prog-path: LocalPackages AllPackages | LocalPackages
+extra-prog-path-shared-only: - | Shared
+fine-grained-conflicts: Shared | Shared
+flags: LocalPackages | LocalPackages
+force-reinstalls: none | -
+haddock-all: LocalPackages | LocalPackages
+haddock-base-url: LocalPackages | LocalPackages
+haddock-benchmarks: LocalPackages | LocalPackages
+haddock-contents-location: LocalPackages | LocalPackages
+haddock-css: LocalPackages | LocalPackages
+haddock-executables: LocalPackages | LocalPackages
+haddock-for-hackage: LocalPackages | LocalPackages
+haddock-foreign-libraries: - | LocalPackages
+haddock-hoogle: LocalPackages AllPackages | LocalPackages
+haddock-hscolour-css: LocalPackages | LocalPackages
+haddock-html: LocalPackages AllPackages | LocalPackages
+haddock-html-location: LocalPackages | LocalPackages
+haddock-hyperlink-source: LocalPackages AllPackages | LocalPackages
+haddock-index-location: - | LocalPackages
+haddock-internal: LocalPackages AllPackages | LocalPackages
+haddock-keep-temp-files: - | BuildOnly
+haddock-output-dir: LocalPackages | LocalPackages
+haddock-quickjump: LocalPackages AllPackages | LocalPackages
+haddock-resources-dir: LocalPackages | LocalPackages
+haddock-tests: LocalPackages | LocalPackages
+haddock-use-unicode: LocalPackages AllPackages | LocalPackages
+haddockdir: Shared | Shared
+htmldir: Shared | Shared
+http-transport: - | BuildOnly
+ignore-expiry: - | BuildOnly
+ignore-project: Shared | Shared
+independent-goals: Shared | Shared
+index-state: Shared | Shared
+install-method: - | BuildOnly
+installdir: - | BuildOnly
+jobs: BuildOnly | BuildOnly
+keep-going: BuildOnly | BuildOnly
+keep-temp-files: BuildOnly | -
+lib: - | BuildOnly
+libdir: Shared | Shared
+libexecdir: Shared | Shared
+libexecsubdir: Shared | Shared
+library-bytecode: LocalPackages | LocalPackages
+library-coverage: LocalPackages | LocalPackages
+library-for-ghci: LocalPackages | LocalPackages
+library-profiling: LocalPackages | LocalPackages
+library-profiling-detail: LocalPackages | LocalPackages
+library-stripping: LocalPackages | LocalPackages
+library-vanilla: LocalPackages | LocalPackages
+libsubdir: Shared | Shared
+logs-dir: - | BuildOnly
+max-backjumps: Shared | Shared
+minimize-conflict-set: Shared | Shared
+multi-repl: - | Shared
+offline: BuildOnly | BuildOnly
+only-dependencies: BuildOnly | -
+only-download: BuildOnly | -
+optimization: LocalPackages | LocalPackages
+overwrite-policy: - | BuildOnly
+package-db: Shared | -
+package-dbs: - | Shared
+package-env: - | BuildOnly
+per-component: Shared | Shared
+prefer-oldest: Shared | Shared
+prefer-version: Shared | Shared
+preference: Shared | -
+preferences: - | Shared
+prefix: Shared | Shared
+profiling: LocalPackages | LocalPackages
+profiling-detail: LocalPackages | LocalPackages
+profiling-shared: LocalPackages | LocalPackages
+program-prefix: LocalPackages | LocalPackages
+program-suffix: LocalPackages | LocalPackages
+project-dir: Shared | Shared
+project-file: Shared | Shared
+project-file-parser: Shared | -
+reject-unconstrained-dependencies: Shared | Shared
+relocatable: LocalPackages | LocalPackages
+remote-build-reporting: BuildOnly | BuildOnly
+remote-repo-cache: - | BuildOnly
+reorder-goals: Shared | Shared
+report-planning-failure: BuildOnly | BuildOnly
+run-tests: LocalPackages | LocalPackages
+semaphore: BuildOnly | BuildOnly
+shared: LocalPackages | LocalPackages
+solver: Shared | Shared
+split-objs: LocalPackages | LocalPackages
+split-sections: LocalPackages | LocalPackages
+static: LocalPackages | LocalPackages
+store-dir: - | Shared
+strong-flags: Shared | Shared
+symlink-bindir: - | BuildOnly
+sysconfdir: Shared | Shared
+test-fail-when-no-test-suites: LocalPackages | LocalPackages
+test-keep-tix-files: LocalPackages | LocalPackages
+test-log: LocalPackages | LocalPackages
+test-machine-log: LocalPackages | LocalPackages
+test-option: LocalPackages | -
+test-options: LocalPackages | LocalPackages
+test-show-details: LocalPackages | LocalPackages
+test-wrapper: LocalPackages | LocalPackages
+tests: LocalPackages | LocalPackages
+verbose: BuildOnly | BuildOnly
+with-PROG: LocalPackages AllPackages | -
+with-compiler: Shared | Shared
+with-hc-pkg: Shared | Shared
+write-ghc-environment-files: Shared | Shared

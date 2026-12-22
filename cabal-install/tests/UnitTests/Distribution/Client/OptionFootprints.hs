@@ -5,6 +5,21 @@
 -- Four fields of the project configuration, 'ProjectConfig', are records of
 -- settings. An option leaves a 'Footprint' on each of these that it sets.
 -- The other fields are not looked at.
+--
+-- = Updating this test
+--
+-- The footprints are kept in two files in @tests/fixtures/option-footprints@,
+-- by option and by footprints. When an option or a field is added or
+-- changed, the golden tests fail and show the lines that differ. If the new
+-- footprints are as intended, write them to the files with
+--
+-- > cabal run cabal-install:test:unit-tests -- -p OptionFootprints --accept
+--
+-- and commit the changed files.
+--
+-- A new option that takes a value may fail the test "every shared option
+-- has a sample value". Add a value that the option accepts to
+-- 'sampleValues'.
 module UnitTests.Distribution.Client.OptionFootprints (tests) where
 
 import Distribution.Client.Compat.Prelude
@@ -47,23 +62,19 @@ import Test.Tasty
 import Test.Tasty.HUnit
 
 import qualified Data.ByteString.Char8 as BS
+import System.FilePath ((</>))
+import Test.Tasty.Golden.Advanced (goldenTest)
 
 tests :: [TestTree]
 tests =
-  [ testCase "every shared option has the footprints expected" $ do
-      found <- parsedFootprints
-      let actual =
-            [ (name, Footprints{onCommandLine = maybe [] Set.toList ds, inProjectFile = fieldFootprints name})
-            | (name, ds) <- Map.toList found
-            ]
-          expected = sort [(name, fps) | (fps, names) <- expectedFootprints, name <- names]
-      assertEqual "" expected actual
+  [ testGroup
+      "golden"
+      [ golden "footprints by option" "by-option.txt" byOption
+      , golden "options by footprints" "by-footprints.txt" byFootprints
+      ]
   , testCase "every shared option has a sample value" $ do
       found <- parsedFootprints
       assertEqual "" [] [name | (name, Nothing) <- Map.toList found]
-  , testCase "every field of the project file has an option" $
-      assertEqual "" fieldsWithoutOption . filter (`notElem` sharedOptionNames) $
-        Map.keys fields
   , testGroup "examples" $
       [ testCase (unwords args) $ assertEqual "" expected (footprints args)
       | (args, expected) <-
@@ -98,8 +109,6 @@ tests =
               ]
            ]
   ]
-  where
-    sharedOptionNames = map (shape . optionName) (nixStyleOptions (const []) ParseArgs)
 
 -- | The mark an option leaves on the project configuration, named for the
 -- one of its four fields of settings that the option sets.
@@ -118,222 +127,105 @@ data Footprint
 -- | The footprints of an option and of the project file field of the same
 -- name.
 data Footprints = Footprints
-  { onCommandLine :: [Footprint]
-  -- ^ The footprints of the option when given on the command line.
-  , inProjectFile :: [Footprint]
-  -- ^ The footprints of the field of the same name in a project file. There
-  -- are none when there is no such field.
+  { onCommandLine :: Maybe [Footprint]
+  -- ^ The footprints of the option when given on the command line. 'Nothing'
+  -- when there is no option of this name.
+  , inProjectFile :: Maybe [Footprint]
+  -- ^ The footprints of the field of the same name at the top level of a
+  -- project file. 'Nothing' when there is no field of this name.
   }
   deriving (Eq, Ord, Show)
 
--- | The shared options expected to have each pair of footprints.
-expectedFootprints :: [(Footprints, [String])]
-expectedFootprints =
-  [
-    ( Footprints{onCommandLine = [], inProjectFile = []}
-    ,
-      [ "append"
-      , "backup"
-      , "force-reinstalls"
-      ]
-    )
-  ,
-    ( Footprints{onCommandLine = [BuildOnly], inProjectFile = []}
-    ,
-      [ "dependencies-only"
-      , "dry-run"
-      , "keep-temp-files"
-      , "only-dependencies"
-      , "only-download"
-      ]
-    )
-  ,
-    ( Footprints{onCommandLine = [BuildOnly], inProjectFile = [BuildOnly]}
-    ,
-      [ "build-log"
-      , "build-summary"
-      , "build-timings"
-      , "jobs"
-      , "keep-going"
-      , "offline"
-      , "remote-build-reporting"
-      , "report-planning-failure"
-      , "semaphore"
-      , "verbose"
-      ]
-    )
-  ,
-    ( Footprints{onCommandLine = [LocalPackages], inProjectFile = []}
-    ,
-      [ "PROG-option"
-      , "benchmark-option"
-      , "configure-option"
-      , "test-option"
-      ]
-    )
-  ,
-    ( Footprints{onCommandLine = [LocalPackages], inProjectFile = [LocalPackages]}
-    ,
-      [ "PROG-options"
-      , "benchmark-options"
-      , "benchmarks"
-      , "build-info"
-      , "coverage"
-      , "debug-info"
-      , "executable-dynamic"
-      , "executable-profiling"
-      , "executable-static"
-      , "executable-stripping"
-      , "extra-framework-dirs"
-      , "extra-include-dirs"
-      , "extra-lib-dirs"
-      , "extra-lib-dirs-static"
-      , "flags"
-      , "haddock-all"
-      , "haddock-base-url"
-      , "haddock-benchmarks"
-      , "haddock-contents-location"
-      , "haddock-css"
-      , "haddock-executables"
-      , "haddock-for-hackage"
-      , "haddock-hscolour-css"
-      , "haddock-html-location"
-      , "haddock-output-dir"
-      , "haddock-resources-dir"
-      , "haddock-tests"
-      , "library-bytecode"
-      , "library-coverage"
-      , "library-for-ghci"
-      , "library-profiling"
-      , "library-profiling-detail"
-      , "library-stripping"
-      , "library-vanilla"
-      , "optimization"
-      , "profiling"
-      , "profiling-detail"
-      , "profiling-shared"
-      , "program-prefix"
-      , "program-suffix"
-      , "relocatable"
-      , "run-tests"
-      , "shared"
-      , "split-objs"
-      , "split-sections"
-      , "static"
-      , "test-fail-when-no-test-suites"
-      , "test-keep-tix-files"
-      , "test-log"
-      , "test-machine-log"
-      , "test-options"
-      , "test-show-details"
-      , "test-wrapper"
-      , "tests"
-      ]
-    )
-  ,
-    ( Footprints{onCommandLine = [LocalPackages, AllPackages], inProjectFile = []}
-    ,
-      [ "with-PROG"
-      ]
-    )
-  ,
-    ( Footprints{onCommandLine = [LocalPackages, AllPackages], inProjectFile = [LocalPackages]}
-    ,
-      [ "documentation"
-      , "extra-prog-path"
-      , "haddock-hoogle"
-      , "haddock-html"
-      , "haddock-hyperlink-source"
-      , "haddock-internal"
-      , "haddock-quickjump"
-      , "haddock-use-unicode"
-      ]
-    )
-  ,
-    ( Footprints{onCommandLine = [Shared], inProjectFile = []}
-    ,
-      [ "constraint"
-      , "package-db"
-      , "preference"
-      , "project-file-parser"
-      ]
-    )
-  ,
-    ( Footprints{onCommandLine = [Shared], inProjectFile = [Shared]}
-    ,
-      [ "allow-boot-library-installs"
-      , "allow-newer"
-      , "allow-older"
-      , "bindir"
-      , "builddir"
-      , "bytecodelibdir"
-      , "cabal-lib-version"
-      , "compiler"
-      , "count-conflicts"
-      , "datadir"
-      , "datasubdir"
-      , "doc-index-file"
-      , "docdir"
-      , "dynlibdir"
-      , "fine-grained-conflicts"
-      , "haddockdir"
-      , "htmldir"
-      , "ignore-project"
-      , "independent-goals"
-      , "index-state"
-      , "libdir"
-      , "libexecdir"
-      , "libexecsubdir"
-      , "libsubdir"
-      , "max-backjumps"
-      , "minimize-conflict-set"
-      , "per-component"
-      , "prefer-oldest"
-      , "prefer-version"
-      , "prefix"
-      , "project-dir"
-      , "project-file"
-      , "reject-unconstrained-dependencies"
-      , "reorder-goals"
-      , "solver"
-      , "strong-flags"
-      , "sysconfdir"
-      , "with-compiler"
-      , "with-hc-pkg"
-      , "write-ghc-environment-files"
-      ]
-    )
+-- | The footprints of each shared option and of each project file field, by
+-- name.
+allFootprints :: IO (Map.Map String Footprints)
+allFootprints = do
+  found <- parsedFootprints
+  let ofOption name ds =
+        Footprints
+          { onCommandLine = Just (maybe [] Set.toList ds)
+          , inProjectFile = Set.toList <$> Map.lookup name fields
+          }
+      ofField ds = Footprints{onCommandLine = Nothing, inProjectFile = Just (Set.toList ds)}
+  pure $ Map.mapWithKey ofOption found <> Map.map ofField (fields `Map.difference` found)
+
+-- | A test that the footprints, rendered this way, are those in the file of
+-- this name. A failure shows the lines that differ and how to update the
+-- file.
+golden :: TestName -> FilePath -> (Map.Map String Footprints -> String) -> TestTree
+golden name file render =
+  goldenTest
+    name
+    (BS.unpack <$> BS.readFile path)
+    (render <$> allFootprints)
+    (\expected actual -> pure (differences (lines expected) (lines actual)))
+    (writeFile path)
+  where
+    path = "tests" </> "fixtures" </> "option-footprints" </> file
+
+    differences expected actual
+      | expected == actual = Nothing
+      | otherwise =
+          Just . unlines $
+            ["The footprints found (+) are not those in " ++ path ++ " (-)."]
+              ++ map ("- " ++) (filter (`notElem` actual) expected)
+              ++ map ("+ " ++) (filter (`notElem` expected) actual)
+              ++ [ "If the footprints found are as intended, update the file with"
+                 , "  cabal run cabal-install:test:unit-tests -- -p OptionFootprints --accept"
+                 ]
+
+-- | One line for each name, with its footprints on the command line and in a
+-- project file.
+byOption :: Map.Map String Footprints -> String
+byOption named =
+  unlines $
+    [ "# The footprints of each shared option of the nix-style commands and of"
+    , "# each project file field, one to a line as"
+    , "#"
+    , "#   name: on the command line | in a project file"
+    , "#"
+    ]
+      ++ legend
+      ++ [""]
+      ++ [ name ++ ": " ++ showFootprints c ++ " | " ++ showFootprints f
+         | (name, Footprints{onCommandLine = c, inProjectFile = f}) <- Map.toList named
+         ]
+
+-- | The names that have each pair of footprints, on the command line and in
+-- a project file.
+byFootprints :: Map.Map String Footprints -> String
+byFootprints named =
+  unlines $
+    [ "# The shared options of the nix-style commands and the project file"
+    , "# fields, grouped by their footprints."
+    , "#"
+    ]
+      ++ legend
+      ++ concat
+        [ ["", "on the command line: " ++ showFootprints c, "in a project file: " ++ showFootprints f]
+          ++ map ("  " ++) names
+        | (Footprints{onCommandLine = c, inProjectFile = f}, names) <- Map.toList grouped
+        ]
+  where
+    grouped = Map.fromListWith (flip (++)) [(fps, [name]) | (name, fps) <- Map.toList named]
+
+-- | What the words in the golden files mean and how to update the files.
+legend :: [String]
+legend =
+  [ "# A footprint is one of the four fields of settings of ProjectConfig that"
+  , "# the option or field sets. A \"none\" is for an option that sets none of"
+  , "# them and a \"-\" is for no option, or no field, of that name. PROG stands"
+  , "# for the name of a program, such as ghc."
+  , "#"
+  , "# This file is generated. To update it, run"
+  , "#"
+  , "#   cabal run cabal-install:test:unit-tests -- -p OptionFootprints --accept"
   ]
 
--- | The fields of the project file that are not the name of an option.
---
--- The @PROG-location@ field is the @--with-PROG@ option under another name.
-fieldsWithoutOption :: [String]
-fieldsWithoutOption =
-  [ "PROG-location"
-  , "active-repositories"
-  , "configure-options"
-  , "constraints"
-  , "env"
-  , "extra-prog-path-shared-only"
-  , "haddock-foreign-libraries"
-  , "haddock-index-location"
-  , "haddock-keep-temp-files"
-  , "http-transport"
-  , "ignore-expiry"
-  , "install-method"
-  , "installdir"
-  , "lib"
-  , "logs-dir"
-  , "multi-repl"
-  , "overwrite-policy"
-  , "package-dbs"
-  , "package-env"
-  , "preferences"
-  , "remote-repo-cache"
-  , "store-dir"
-  , "symlink-bindir"
-  ]
+showFootprints :: Maybe [Footprint] -> String
+showFootprints Nothing = "-"
+showFootprints (Just []) = "none"
+showFootprints (Just fs) = unwords (map show fs)
 
 -- | The options and fields generated for each known program are kept under
 -- one name, with @PROG@ standing for the name of the program. A name is only

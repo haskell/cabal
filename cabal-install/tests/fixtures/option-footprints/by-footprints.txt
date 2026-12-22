@@ -1,0 +1,199 @@
+# The shared options of the nix-style commands and the project file
+# fields, grouped by their footprints.
+#
+# A footprint is one of the four fields of settings of ProjectConfig that
+# the option or field sets. A "none" is for an option that sets none of
+# them and a "-" is for no option, or no field, of that name. PROG stands
+# for the name of a program, such as ghc.
+#
+# This file is generated. To update it, run
+#
+#   cabal run cabal-install:test:unit-tests -- -p OptionFootprints --accept
+
+on the command line: -
+in a project file: Shared
+  active-repositories
+  constraints
+  extra-prog-path-shared-only
+  multi-repl
+  package-dbs
+  preferences
+  store-dir
+
+on the command line: -
+in a project file: LocalPackages
+  PROG-location
+  configure-options
+  haddock-foreign-libraries
+  haddock-index-location
+
+on the command line: -
+in a project file: BuildOnly
+  env
+  haddock-keep-temp-files
+  http-transport
+  ignore-expiry
+  install-method
+  installdir
+  lib
+  logs-dir
+  overwrite-policy
+  package-env
+  remote-repo-cache
+  symlink-bindir
+
+on the command line: none
+in a project file: -
+  append
+  backup
+  force-reinstalls
+
+on the command line: Shared
+in a project file: -
+  constraint
+  package-db
+  preference
+  project-file-parser
+
+on the command line: Shared
+in a project file: Shared
+  allow-boot-library-installs
+  allow-newer
+  allow-older
+  bindir
+  builddir
+  bytecodelibdir
+  cabal-lib-version
+  compiler
+  count-conflicts
+  datadir
+  datasubdir
+  doc-index-file
+  docdir
+  dynlibdir
+  fine-grained-conflicts
+  haddockdir
+  htmldir
+  ignore-project
+  independent-goals
+  index-state
+  libdir
+  libexecdir
+  libexecsubdir
+  libsubdir
+  max-backjumps
+  minimize-conflict-set
+  per-component
+  prefer-oldest
+  prefer-version
+  prefix
+  project-dir
+  project-file
+  reject-unconstrained-dependencies
+  reorder-goals
+  solver
+  strong-flags
+  sysconfdir
+  with-compiler
+  with-hc-pkg
+  write-ghc-environment-files
+
+on the command line: LocalPackages
+in a project file: -
+  PROG-option
+  benchmark-option
+  configure-option
+  test-option
+
+on the command line: LocalPackages
+in a project file: LocalPackages
+  PROG-options
+  benchmark-options
+  benchmarks
+  build-info
+  coverage
+  debug-info
+  executable-dynamic
+  executable-profiling
+  executable-static
+  executable-stripping
+  extra-framework-dirs
+  extra-include-dirs
+  extra-lib-dirs
+  extra-lib-dirs-static
+  flags
+  haddock-all
+  haddock-base-url
+  haddock-benchmarks
+  haddock-contents-location
+  haddock-css
+  haddock-executables
+  haddock-for-hackage
+  haddock-hscolour-css
+  haddock-html-location
+  haddock-output-dir
+  haddock-resources-dir
+  haddock-tests
+  library-bytecode
+  library-coverage
+  library-for-ghci
+  library-profiling
+  library-profiling-detail
+  library-stripping
+  library-vanilla
+  optimization
+  profiling
+  profiling-detail
+  profiling-shared
+  program-prefix
+  program-suffix
+  relocatable
+  run-tests
+  shared
+  split-objs
+  split-sections
+  static
+  test-fail-when-no-test-suites
+  test-keep-tix-files
+  test-log
+  test-machine-log
+  test-options
+  test-show-details
+  test-wrapper
+  tests
+
+on the command line: LocalPackages AllPackages
+in a project file: -
+  with-PROG
+
+on the command line: LocalPackages AllPackages
+in a project file: LocalPackages
+  documentation
+  extra-prog-path
+  haddock-hoogle
+  haddock-html
+  haddock-hyperlink-source
+  haddock-internal
+  haddock-quickjump
+  haddock-use-unicode
+
+on the command line: BuildOnly
+in a project file: -
+  dependencies-only
+  dry-run
+  keep-temp-files
+  only-dependencies
+  only-download
+
+on the command line: BuildOnly
+in a project file: BuildOnly
+  build-log
+  build-summary
+  build-timings
+  jobs
+  keep-going
+  offline
+  remote-build-reporting
+  report-planning-failure
+  semaphore
+  verbose
