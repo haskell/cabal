@@ -8,7 +8,9 @@ main = do
     assertOutputContains "Up to date" =<< build
     delay
     writeSourceFile "configure" "#!/bin/sh\necho \"configuring with v2\"\n"
-    assertOutputContains "configuring with v2" =<< build
+    rebuilt <- build
+    assertOutputContains "configuring with v2" rebuilt
+    assertOutputDoesNotContain "Configuring test suite" rebuilt
     assertOutputContains "Up to date" =<< build
   where
-    build = cabal' "v2-build" []
+    build = cabal' "v2-build" ["--enable-tests", "all"]

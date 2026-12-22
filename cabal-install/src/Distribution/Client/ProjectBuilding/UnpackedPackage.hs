@@ -138,7 +138,7 @@ import Web.Browser (openBrowser)
 -- the phases will be carried out differently. For example, when installing,
 -- the test, benchmark, and repl phase are ignored.
 data PackageBuildingPhase r where
-  PBConfigurePhase :: {runConfigure :: IO (Maybe Cabal.LocalBuildInfo)} -> PackageBuildingPhase (Maybe Cabal.LocalBuildInfo)
+  PBConfigurePhase :: {runConfigure :: IO (Maybe Cabal.LocalBuildInfo, [MonitorFilePath])} -> PackageBuildingPhase (Maybe Cabal.LocalBuildInfo)
   PBBuildPhase :: {runBuild :: IO [MonitorFilePath]} -> PackageBuildingPhase ()
   PBHaddockPhase :: {runHaddock :: IO [MonitorFilePath]} -> PackageBuildingPhase ()
   PBReplPhase :: {runRepl :: IO [MonitorFilePath]} -> PackageBuildingPhase ()
@@ -571,9 +571,8 @@ buildInplaceUnpackedPackage
           PBConfigurePhase{runConfigure} ->
             whenReconfigure $ do
               timestamp <- beginUpdateFileMonitor
-              mbLBI <- runConfigure
+              (mbLBI, monitors) <- runConfigure
               invalidatePackageRegFileMonitor packageFileMonitor
-              monitors <- setupMonitorFiles srcdir builddir (PD.buildType (elabPkgDescription pkg))
               updatePackageConfigFileMonitor
                 packageFileMonitor
                 (getSymbolicPath srcdir)
@@ -822,7 +821,7 @@ buildAndInstallUnpackedPackage
         $ \case
           PBConfigurePhase{runConfigure} -> do
             noticeProgress ProgressStarting
-            runConfigure
+            fst <$> runConfigure
           PBBuildPhase{runBuild} -> do
             noticeProgress ProgressBuilding
             _monitors <- runBuild
