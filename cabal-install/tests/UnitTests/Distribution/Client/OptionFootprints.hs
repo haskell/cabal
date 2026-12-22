@@ -10,12 +10,8 @@
 --
 -- The footprints are kept in two files in @tests/fixtures/option-footprints@,
 -- by option and by footprints. When an option or a field is added or
--- changed, the golden tests fail and show the lines that differ. If the new
--- footprints are as intended, write them to the files with
---
--- > cabal run cabal-install:test:unit-tests -- -p OptionFootprints --accept
---
--- and commit the changed files.
+-- changed, the golden tests fail and show the lines that differ. The files
+-- say how to update them.
 --
 -- A new option that takes a value may fail the test "every shared option
 -- has a sample value". Add a value that the option accepts to
@@ -170,9 +166,7 @@ golden name file render =
             ["The footprints found (+) are not those in " ++ path ++ " (-)."]
               ++ map ("- " ++) (filter (`notElem` actual) expected)
               ++ map ("+ " ++) (filter (`notElem` expected) actual)
-              ++ [ "If the footprints found are as intended, update the file with"
-                 , "  cabal run cabal-install:test:unit-tests -- -p OptionFootprints --accept"
-                 ]
+              ++ ["The file says how to update it."]
 
 -- | One line for each name, with its footprints on the command line and in a
 -- project file.
@@ -217,9 +211,10 @@ legend =
   , "# them and a \"-\" is for no option, or no field, of that name. PROG stands"
   , "# for the name of a program, such as ghc."
   , "#"
-  , "# This file is generated. To update it, run"
+  , "# This file is generated. If a test fails and the footprints it found are"
+  , "# as intended, update this file with:"
   , "#"
-  , "#   cabal run cabal-install:test:unit-tests -- -p OptionFootprints --accept"
+  , "#   cabal test cabal-install:test:unit-tests --test-options='-p OptionFootprints --accept'"
   ]
 
 showFootprints :: Maybe [Footprint] -> String

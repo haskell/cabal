@@ -8,9 +8,10 @@
 # them and a "-" is for no option, or no field, of that name. PROG stands
 # for the name of a program, such as ghc.
 #
-# This file is generated. To update it, run
+# This file is generated. If a test fails and the footprints it found are
+# as intended, update this file with:
 #
-#   cabal run cabal-install:test:unit-tests -- -p OptionFootprints --accept
+#   cabal test cabal-install:test:unit-tests --test-options='-p OptionFootprints --accept'
 
 PROG-location: - | LocalPackages
 PROG-option: LocalPackages | -
