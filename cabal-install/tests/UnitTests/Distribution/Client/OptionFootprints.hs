@@ -73,7 +73,8 @@ tests =
       found <- parsedFootprints
       assertEqual "" [] [name | (name, Nothing) <- Map.toList found]
   , testGroup "examples" $
-      [ testCase (unwords args) $ assertEqual "" expected (footprints args)
+      [ testCase (if null args then "no options" else unwords args) $
+        assertEqual "" expected (footprints args)
       | (args, expected) <-
           [ (["--jobs=2"], Just [BuildOnly])
           , (["--enable-tests"], Just [LocalPackages])
