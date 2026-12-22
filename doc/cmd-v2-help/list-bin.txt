@@ -1,8 +1,11 @@
 List the path to a single executable.
 
-Usage: cabal list-bin [FLAGS] TARGET
+Usage: cabal list-bin [FLAGS] [TARGET]
 
 List the path to a build product.
+
+The default is to use the package in the current directory if it contains just
+one executable-like, as for 'cabal run'.
 
 Flags for list-bin:
  -h, --help                   # Show this help text
