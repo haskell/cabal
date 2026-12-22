@@ -1,10 +1,10 @@
 # The shared options of the nix-style commands and the project file
 # fields, grouped by their footprints.
 #
-# A footprint is one of the four fields of settings of ProjectConfig that
-# the option or field sets. A "none" is for an option that sets none of
-# them and a "-" is for no option, or no field, of that name. PROG stands
-# for the name of a program, such as ghc.
+# A footprint is a part of the project configuration, ProjectConfig, that
+# the option or field sets. A "none" is for an option that sets no part
+# of it and a "-" is for no option, or no field, of that name. PROG
+# stands for the name of a program, such as ghc.
 #
 # This file is generated. If a test fails and the footprints it found are
 # as intended, update this file with:
@@ -42,6 +42,12 @@ in a project file: BuildOnly
   package-env
   remote-repo-cache
   symlink-bindir
+
+on the command line: -
+in a project file: Packages
+  extra-packages
+  optional-packages
+  packages
 
 on the command line: none
 in a project file: -

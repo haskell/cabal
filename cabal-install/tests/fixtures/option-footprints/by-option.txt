@@ -3,10 +3,10 @@
 #
 #   name: on the command line | in a project file
 #
-# A footprint is one of the four fields of settings of ProjectConfig that
-# the option or field sets. A "none" is for an option that sets none of
-# them and a "-" is for no option, or no field, of that name. PROG stands
-# for the name of a program, such as ghc.
+# A footprint is a part of the project configuration, ProjectConfig, that
+# the option or field sets. A "none" is for an option that sets no part
+# of it and a "-" is for no option, or no field, of that name. PROG
+# stands for the name of a program, such as ghc.
 #
 # This file is generated. If a test fails and the footprints it found are
 # as intended, update this file with:
@@ -58,6 +58,7 @@ extra-framework-dirs: LocalPackages | LocalPackages
 extra-include-dirs: LocalPackages | LocalPackages
 extra-lib-dirs: LocalPackages | LocalPackages
 extra-lib-dirs-static: LocalPackages | LocalPackages
+extra-packages: - | Packages
 extra-prog-path: LocalPackages AllPackages | LocalPackages
 extra-prog-path-shared-only: - | Shared
 fine-grained-conflicts: Shared | Shared
@@ -116,10 +117,12 @@ offline: BuildOnly | BuildOnly
 only-dependencies: BuildOnly | -
 only-download: BuildOnly | -
 optimization: LocalPackages | LocalPackages
+optional-packages: - | Packages
 overwrite-policy: - | BuildOnly
 package-db: Shared | -
 package-dbs: - | Shared
 package-env: - | BuildOnly
+packages: - | Packages
 per-component: Shared | Shared
 prefer-oldest: Shared | Shared
 prefer-version: Shared | Shared

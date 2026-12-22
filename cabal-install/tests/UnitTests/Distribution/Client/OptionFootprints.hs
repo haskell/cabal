@@ -2,9 +2,9 @@
 -- whether the project file has a field of the same name with the same
 -- footprints.
 --
--- Four fields of the project configuration, 'ProjectConfig', are records of
--- settings. An option leaves a 'Footprint' on each of these that it sets.
--- The other fields are not looked at.
+-- An option leaves a 'Footprint' on each part of the project configuration,
+-- 'ProjectConfig', that it sets. Between them the footprints cover every
+-- field of that record.
 --
 -- = Updating this test
 --
@@ -38,6 +38,7 @@ import Distribution.Client.ProjectConfig (commandLineFlagsToProjectConfig)
 import Distribution.Client.ProjectConfig.FieldGrammar
   ( packageConfigFieldGrammar
   , projectConfigBuildOnlyFieldGrammar
+  , projectConfigFieldGrammar
   , projectConfigSharedFieldGrammar
   )
 import Distribution.Client.ProjectConfig.Types (ProjectConfig (..))
@@ -107,7 +108,8 @@ tests =
   ]
 
 -- | The mark an option leaves on the project configuration, named for the
--- one of its four fields of settings that the option sets.
+-- part of it that the option sets. Every field of 'ProjectConfig' belongs to
+-- one of these.
 data Footprint
   = -- | 'projectConfigShared', the settings of the solver and of the plan.
     Shared
@@ -118,6 +120,14 @@ data Footprint
   | -- | 'projectConfigBuildOnly', the settings of a build that are not part
     -- of the plan.
     BuildOnly
+  | -- | 'projectPackages', 'projectPackagesOptional', 'projectPackagesRepo'
+    -- and 'projectPackagesNamed', the packages of the project.
+    Packages
+  | -- | 'projectConfigSpecificPackage', the settings of one package, by
+    -- name.
+    SpecificPackage
+  | -- | 'projectConfigProvenance', where the configuration came from.
+    Provenance
   deriving (Eq, Ord, Show, Enum, Bounded)
 
 -- | The footprints of an option and of the project file field of the same
@@ -206,10 +216,10 @@ byFootprints named =
 -- | What the words in the golden files mean and how to update the files.
 legend :: [String]
 legend =
-  [ "# A footprint is one of the four fields of settings of ProjectConfig that"
-  , "# the option or field sets. A \"none\" is for an option that sets none of"
-  , "# them and a \"-\" is for no option, or no field, of that name. PROG stands"
-  , "# for the name of a program, such as ghc."
+  [ "# A footprint is a part of the project configuration, ProjectConfig, that"
+  , "# the option or field sets. A \"none\" is for an option that sets no part"
+  , "# of it and a \"-\" is for no option, or no field, of that name. PROG"
+  , "# stands for the name of a program, such as ghc."
   , "#"
   , "# This file is generated. If a test fails and the footprints it found are"
   , "# as intended, update this file with:"
@@ -285,13 +295,20 @@ fields =
     Set.union
     [ (name, Set.singleton d)
     | (d, names) <-
-        [ (Shared, known (projectConfigSharedFieldGrammar source))
-        , (LocalPackages, known (packageConfigFieldGrammar programNames))
-        , (BuildOnly, known projectConfigBuildOnlyFieldGrammar)
+        [ (Shared, shared)
+        , (LocalPackages, localPackages)
+        , (BuildOnly, buildOnly)
+        , (Packages, filter (`notElem` shared ++ localPackages ++ buildOnly) topLevel)
         ]
     , name <- names
     ]
   where
+    shared = known (projectConfigSharedFieldGrammar source)
+    localPackages = known (packageConfigFieldGrammar programNames)
+    buildOnly = known projectConfigBuildOnlyFieldGrammar
+    -- The top level of a project file has the fields of the three grammars
+    -- above and fields of its own, which are those for packages.
+    topLevel = known (projectConfigFieldGrammar source programNames)
     known = map (shape . BS.unpack) . fieldGrammarKnownFieldList
     source = ProjectConfigPath ("cabal.project" NE.:| [])
 
@@ -303,8 +320,8 @@ programNames = map (programName . fst) (knownPrograms defaultProgramDb)
 -- 'Nothing' is for options that do not parse.
 --
 -- The options are parsed to flags, the flags are converted to a project
--- configuration, and each of its four fields of settings is compared with
--- the same field when no options are given.
+-- configuration, and each part of it is compared with the same part when
+-- no options are given.
 --
 -- >>> footprints ["--jobs=2"]
 -- Just [BuildOnly]
@@ -339,17 +356,23 @@ footprints args = case commandParseArgs runCommand False args of
   CommandReadyToGo (setter, _) -> Just . Set.toList . flagsFootprints $ setter defaultFlags
   _ -> Nothing
 
--- | The footprints of these flags. There is one for each of the four fields
--- of settings of the project configuration that differs from what it is for
--- the default flags, after the flags are converted.
+-- | The footprints of these flags. There is one for each part of the
+-- project configuration that differs from what it is for the default flags,
+-- after the flags are converted.
 flagsFootprints :: NixStyleFlags () -> Set.Set Footprint
 flagsFootprints flags =
   Set.fromList $
-    [Shared | projectConfigShared config /= projectConfigShared base]
-      ++ [LocalPackages | projectConfigLocalPackages config /= projectConfigLocalPackages base]
-      ++ [AllPackages | projectConfigAllPackages config /= projectConfigAllPackages base]
-      ++ [BuildOnly | projectConfigBuildOnly config /= projectConfigBuildOnly base]
+    [Shared | differs projectConfigShared]
+      ++ [LocalPackages | differs projectConfigLocalPackages]
+      ++ [AllPackages | differs projectConfigAllPackages]
+      ++ [BuildOnly | differs projectConfigBuildOnly]
+      ++ [Packages | differs packages]
+      ++ [SpecificPackage | differs projectConfigSpecificPackage]
+      ++ [Provenance | differs projectConfigProvenance]
   where
+    differs :: Eq a => (ProjectConfig -> a) -> Bool
+    differs part = part config /= part base
+    packages c = (projectPackages c, projectPackagesOptional c, projectPackagesRepo c, projectPackagesNamed c)
     config = convert flags
     base = convert defaultFlags
     convert fs = commandLineFlagsToProjectConfig defaultGlobalFlags fs mempty
