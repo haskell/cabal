@@ -983,6 +983,8 @@ Outside of a project, ``package:exename`` installs only the named executable
 of a repository package, e.g. ``cabal install cabal-install:cabal``. This is
 the only component form accepted for repository packages.
 
+.. _install-from-project:
+
 Installing packages from a project
 """"""""""""""""""""""""""""""""""
 
@@ -999,6 +1001,16 @@ symlink the ``cabal`` executable:
 
   If not every package has an executable to install, use ``all:exes`` rather
   than ``all`` as the target.
+
+.. note::
+
+  ``cabal install`` builds a package of the project from a source
+  distribution that it makes of the package, as if the package had come from
+  a repository. The package's test suites and benchmarks are not built, and
+  their dependencies are not needed. Unlike an executable, a test suite or a
+  benchmark cannot be installed. The :cfg-field:`tests` and
+  :cfg-field:`benchmarks` fields of the project are ignored for this command,
+  and ``--enable-tests`` and ``--enable-benchmarks`` are an error.
 
 Install method and location
 """""""""""""""""""""""""""
