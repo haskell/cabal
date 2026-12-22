@@ -377,9 +377,7 @@ parsedFootprints =
 
     setterFootprints setter =
       either (const Nothing :: SomeException -> Maybe a) Just
-        <$> try (evaluate (force' (flagsFootprints (setter defaultFlags))))
-
-    force' ds = length (show ds) `seq` ds
+        <$> try (evaluate (flagsFootprints (setter defaultFlags)))
 
 -- | What an option can do to the flags, for each way of giving it and each
 -- sample value its reader accepts.
