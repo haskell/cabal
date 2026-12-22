@@ -68,6 +68,7 @@ import Distribution.Simple.BuildPaths
 import Distribution.Simple.Compiler
 import Distribution.Simple.Configure
   hiding ( getInstalledPackages )
+import Distribution.Simple.Glob (matchDirFileGlobWithDie)
 import Distribution.Simple.PackageDescription
   ( readGenericPackageDescription
   )
@@ -194,7 +195,7 @@ import System.Directory
   , makeAbsolute
   , renameFile
   )
-import System.FilePath (splitDirectories, (<.>), (</>))
+import System.FilePath (splitDirectories, takeExtension, (<.>), (</>))
 import Data.Functor ((<&>))
 import System.IO (Handle, hPutStr)
 import System.Process (StdStream (..))
@@ -495,20 +496,36 @@ getSetup verbosity options mpkg mbLibraryMethod = do
         (bt, _) -> bt
   (version, method, options'', sourceFiles) <-
     chooseSetupMethod verbosity options' pkg buildType' mbLibraryMethod
+  configureFiles <-
+    if buildType' == Configure
+      then configureScriptFiles verbosity mbWorkDir pkg
+      else return []
   return Setup
     { setupMethod = method
     , setupScriptOptions = options''
     , setupVersion = version
     , setupBuildType = buildType'
     , setupPackage = pkg
-    , setupMonitorFiles =
-        [monitorFileHashed "configure" | buildType' == Configure] ++ sourceFiles
+    , setupMonitorFiles = configureFiles ++ sourceFiles
     }
   where
     mbWorkDir = useWorkingDir options
     getPkg =
       (tryFindPackageDesc verbosity mbWorkDir >>= readGenericPackageDescription verbosity mbWorkDir . relativeSymbolicPath)
         <&> packageDescription
+
+-- | The @configure@ script of a package, and the templates (@*.in@) for it that
+-- are listed in @extra-source-files@.
+configureScriptFiles
+  :: Verbosity
+  -> Maybe (SymbolicPath CWD (Dir Pkg))
+  -> PackageDescription
+  -> IO [MonitorFilePath]
+configureScriptFiles verbosity mbWorkDir pkg = do
+  templates <-
+    for (filter ((== ".in") . takeExtension . getSymbolicPath) (extraSrcFiles pkg)) $
+      matchDirFileGlobWithDie verbosity (\_ _ -> return []) (specVersion pkg) mbWorkDir
+  return $ map monitorFileHashed ("configure" : map getSymbolicPath (concat templates))
 
 -- | Decide if we're going to be able to do a direct internal call to the
 -- entry point in the Cabal library or if we're going to have to compile

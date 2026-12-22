@@ -1,2 +1,4 @@
 #!/bin/sh
-echo "configuring with v1"
+template="$(dirname "$0")/pkg.buildinfo.in"
+echo "configuring with v1, $(cat "$template")"
+cp "$template" pkg.buildinfo

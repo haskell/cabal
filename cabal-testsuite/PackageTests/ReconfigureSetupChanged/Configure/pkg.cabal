@@ -2,7 +2,9 @@ cabal-version: 2.4
 name: pkg
 version: 0
 build-type: Configure
-extra-source-files: configure
+extra-source-files:
+  configure
+  *.buildinfo.in
 
 library
   exposed-modules: Lib
