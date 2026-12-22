@@ -1010,7 +1010,7 @@ symlink the ``cabal`` executable:
   their dependencies are not needed. Unlike an executable, a test suite or a
   benchmark cannot be installed. The :cfg-field:`tests` and
   :cfg-field:`benchmarks` fields of the project are ignored for this command,
-  and ``--enable-tests`` and ``--enable-benchmarks`` are an error.
+  and it is an error to give it ``--enable-tests`` or ``--enable-benchmarks``.
 
 Install method and location
 """""""""""""""""""""""""""
