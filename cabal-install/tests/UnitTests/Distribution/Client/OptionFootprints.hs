@@ -50,15 +50,19 @@ import qualified Data.ByteString.Char8 as BS
 
 tests :: [TestTree]
 tests =
-  [ testCase "every shared option has the footprints the table says" $ do
+  [ testCase "every shared option has the footprints expected" $ do
       found <- parsedFootprints
-      let rows = [(name, maybe [] Set.toList ds, fieldFootprints name) | (name, ds) <- Map.toList found]
-      assertEqual "" (sort [(name, o, f) | (o, f, names) <- footprintTable, name <- names]) rows
+      let actual =
+            [ (name, Footprints{onCommandLine = maybe [] Set.toList ds, inProjectFile = fieldFootprints name})
+            | (name, ds) <- Map.toList found
+            ]
+          expected = sort [(name, fps) | (fps, names) <- expectedFootprints, name <- names]
+      assertEqual "" expected actual
   , testCase "every shared option has a sample value" $ do
       found <- parsedFootprints
       assertEqual "" [] [name | (name, Nothing) <- Map.toList found]
   , testCase "every field of the project file has an option" $
-      assertEqual "" fieldsWithoutOption . filter (`notElem` optionNames) $
+      assertEqual "" fieldsWithoutOption . filter (`notElem` sharedOptionNames) $
         Map.keys fields
   , testGroup "examples" $
       [ testCase (unwords args) $ assertEqual "" expected (footprints args)
@@ -95,7 +99,7 @@ tests =
            ]
   ]
   where
-    optionNames = map (shape . optionName) (nixStyleOptions (const []) ParseArgs)
+    sharedOptionNames = map (shape . optionName) (nixStyleOptions (const []) ParseArgs)
 
 -- | The mark an option leaves on the project configuration, named for the
 -- one of its four fields of settings that the option sets.
@@ -111,14 +115,22 @@ data Footprint
     BuildOnly
   deriving (Eq, Ord, Show, Enum, Bounded)
 
--- | The footprints of each shared option when given on the command line,
--- the footprints of the field of that name in a project file, and the names
--- of the options that have that pair.
-footprintTable :: [([Footprint], [Footprint], [String])]
-footprintTable =
+-- | The footprints of an option and of the project file field of the same
+-- name.
+data Footprints = Footprints
+  { onCommandLine :: [Footprint]
+  -- ^ The footprints of the option when given on the command line.
+  , inProjectFile :: [Footprint]
+  -- ^ The footprints of the field of the same name in a project file. There
+  -- are none when there is no such field.
+  }
+  deriving (Eq, Ord, Show)
+
+-- | The shared options expected to have each pair of footprints.
+expectedFootprints :: [(Footprints, [String])]
+expectedFootprints =
   [
-    ( []
-    , []
+    ( Footprints{onCommandLine = [], inProjectFile = []}
     ,
       [ "append"
       , "backup"
@@ -126,8 +138,7 @@ footprintTable =
       ]
     )
   ,
-    ( [BuildOnly]
-    , []
+    ( Footprints{onCommandLine = [BuildOnly], inProjectFile = []}
     ,
       [ "dependencies-only"
       , "dry-run"
@@ -137,8 +148,7 @@ footprintTable =
       ]
     )
   ,
-    ( [BuildOnly]
-    , [BuildOnly]
+    ( Footprints{onCommandLine = [BuildOnly], inProjectFile = [BuildOnly]}
     ,
       [ "build-log"
       , "build-summary"
@@ -153,8 +163,7 @@ footprintTable =
       ]
     )
   ,
-    ( [LocalPackages]
-    , []
+    ( Footprints{onCommandLine = [LocalPackages], inProjectFile = []}
     ,
       [ "PROG-option"
       , "benchmark-option"
@@ -163,8 +172,7 @@ footprintTable =
       ]
     )
   ,
-    ( [LocalPackages]
-    , [LocalPackages]
+    ( Footprints{onCommandLine = [LocalPackages], inProjectFile = [LocalPackages]}
     ,
       [ "PROG-options"
       , "benchmark-options"
@@ -223,15 +231,13 @@ footprintTable =
       ]
     )
   ,
-    ( [LocalPackages, AllPackages]
-    , []
+    ( Footprints{onCommandLine = [LocalPackages, AllPackages], inProjectFile = []}
     ,
       [ "with-PROG"
       ]
     )
   ,
-    ( [LocalPackages, AllPackages]
-    , [LocalPackages]
+    ( Footprints{onCommandLine = [LocalPackages, AllPackages], inProjectFile = [LocalPackages]}
     ,
       [ "documentation"
       , "extra-prog-path"
@@ -244,8 +250,7 @@ footprintTable =
       ]
     )
   ,
-    ( [Shared]
-    , []
+    ( Footprints{onCommandLine = [Shared], inProjectFile = []}
     ,
       [ "constraint"
       , "package-db"
@@ -254,8 +259,7 @@ footprintTable =
       ]
     )
   ,
-    ( [Shared]
-    , [Shared]
+    ( Footprints{onCommandLine = [Shared], inProjectFile = [Shared]}
     ,
       [ "allow-boot-library-installs"
       , "allow-newer"
