@@ -6,7 +6,7 @@
 -- | 'GenericPackageDescription' Field descriptions
 module Distribution.PackageDescription.FieldGrammar
   ( -- * Package description
-    packageDescriptionFieldGrammar
+    packageHeaderFieldGrammar
   , CompatDataDir (..)
   , CompatLicenseFile (..)
 
@@ -96,7 +96,7 @@ import Distribution.Utils.Generic (ordNub)
 -- PackageDescription
 -------------------------------------------------------------------------------
 
-packageDescriptionFieldGrammar
+packageHeaderFieldGrammar
   :: ( FieldGrammar c g
      , c (Identity BuildType)
      , c (Identity PackageName)
@@ -108,8 +108,8 @@ packageDescriptionFieldGrammar
      , c CompatLicenseFile
      , c CompatDataDir
      )
-  => g PackageDescription PackageDescription
-packageDescriptionFieldGrammar = do
+  => g PackageHeader PackageHeader
+packageHeaderFieldGrammar = do
   specVersion <- optionalFieldDefAla "cabal-version" SpecVersion L.specVersion CabalSpecV1_0
   package <- blurFieldGrammar L.package packageIdentifierGrammar
   licenseRaw <- optionalFieldDefAla "license" SpecLicense L.licenseRaw (Left SPDX.NONE)
@@ -129,13 +129,6 @@ packageDescriptionFieldGrammar = do
   customFieldsPD <- map (bimap T.unpack T.unpack) <$> prefixedFields "x-" L.customFieldsPDText
   buildTypeRaw <- optionalField "build-type" L.buildTypeRaw
   let setupBuildInfo = Nothing
-      -- components
-      library = Nothing
-      subLibraries = []
-      executables = []
-      foreignLibs = []
-      testSuites = []
-      benchmarks = []
   --  * Files
   dataFiles <- monoidalFieldAla "data-files" (alaList' VCat RelativePathNT) L.dataFiles
   dataDir <-
@@ -147,7 +140,7 @@ packageDescriptionFieldGrammar = do
   extraFiles <-
     monoidalFieldAla "extra-files" formatExtraSourceFiles L.extraFiles
       ^^^ availableSince CabalSpecV3_14 []
-  pure PackageDescription{..}
+  pure PackageHeader{..}
   where
     packageIdentifierGrammar = do
       pkgName <- uniqueField "name" L.pkgName
@@ -931,7 +924,7 @@ _syntaxFieldNames =
         ordNub $
           sort $
             mconcat
-              [ fieldGrammarKnownFieldList packageDescriptionFieldGrammar
+              [ fieldGrammarKnownFieldList packageHeaderFieldGrammar
               , fieldGrammarKnownFieldList $ libraryFieldGrammar LMainLibName
               , fieldGrammarKnownFieldList $ executableFieldGrammar "exe"
               , fieldGrammarKnownFieldList $ foreignLibFieldGrammar "flib"

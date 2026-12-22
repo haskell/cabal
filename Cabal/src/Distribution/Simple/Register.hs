@@ -128,7 +128,7 @@ registerWithHandles verbHandles pkg_descr lbi0 flags = do
           return (Index.insert ipi index, Just ipi)
         _ -> return (index, Nothing)
 
-  registerAll verbHandles pkg_descr lbi0 flags (catMaybes ipi_mbs)
+  registerAll verbHandles (packageHeader pkg_descr) lbi0 flags (catMaybes ipi_mbs)
 
 generateOne
   :: VerbosityHandles
@@ -171,7 +171,7 @@ generateOne verbHandles pkg lib lbi clbi regFlags =
 
 registerAll
   :: VerbosityHandles
-  -> PackageDescription
+  -> PackageHeader
   -> LocalBuildInfo
   -> RegisterFlags
   -> [InstalledPackageInfo]
@@ -493,17 +493,17 @@ generalInstalledPackageInfo adjustRelIncDirs pkg abi_hash lib lbi clbi installDi
     , -- If GHC >= 8.4 we register with SDPX, otherwise with legacy license
       IPI.license =
         if ghc84
-          then Left $ either id licenseToSPDX $ licenseRaw pkg
-          else Right $ either licenseFromSPDX id $ licenseRaw pkg
-    , IPI.copyright = copyright pkg
-    , IPI.maintainer = maintainer pkg
-    , IPI.author = author pkg
-    , IPI.stability = stability pkg
-    , IPI.homepage = homepage pkg
-    , IPI.pkgUrl = pkgUrl pkg
-    , IPI.synopsis = synopsis pkg
-    , IPI.description = description pkg
-    , IPI.category = category pkg
+          then Left $ either id licenseToSPDX $ licenseRaw (packageHeader pkg)
+          else Right $ either licenseFromSPDX id $ licenseRaw (packageHeader pkg)
+    , IPI.copyright = copyright (packageHeader pkg)
+    , IPI.maintainer = maintainer (packageHeader pkg)
+    , IPI.author = author (packageHeader pkg)
+    , IPI.stability = stability (packageHeader pkg)
+    , IPI.homepage = homepage (packageHeader pkg)
+    , IPI.pkgUrl = pkgUrl (packageHeader pkg)
+    , IPI.synopsis = synopsis (packageHeader pkg)
+    , IPI.description = description (packageHeader pkg)
+    , IPI.category = category (packageHeader pkg)
     , IPI.abiHash = abi_hash
     , IPI.indefinite = componentIsIndefinite clbi
     , IPI.exposed = libExposed lib
@@ -539,7 +539,7 @@ generalInstalledPackageInfo adjustRelIncDirs pkg abi_hash lib lbi clbi installDi
     , IPI.frameworks = map (T.pack . getSymbolicPath) $ frameworks bi
     , IPI.frameworkDirs = map getSymbolicPath $ extraFrameworkDirs bi
     , IPI.haddockInterfaces =
-        [haddockdir installDirs </> haddockLibraryPath pkg lib | hasModules]
+        [haddockdir installDirs </> haddockLibraryPath (packageHeader pkg) lib | hasModules]
     , IPI.haddockHTMLs = [htmldir installDirs | hasModules]
     , IPI.pkgRoot = Nothing
     , IPI.libVisibility = libVisibility lib
@@ -634,7 +634,7 @@ inplaceInstalledPackageInfo haddockTarget inplaceDir distPref pkg abi_hash lib l
         , dynlibdir = i libTargetDir
         , bytecodelibdir = i libTargetDir
         , datadir =
-            let rawDataDir = dataDir pkg
+            let rawDataDir = dataDir (packageHeader pkg)
              in if null $ getSymbolicPath rawDataDir
                   then i sameDirectory
                   else i rawDataDir
@@ -708,10 +708,10 @@ relocatableInstalledPackageInfo pkg abi_hash lib lbi clbi pkgroot =
 -- -----------------------------------------------------------------------------
 -- Unregistration
 
-unregister :: PackageDescription -> LocalBuildInfo -> RegisterFlags -> IO ()
+unregister :: PackageHeader -> LocalBuildInfo -> RegisterFlags -> IO ()
 unregister = unregisterWithHandles defaultVerbosityHandles
 
-unregisterWithHandles :: VerbosityHandles -> PackageDescription -> LocalBuildInfo -> RegisterFlags -> IO ()
+unregisterWithHandles :: VerbosityHandles -> PackageHeader -> LocalBuildInfo -> RegisterFlags -> IO ()
 unregisterWithHandles verbHandles pkg lbi regFlags = do
   let pkgid = packageId pkg
       common = registerCommonFlags regFlags

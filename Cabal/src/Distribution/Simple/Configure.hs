@@ -1993,7 +1993,7 @@ selectDependencies
               | dep <- enabledBuildDepends pkg_descr enableSpec
               , let status =
                       selectDependency
-                        (package pkg_descr)
+                        (package (packageHeader pkg_descr))
                         pkgInfo
                         use_external_internal_deps
                         dep
@@ -2018,7 +2018,7 @@ selectDependencies
 
     when
       ( not (null internalPkgDeps)
-          && not (newPackageDepsBehaviour pkg_descr)
+          && not (newPackageDepsBehaviour (packageHeader pkg_descr))
       )
       $ dieWithException verbosity
       $ LibraryWithinSamePackage internalPkgDeps

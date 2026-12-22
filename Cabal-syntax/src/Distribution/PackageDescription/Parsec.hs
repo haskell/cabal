@@ -66,7 +66,7 @@ import qualified Distribution.Types.BuildInfo.Lens as L
 import qualified Distribution.Types.Executable.Lens as L
 import qualified Distribution.Types.ForeignLib.Lens as L
 import qualified Distribution.Types.GenericPackageDescription.Lens as L
-import qualified Distribution.Types.PackageDescription.Lens as L
+import qualified Distribution.Types.PackageHeader.Lens as L
 import qualified Distribution.Types.SetupBuildInfo.Lens as L
 import qualified Text.Parsec as P
 
@@ -187,7 +187,7 @@ parseGenericPackageDescription' scannedVer lexWarnings utf8WarnPos fs = do
   setCabalSpecVersion (Just specVer')
 
   -- Package description
-  pd <- parseFieldGrammar specVer fields packageDescriptionFieldGrammar
+  pd <- parseFieldGrammar specVer fields packageHeaderFieldGrammar
 
   -- Check that scanned and parsed versions match.
   unless (specVer == specVersion pd) $
@@ -202,7 +202,7 @@ parseGenericPackageDescription' scannedVer lexWarnings utf8WarnPos fs = do
   -- Sections
   let gpd =
         emptyGenericPackageDescription
-          & L.packageDescription .~ pd
+          & L.packageHeader .~ pd
   gpd1 <- view stateGpd <$> execStateT (goSections specVer sectionFields) (SectionS gpd Map.empty)
 
   let gpd2 = postProcessInternalDeps specVer gpd1
@@ -222,7 +222,7 @@ parseGenericPackageDescription' scannedVer lexWarnings utf8WarnPos fs = do
     newSyntaxVersion :: CabalSpecVersion
     newSyntaxVersion = CabalSpecV1_2
 
-    maybeWarnCabalVersion :: Syntax -> PackageDescription -> ParseResult src ()
+    maybeWarnCabalVersion :: Syntax -> PackageHeader -> ParseResult src ()
     maybeWarnCabalVersion syntax pkg
       | syntax == NewSyntax && specVersion pkg < newSyntaxVersion =
           parseWarning zeroPos PWTNewSyntax $
@@ -400,7 +400,7 @@ goSections specVer = traverse_ process
           stateGpd . L.genPackageFlags %= snoc flag
       | name == "custom-setup" && null args = do
           sbi <- lift $ parseFields specVer fields (setupBInfoFieldGrammar False)
-          stateGpd . L.packageDescription . L.setupBuildInfo ?= sbi
+          stateGpd . L.packageHeader . L.setupBuildInfo ?= sbi
       | name == "source-repository" = do
           kind <- lift $ case args of
             [SecArgName spos secName] ->
@@ -413,7 +413,7 @@ goSections specVer = traverse_ process
               pure RepoHead
 
           sr <- lift $ parseFields specVer fields (sourceRepoFieldGrammar kind)
-          stateGpd . L.packageDescription . L.sourceRepos %= snoc sr
+          stateGpd . L.packageHeader . L.sourceRepos %= snoc sr
       | otherwise =
           lift $
             parseWarning pos PWTUnknownSection $
@@ -760,7 +760,7 @@ checkForUndefinedFlags gpd = do
 -- Let us require it.
 checkForUndefinedCustomSetup :: GenericPackageDescription -> ParseResult src ()
 checkForUndefinedCustomSetup gpd = do
-  let pd = packageDescription gpd
+  let pd = gpdPackageHeader gpd
   let csv = specVersion pd
 
   when (buildType pd == Custom && isNothing (setupBuildInfo pd)) $
@@ -869,7 +869,7 @@ postProcessInternalDeps specVer gpd
     transformM m = m
 
     thisPn :: PackageName
-    thisPn = pkgName (package (packageDescription gpd))
+    thisPn = pkgName (package (gpdPackageHeader gpd))
 
     internalLibs :: Set UnqualComponentName
     internalLibs =

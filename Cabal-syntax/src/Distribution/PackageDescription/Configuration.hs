@@ -41,8 +41,7 @@ import Prelude ()
 -- lens
 import qualified Distribution.Compat.Lens as L
 import qualified Distribution.Types.BuildInfo.Lens as L
-import qualified Distribution.Types.GenericPackageDescription.Lens as L
-import qualified Distribution.Types.PackageDescription.Lens as L
+import qualified Distribution.Types.PackageHeader.Lens as L
 import qualified Distribution.Types.SetupBuildInfo.Lens as L
 
 import Distribution.Compat.CharParsing hiding (char)
@@ -489,8 +488,9 @@ finalizePD
           c
       (sub_libs', flibs', exes', tests', bms') = partitionComponents comps'
     return
-      ( pkg
-          { library = mb_lib'
+      ( PackageDescription
+          { packageHeader = pkg
+          , library = mb_lib'
           , subLibraries = sub_libs'
           , foreignLibs = flibs'
           , executables = exes'
@@ -552,8 +552,9 @@ resolveWithFlags [] Distribution.System.Linux Distribution.System.I386 (Distribu
 flattenPackageDescription :: GenericPackageDescription -> PackageDescription
 flattenPackageDescription
   (GenericPackageDescription pkg _ _ mlib0 sub_libs0 flibs0 exes0 tests0 bms0) =
-    pkg
-      { library = mlib
+    PackageDescription
+      { packageHeader = pkg
+      , library = mlib
       , subLibraries = reverse sub_libs
       , foreignLibs = reverse flibs
       , executables = reverse exes
@@ -649,7 +650,7 @@ transformAllBuildInfos
   -> GenericPackageDescription
 transformAllBuildInfos onBuildInfo onSetupBuildInfo =
   over L.traverseBuildInfos onBuildInfo
-    . over (L.packageDescription . L.setupBuildInfo . traverse) onSetupBuildInfo
+    . over (L.packageHeader . L.setupBuildInfo . traverse) onSetupBuildInfo
 
 -- | Walk a 'GenericPackageDescription' and apply @f@ to all nested
 -- @build-depends@ fields.
@@ -659,7 +660,7 @@ transformAllBuildDepends
   -> GenericPackageDescription
 transformAllBuildDepends f =
   over (L.traverseBuildInfos . L.targetBuildDepends . traverse) f
-    . over (L.packageDescription . L.setupBuildInfo . traverse . L.setupDepends . traverse) f
+    . over (L.packageHeader . L.setupBuildInfo . traverse . L.setupDepends . traverse) f
 
 -- | Walk a 'GenericPackageDescription' and apply @f@ to all nested
 -- @build-depends@ fields.
@@ -669,4 +670,4 @@ transformAllBuildDependsN
   -> GenericPackageDescription
 transformAllBuildDependsN f =
   over (L.traverseBuildInfos . L.targetBuildDepends) f
-    . over (L.packageDescription . L.setupBuildInfo . traverse . L.setupDepends) f
+    . over (L.packageHeader . L.setupBuildInfo . traverse . L.setupDepends) f

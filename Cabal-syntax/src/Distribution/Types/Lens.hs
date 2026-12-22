@@ -6,6 +6,7 @@ module Distribution.Types.Lens
   , module Distribution.Types.GenericPackageDescription.Lens
   , module Distribution.Types.Library.Lens
   , module Distribution.Types.PackageDescription.Lens
+  , module Distribution.Types.PackageHeader.Lens
   , module Distribution.Types.PackageId.Lens
   , module Distribution.Types.SetupBuildInfo.Lens
   , module Distribution.Types.SourceRepo.Lens
@@ -19,6 +20,7 @@ import Distribution.Types.ForeignLib.Lens
 import Distribution.Types.GenericPackageDescription.Lens
 import Distribution.Types.Library.Lens
 import Distribution.Types.PackageDescription.Lens
+import Distribution.Types.PackageHeader.Lens
 import Distribution.Types.PackageId.Lens
 import Distribution.Types.SetupBuildInfo.Lens
 import Distribution.Types.SourceRepo.Lens
