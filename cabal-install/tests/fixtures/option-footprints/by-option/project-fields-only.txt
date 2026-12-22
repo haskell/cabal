@@ -1,6 +1,6 @@
 # The footprints of the fields at the top level of a project file, for the
-# names that are theirs alone. A name that is also a global option or a
-# shared option is not listed.
+# names that are theirs alone. A name that is also a global option, a shared
+# option or an install option is not listed.
 #
 # A footprint is a part of the project configuration, ProjectConfig, that
 # a field or an option sets. A "(none)" is for an option that sets no
@@ -22,14 +22,9 @@ extra-prog-path-shared-only: Shared
 haddock-foreign-libraries: LocalPackages
 haddock-index-location: LocalPackages
 haddock-keep-temp-files: BuildOnly
-install-method: BuildOnly
-installdir: BuildOnly
-lib: BuildOnly
 multi-repl: Shared
 optional-packages: Packages
-overwrite-policy: BuildOnly
 package-dbs: Shared
-package-env: BuildOnly
 packages: Packages
 preferences: Shared
 symlink-bindir: BuildOnly

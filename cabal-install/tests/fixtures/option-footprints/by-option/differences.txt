@@ -1,10 +1,10 @@
-# A name can be a project field, a global option and a shared option. These
-# are the names that do not have the same footprints as each, one name to a
-# line as
+# A name can be a project field, a global option, a shared option and an
+# install option. These are the names that do not have the same footprints
+# as each, one name to a line as
 #
-#   name: project field | global option | shared option
+#   name: project field | global option | shared option | install option
 #
-# A "-" is for a name that is not one of the three. A name that has the same
+# A "-" is for a name that is not one of these. A name that has the same
 # footprints as each, or that is only one of them, is not listed.
 #
 # This file is generated. If a test fails and the footprints it found are
@@ -12,11 +12,11 @@
 #
 #   cabal test cabal-install:test:unit-tests --test-options='-p OptionFootprints --accept'
 
-documentation: LocalPackages | - | LocalPackages AllPackages
-extra-prog-path: LocalPackages | - | LocalPackages AllPackages
-haddock-hoogle: LocalPackages | - | LocalPackages AllPackages
-haddock-html: LocalPackages | - | LocalPackages AllPackages
-haddock-hyperlink-source: LocalPackages | - | LocalPackages AllPackages
-haddock-internal: LocalPackages | - | LocalPackages AllPackages
-haddock-quickjump: LocalPackages | - | LocalPackages AllPackages
-haddock-use-unicode: LocalPackages | - | LocalPackages AllPackages
+documentation: LocalPackages | - | LocalPackages AllPackages | -
+extra-prog-path: LocalPackages | - | LocalPackages AllPackages | -
+haddock-hoogle: LocalPackages | - | LocalPackages AllPackages | -
+haddock-html: LocalPackages | - | LocalPackages AllPackages | -
+haddock-hyperlink-source: LocalPackages | - | LocalPackages AllPackages | -
+haddock-internal: LocalPackages | - | LocalPackages AllPackages | -
+haddock-quickjump: LocalPackages | - | LocalPackages AllPackages | -
+haddock-use-unicode: LocalPackages | - | LocalPackages AllPackages | -

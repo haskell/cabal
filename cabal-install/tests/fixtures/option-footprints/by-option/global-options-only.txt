@@ -1,5 +1,6 @@
 # The footprints of the global options, for the names that are theirs alone.
-# A name that is also a project field or a shared option is not listed.
+# A name that is also a project field, a shared option or an install option
+# is not listed.
 #
 # A footprint is a part of the project configuration, ProjectConfig, that
 # a field or an option sets. A "(none)" is for an option that sets no

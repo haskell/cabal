@@ -1,13 +1,17 @@
--- | The footprints of each global option and of each option shared by the
--- nix-style commands, and whether the project file has a field of the same
--- name with the same footprints.
+-- | The footprints of each global option, of each option shared by the
+-- nix-style commands and of each option of the install command, and whether
+-- the project file has a field of the same name with the same footprints.
 --
 -- An option leaves a 'Footprint' on each part of the project configuration,
 -- 'ProjectConfig', that it sets. Between them the footprints cover every
 -- field of that record.
 --
--- The options of one command, such as those of @install@, also set parts of
--- the project configuration and are not looked at.
+-- Of the commands with options of their own, only @install@ has these
+-- converted to the project configuration. The other commands read theirs
+-- from the flags. A command can still change the project configuration as
+-- it runs. With @--multi-repl@ the @repl@ command adds constraints to it,
+-- and the @haddock@ command turns on documentation before the flags are
+-- converted. Changes like these are not looked at.
 --
 -- = Updating this test
 --
@@ -31,6 +35,7 @@ import qualified Data.List.NonEmpty as NE
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 
+import Distribution.Client.CmdInstall.ClientInstallFlags (ClientInstallFlags, clientInstallOptions)
 import Distribution.Client.CmdRun (runCommand)
 import Distribution.Client.GlobalFlags (GlobalFlags, defaultGlobalFlags)
 import Distribution.Client.NixStyleOptions
@@ -88,6 +93,9 @@ tests =
       assertEqual "" [] [name | (name, Nothing) <- Map.toList found]
   , testCase "every global option has a sample value" $ do
       found <- globalFootprints
+      assertEqual "" [] [name | (name, Nothing) <- Map.toList found]
+  , testCase "every install option has a sample value" $ do
+      found <- installFootprints
       assertEqual "" [] [name | (name, Nothing) <- Map.toList found]
   , testGroup "examples" $
       [ testCase (if null args then "no options" else unwords args) $
@@ -187,10 +195,22 @@ sources =
       , sourceNames = "the options shared by the nix-style commands"
       , sourceName = "shared option"
       , sourceNotes =
-          [ "# The options of one command, such as --installdir of install, are not"
-          , "# shared and are not covered."
+          [ "# The options that only one command has are not shared. Those of install"
+          , "# are in a file of their own."
           ]
       , sourceFootprints = found <$> sharedFootprints
+      }
+  , Source
+      { sourceFile = "install-options.txt"
+      , sourceNames = "the options that only the install command has"
+      , sourceName = "install option"
+      , sourceNotes =
+          [ "# The other commands with options of their own read them from the flags"
+          , "# and do not convert them to the project configuration, so those options"
+          , "# are not covered. A command can still change the configuration as it"
+          , "# runs, as repl does for --multi-repl, and that is not covered either."
+          ]
+      , sourceFootprints = found <$> installFootprints
       }
   ]
   where
@@ -239,8 +259,8 @@ onlyHere source = do
     commentary
       ( "The footprints of "
           ++ sourceNames source
-          ++ ", for the names that are theirs alone. A name that is also a "
-          ++ intercalate " or a " (map sourceName others)
+          ++ ", for the names that are theirs alone. A name that is also "
+          ++ oneOf "or" (map sourceName others)
           ++ " is not listed."
       )
       ++ ["#"]
@@ -253,6 +273,19 @@ onlyHere source = do
 -- | The name of the golden file for the names that only this source has.
 onlyFile :: Source -> FilePath
 onlyFile source = (dropExtension (sourceFile source) ++ "-only") <.> "txt"
+
+-- | These things, each with its article, as a list in a sentence.
+--
+-- >>> oneOf "or" ["project field", "install option"]
+-- "a project field or an install option"
+oneOf :: String -> [String] -> String
+oneOf joiner things = case reverse (map withArticle things) of
+  [] -> ""
+  [one] -> one
+  final : others -> intercalate ", " (reverse others) ++ " " ++ joiner ++ " " ++ final
+  where
+    withArticle thing@(c : _) | c `elem` "aeiou" = "an " ++ thing
+    withArticle thing = "a " ++ thing
 
 -- | A paragraph of commentary for a golden file, as lines of a width that
 -- suits one.
@@ -288,16 +321,15 @@ differences = do
       columns name = map (Map.lookup name) bySource
       differ = (> 1) . length . nub . catMaybes
   pure . unlines $
-    [ "# A name can be a project field, a global option and a shared option. These"
-    , "# are the names that do not have the same footprints as each, one name to a"
-    , "# line as"
-    , "#"
-    , "#   name: " ++ intercalate " | " (map sourceName sources)
-    , "#"
-    , "# A \"-\" is for a name that is not one of the three. A name that has the same"
-    , "# footprints as each, or that is only one of them, is not listed."
-    , "#"
-    ]
+    commentary
+      ( "A name can be "
+          ++ oneOf "and" (map sourceName sources)
+          ++ ". These are the names that do not have the same footprints as each, one name to a line as"
+      )
+      ++ ["#", "#   name: " ++ intercalate " | " (map sourceName sources), "#"]
+      ++ commentary
+        "A \"-\" is for a name that is not one of these. A name that has the same footprints as each, or that is only one of them, is not listed."
+      ++ ["#"]
       ++ howToUpdate
       ++ [""]
       ++ [ name ++ ": " ++ intercalate " | " (map (maybe "-" showFootprints) (columns name))
@@ -485,6 +517,11 @@ sharedConfig flags = commandLineFlagsToProjectConfig defaultGlobalFlags flags me
 globalConfig :: GlobalFlags -> ProjectConfig
 globalConfig flags = commandLineFlagsToProjectConfig flags defaultFlags mempty
 
+-- | The project configuration for these flags of the install command and
+-- no other options.
+installConfig :: ClientInstallFlags -> ProjectConfig
+installConfig = commandLineFlagsToProjectConfig defaultGlobalFlags defaultFlags
+
 defaultFlags :: NixStyleFlags ()
 defaultFlags = defaultNixStyleFlags ()
 
@@ -497,6 +534,10 @@ globalFootprints :: IO (Map.Map String (Maybe (Set.Set Footprint)))
 globalFootprints =
   parsedFootprints globalConfig defaultGlobalFlags $
     commandOptions (globalCommand ([] :: [Command ()])) ParseArgs
+
+-- | The footprints of each option that only the install command has.
+installFootprints :: IO (Map.Map String (Maybe (Set.Set Footprint)))
+installFootprints = parsedFootprints installConfig mempty (clientInstallOptions ParseArgs)
 
 -- | The footprints of each of these options as the parser has it, trying
 -- each way of giving the option and each sample value it accepts. The flags
