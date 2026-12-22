@@ -6,6 +6,10 @@
 -- 'ProjectConfig', that it sets. Between them the footprints cover every
 -- field of that record.
 --
+-- Only the shared options are covered. The global options and the options
+-- of one command, such as those of @install@, also set parts of the project
+-- configuration and are not looked at.
+--
 -- = Updating this test
 --
 -- The footprints are kept in two files in @tests/fixtures/option-footprints@,
@@ -136,7 +140,7 @@ data Footprint
 data Footprints = Footprints
   { onCommandLine :: Maybe [Footprint]
   -- ^ The footprints of the option when given on the command line. 'Nothing'
-  -- when there is no option of this name.
+  -- when there is no shared option of this name.
   , inProjectFile :: Maybe [Footprint]
   -- ^ The footprints of the field of the same name at the top level of a
   -- project file. 'Nothing' when there is no field of this name.
@@ -219,8 +223,16 @@ legend :: [String]
 legend =
   [ "# A footprint is a part of the project configuration, ProjectConfig, that"
   , "# the option or field sets. A \"none\" is for an option that sets no part"
-  , "# of it and a \"-\" is for no option, or no field, of that name. PROG"
-  , "# stands for the name of a program, such as ghc."
+  , "# of it and a \"-\" is for no shared option, or no field, of that name."
+  , "# PROG stands for the name of a program, such as ghc."
+  , "#"
+  , "# Only the shared options are covered. A field with a \"-\" may be set by a"
+  , "# global option, such as --http-transport, or by an option of one command,"
+  , "# such as --installdir of install, or by a shared option of another name,"
+  , "# as the constraints field is by --constraint."
+  , "#"
+  , "# The footprints of a field are those it has at the top level of a project"
+  , "# file. The same field in a stanza can set another part."
   , "#"
   , "# This file is generated. If a test fails and the footprints it found are"
   , "# as intended, update this file with:"
@@ -353,6 +365,7 @@ programNames = map (programName . fst) (knownPrograms defaultProgramDb)
 -- >>> footprints ["--no-such-option"]
 -- Nothing
 footprints :: [String] -> Maybe [Footprint]
+-- Any nix-style command would do here, as they all take the shared options.
 footprints args = case commandParseArgs runCommand False args of
   CommandReadyToGo (setter, _) -> Just . Set.toList . flagsFootprints $ setter defaultFlags
   _ -> Nothing

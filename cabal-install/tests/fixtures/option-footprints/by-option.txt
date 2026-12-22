@@ -5,8 +5,16 @@
 #
 # A footprint is a part of the project configuration, ProjectConfig, that
 # the option or field sets. A "none" is for an option that sets no part
-# of it and a "-" is for no option, or no field, of that name. PROG
-# stands for the name of a program, such as ghc.
+# of it and a "-" is for no shared option, or no field, of that name.
+# PROG stands for the name of a program, such as ghc.
+#
+# Only the shared options are covered. A field with a "-" may be set by a
+# global option, such as --http-transport, or by an option of one command,
+# such as --installdir of install, or by a shared option of another name,
+# as the constraints field is by --constraint.
+#
+# The footprints of a field are those it has at the top level of a project
+# file. The same field in a stanza can set another part.
 #
 # This file is generated. If a test fails and the footprints it found are
 # as intended, update this file with:
