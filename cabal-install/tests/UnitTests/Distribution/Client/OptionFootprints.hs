@@ -67,7 +67,7 @@ import Test.Tasty.HUnit
 
 import qualified Data.ByteString.Char8 as BS
 import System.Directory (createDirectoryIfMissing)
-import System.FilePath (takeDirectory, (</>))
+import System.FilePath (dropExtension, takeDirectory, (<.>), (</>))
 import Test.Tasty.Golden.Advanced (goldenTest)
 
 tests :: [TestTree]
@@ -77,6 +77,7 @@ tests =
       [ testGroup
           "by option"
           $ [golden (sourceFile source) ("by-option" </> sourceFile source) (byOption source) | source <- sources]
+            ++ [golden (onlyFile source) ("by-option" </> onlyFile source) (onlyHere source) | source <- sources]
             ++ [golden "differences.txt" ("by-option" </> "differences.txt") differences]
       , testGroup
           "by footprints"
@@ -227,6 +228,39 @@ byOption source = do
       ++ legend source
       ++ [""]
       ++ [name ++ ": " ++ showFootprints fs | (name, fs) <- Map.toList named]
+
+-- | The names of a source that no other source has, one to a line, each
+-- with its footprints.
+onlyHere :: Source -> IO String
+onlyHere source = do
+  named <- sourceFootprints source
+  elsewhere <- traverse sourceFootprints others
+  pure . unlines $
+    commentary
+      ( "The footprints of "
+          ++ sourceNames source
+          ++ ", for the names that are theirs alone. A name that is also a "
+          ++ intercalate " or a " (map sourceName others)
+          ++ " is not listed."
+      )
+      ++ ["#"]
+      ++ legend source
+      ++ [""]
+      ++ [name ++ ": " ++ showFootprints fs | (name, fs) <- Map.toList (foldl' Map.difference named elsewhere)]
+  where
+    others = filter ((/= sourceFile source) . sourceFile) sources
+
+-- | The name of the golden file for the names that only this source has.
+onlyFile :: Source -> FilePath
+onlyFile source = (dropExtension (sourceFile source) ++ "-only") <.> "txt"
+
+-- | A paragraph of commentary for a golden file, as lines of a width that
+-- suits one.
+commentary :: String -> [String]
+commentary = map ("# " ++) . reverse . foldl' fit [] . words
+  where
+    fit (line : rest) word | length line + 1 + length word <= 74 = (line ++ " " ++ word) : rest
+    fit rest word = word : rest
 
 -- | The names of a source, grouped by their footprints. Every file has the
 -- same groups in the same order, so that two of them can be compared. A

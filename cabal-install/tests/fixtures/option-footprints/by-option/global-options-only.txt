@@ -1,0 +1,19 @@
+# The footprints of the global options, for the names that are theirs alone.
+# A name that is also a project field or a shared option is not listed.
+#
+# A footprint is a part of the project configuration, ProjectConfig, that
+# a field or an option sets. A "(none)" is for an option that sets no
+# part of it. PROG stands for the name of a program, such as ghc.
+#
+# This file is generated. If a test fails and the footprints it found are
+# as intended, update this file with:
+#
+#   cabal test cabal-install:test:unit-tests --test-options='-p OptionFootprints --accept'
+
+config-file: Shared
+default-user-config: (none)
+full-version: (none)
+local-no-index-repo: Shared
+numeric-version: (none)
+remote-repo: Shared
+version: (none)
