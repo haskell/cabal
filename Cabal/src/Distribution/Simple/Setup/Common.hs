@@ -121,6 +121,7 @@ commonSetupOptions showOrParseArgs =
       setupVerbosity
       (\v flags -> flags{setupVerbosity = v})
   , optionDistPref
+      defaultDistPref
       setupDistPref
       (\d flags -> flags{setupDistPref = d})
       showOrParseArgs
@@ -158,7 +159,7 @@ withCommonSetupOptions getCommon setCommon showOrParseArgs opts =
 
 -- FIXME Not sure where this should live
 defaultDistPref :: SymbolicPath Pkg (Dir Dist)
-defaultDistPref = makeSymbolicPath "dist-newstyle"
+defaultDistPref = makeSymbolicPath "dist"
 
 -- | The name of the directory where optional compilation artifacts
 -- go, such as ghc plugins and .hie files.
@@ -348,18 +349,22 @@ reqArgFlag
   -> OptDescr b
 reqArgFlag ad = reqArg ad (succeedReadE Flag) flagToList
 
+-- | The @--builddir@ option. The first argument is the directory that the
+-- help gives as the default. That is 'defaultDistPref' for @Setup@ but
+-- @cabal-install@ has another default for its nix-style commands.
 optionDistPref
-  :: (flags -> Flag (SymbolicPath Pkg (Dir Dist)))
+  :: SymbolicPath Pkg (Dir Dist)
+  -> (flags -> Flag (SymbolicPath Pkg (Dir Dist)))
   -> (Flag (SymbolicPath Pkg (Dir Dist)) -> flags -> flags)
   -> ShowOrParseArgs
   -> OptionField flags
-optionDistPref get set = \showOrParseArgs ->
+optionDistPref defaultDir get set = \showOrParseArgs ->
   option
     ""
     (distPrefFlagName showOrParseArgs)
     ( "The directory where Cabal puts generated build files "
         ++ "(default "
-        ++ getSymbolicPath defaultDistPref
+        ++ getSymbolicPath defaultDir
         ++ ")"
     )
     get

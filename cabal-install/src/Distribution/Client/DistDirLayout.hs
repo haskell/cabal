@@ -11,6 +11,7 @@ module Distribution.Client.DistDirLayout
   , DistDirParams (..)
   , ProjectFileKey (..)
   , defaultDistDirLayout
+  , defaultDistDirectory
 
     -- * 'ProjectRoot'
   , ProjectRoot (..)
@@ -182,6 +183,11 @@ defaultProjectFile = "cabal.project"
 -- | Make the default 'DistDirLayout' based on the project root dir and
 -- optional overrides for the location of the @dist@ directory, the
 -- @cabal.project@ file and the documentation directory.
+-- | The name of the build directory of nix-style commands when @--builddir@
+-- is not given, relative to the project root.
+defaultDistDirectory :: FilePath
+defaultDistDirectory = "dist-newstyle"
+
 defaultDistDirLayout
   :: ProjectRoot
   -- ^ the project root
@@ -210,7 +216,7 @@ defaultDistDirLayout projectRoot mdistDirectory haddockOutputDir =
     distDirectory :: FilePath
     distDirectory =
       distProjectRootDirectory
-        </> fromMaybe "dist-newstyle" mdistDirectory
+        </> fromMaybe defaultDistDirectory mdistDirectory
     -- TODO: switch to just dist at some point, or some other new name
 
     distBuildRootDirectory :: FilePath
