@@ -7,12 +7,22 @@ import Prelude ()
 -- stdlibs
 
 import qualified Data.ByteString.Lazy as BS.L
+import Data.List
+  ( stripPrefix
+  )
 import qualified Network.HTTP as HTTP
 import Network.URI
   ( URI
   )
 import System.Directory
   ( getTemporaryDirectory
+  )
+import System.Environment
+  ( getProgName
+  )
+import System.IO.Error
+  ( ioeGetErrorString
+  , isUserError
   )
 
 -- Cabal/cabal-install
@@ -77,7 +87,7 @@ httpGetImpl
   -> URI
   -> ([HC.HttpResponseHeader] -> HC.BodyReader -> IO a)
   -> IO a
-httpGetImpl verbosity transport reqHeaders uri callback = wrapCustomEx $ do
+httpGetImpl verbosity transport reqHeaders uri callback = wrapCustomEx uri $ do
   get' verbosity transport reqHeaders uri Nothing $ \code respHeaders br ->
     case code of
       200 -> callback respHeaders br
@@ -92,7 +102,7 @@ getRange
   -> (Int, Int)
   -> (HC.HttpStatus -> [HC.HttpResponseHeader] -> HC.BodyReader -> IO a)
   -> IO a
-getRange verbosity transport reqHeaders uri range callback = wrapCustomEx $ do
+getRange verbosity transport reqHeaders uri range callback = wrapCustomEx uri $ do
   get' verbosity transport reqHeaders uri (Just range) $ \code respHeaders br ->
     case code of
       200 -> callback HC.HttpStatus200OK respHeaders br
@@ -183,15 +193,42 @@ instance HC.Pretty UnexpectedResponse where
 deriving instance Show UnexpectedResponse
 instance Exception UnexpectedResponse where displayException = HC.pretty
 
+-- | The transport failed to download a file, with this error.
+data DownloadFailed = DownloadFailed URI String
+
+instance HC.Pretty DownloadFailed where
+  pretty (DownloadFailed uri err) =
+    "Failed to download " ++ show uri ++ "\n" ++ err
+
+deriving instance Show DownloadFailed
+instance Exception DownloadFailed where displayException = HC.pretty
+
+-- | The transports fail with a 'userError' from 'die''. Its message starts
+-- with "Error: cabal: ", the prefix of a fatal error. This error is not fatal
+-- if another mirror can be used, so remove the prefix. 'displayException'
+-- would also show the error as "dieVerbatim: user error (...)".
+downloadFailed :: URI -> IOException -> IO DownloadFailed
+downloadFailed uri ex
+  | isUserError ex = do
+      progName <- getProgName
+      return . DownloadFailed uri . dropErrorPrefix progName $ ioeGetErrorString ex
+  | otherwise = return $ DownloadFailed uri (displayException ex)
+  where
+    dropErrorPrefix progName err = fromMaybe err $ do
+      rest <- stripPrefix "Error:" err
+      rest' <- stripPrefix (progName ++ ":") (dropWhile isSpace rest)
+      return (dropWhile isSpace rest')
+
 wrapCustomEx
-  :: ( ( HC.Throws UnexpectedResponse
+  :: URI
+  -> ( ( HC.Throws UnexpectedResponse
        , HC.Throws IOException
        )
        => IO a
      )
   -> (HC.Throws HC.SomeRemoteError => IO a)
-wrapCustomEx act =
+wrapCustomEx uri act =
   HC.handleChecked (\(ex :: UnexpectedResponse) -> go ex) $
-    HC.handleChecked (\(ex :: IOException) -> go ex) act
+    HC.handleChecked (\(ex :: IOException) -> go =<< downloadFailed uri ex) act
   where
     go ex = HC.throwChecked (HC.SomeRemoteError ex)

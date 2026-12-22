@@ -340,8 +340,20 @@ initSecureRepo verbosity httpLib RemoteRepo{..} cachePath = \callback -> do
     cacheFn :: FilePath -> Sec.CachePath
     cacheFn = Sec.rootPath . Sec.fragment
 
-    -- We display any TUF progress only in verbose mode, including any transient
-    -- verification errors. If verification fails, then the final exception that
-    -- is thrown will of course be shown.
+    -- A mirror failure is a warning. When every mirror fails, only the error
+    -- of the last mirror is thrown. Without these warnings, the user cannot
+    -- see why the earlier mirrors failed.
+    --
+    -- The other TUF log messages are shown with -v2 or higher. That includes
+    -- each transient verification error. If verification fails on the last
+    -- mirror, then the final exception that is thrown will be shown.
     logTUF :: Sec.LogMessage -> IO ()
-    logTUF = info verbosity . Sec.pretty
+    logTUF (Sec.LogMirrorFailed mirror e) =
+      warn verbosity $ "Failed to use mirror " ++ mirror ++ ":\n" ++ mirrorError e
+    logTUF msg = info verbosity (Sec.pretty msg)
+
+    -- Show the error that 'Sec.SomeRemoteError' wraps, without its context.
+    mirrorError :: SomeException -> String
+    mirrorError e
+      | Just (Sec.SomeRemoteError inner) <- fromException e = displayException inner
+      | otherwise = displayException e
