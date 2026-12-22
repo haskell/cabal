@@ -15,7 +15,7 @@ The Cabal Maintainers Team consists of:
 
 * Artem Pelenitsyn ([`@ulysses4ever`](https://github.com/ulysses4ever), a@pelenitsyn.top, [`a31c1bfa09b1f47d`](https://keyserver.ubuntu.com/pks/lookup?op=vindex&search=0xa31c1bfa09b1f47d))
 
-* Phil de Joux ([`@philderbeast`](https://github.com/philderbeast), philderbeast@gmail.com, TBD)
+* Phil de Joux ([`@philderbeast`](https://github.com/philderbeast), philderbeast@gmail.com, [`6b46b602ac96861e`](https://keyserver.ubuntu.com/pks/lookup?op=vindex&search=0x6b46b602ac96861e))
 
 * Brandon Allbery ([`@geekosaur`](https://github.com/geekosaur), allbery.b@gmail.com, [`227ee1942b0bdb95`](https://keyserver.ubuntu.com/pks/lookup?op=vindex&search=0x227ee1942b0bdb95))
 
