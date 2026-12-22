@@ -570,9 +570,16 @@ buildInplaceUnpackedPackage
         $ \case
           PBConfigurePhase{runConfigure} ->
             whenReconfigure $ do
+              timestamp <- beginUpdateFileMonitor
               mbLBI <- runConfigure
               invalidatePackageRegFileMonitor packageFileMonitor
-              updatePackageConfigFileMonitor packageFileMonitor (getSymbolicPath srcdir) pkg
+              monitors <- setupMonitorFiles srcdir builddir (PD.buildType (elabPkgDescription pkg))
+              updatePackageConfigFileMonitor
+                packageFileMonitor
+                (getSymbolicPath srcdir)
+                timestamp
+                pkg
+                monitors
               return mbLBI
           PBBuildPhase{runBuild} ->
             whenRebuild $ withFileMonitor runBuild

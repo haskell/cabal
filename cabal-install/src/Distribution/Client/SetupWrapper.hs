@@ -34,6 +34,7 @@ module Distribution.Client.SetupWrapper
   , setupDependencies
   , defaultSetupScriptOptions
   , externalSetupMethod
+  , setupMonitorFiles
   ) where
 
 import Distribution.Client.Compat.Prelude
@@ -100,7 +101,10 @@ import Distribution.Client.Config
   ( defaultCacheDir
   )
 import Distribution.Client.FileMonitor
-  ( MonitorFilePath )
+  ( MonitorFilePath
+  , monitorFileHashed
+  , monitorNonExistentFile
+  )
 import Distribution.Client.IndexUtils
   ( getInstalledPackages
   )
@@ -152,7 +156,7 @@ import Distribution.Simple.Utils
   , withTempDirectory
   )
 import Distribution.Compat.ResponseFile (escapeArgs)
-import Distribution.Utils.Generic (toUTF8BS)
+import Distribution.Utils.Generic (ordNub, toUTF8BS)
 
 import Distribution.Compat.Stack
 import Distribution.ReadE
@@ -187,7 +191,7 @@ import System.Directory
   , listDirectory
   , renameFile
   )
-import System.FilePath ((<.>), (</>))
+import System.FilePath (equalFilePath, takeExtension, (<.>), (</>))
 import Data.Functor ((<&>))
 import System.IO (Handle, hPutStr)
 import System.Process (StdStream (..))
@@ -195,7 +199,7 @@ import qualified System.Process as Process
 
 #ifdef mingw32_HOST_OS
 import Control.Exception   ( bracket )
-import System.FilePath     ( equalFilePath, takeDirectory, takeFileName )
+import System.FilePath     ( takeDirectory, takeFileName )
 import qualified System.Win32 as Win32
 #endif
 
@@ -1366,6 +1370,51 @@ setupHooks opts = setupDir opts Cabal.Path.</> makeRelativePathEx ( "SetupHooks"
 setupProgFile opts = setupDir opts Cabal.Path.</> makeRelativePathEx ( "setup" <.> exeExtension buildPlatform )
 hooksProgFile opts = setupDir opts Cabal.Path.</> makeRelativePathEx ( "hooks" <.> exeExtension buildPlatform )
 
+-- | The @ghc -M@ output for an executable built by 'compileSetupX', with lines
+-- like @Setup.o : Setup.hs@.
+setupDepsFile :: SymbolicPath Pkg File -> SymbolicPath Pkg File
+setupDepsFile exe = exe Cabal.Path.<.> "deps"
+
+-- | The files that make a package need configuring again when they change: its
+-- setup or configure script, and the local modules that script imports.
+setupMonitorFiles
+  :: SymbolicPath CWD (Dir Pkg)
+  -> SymbolicPath Pkg (Dir Dist)
+  -> BuildType
+  -> IO [MonitorFilePath]
+setupMonitorFiles srcdir builddir bt =
+  case bt of
+    Custom -> monitorScript ["Setup.hs", "Setup.lhs"] <> monitorImports
+    Hooks -> monitorScript ["SetupHooks.hs", "SetupHooks.lhs"] <> monitorImports
+    Configure -> monitorScript ["configure"]
+    _ -> return []
+  where
+    opts = defaultSetupScriptOptions{useWorkingDir = Just srcdir, useDistPref = builddir}
+    inPkg = (workingDir opts </>)
+
+    monitorScript names = for names $ \name -> do
+      exists <- doesFileExist (inPkg name)
+      return $ if exists then monitorFileHashed name else monitorNonExistentFile name
+
+    monitorImports = do
+      depFiles <- filterM doesFileExist $
+        map (interpretSymbolicPath (Just srcdir) . setupDepsFile) [setupProgFile opts, hooksProgFile opts]
+      sources <- concatMap (map source . lines) <$> traverse readFile depFiles
+      map monitorFileHashed
+        <$> filterM (doesFileExist . inPkg) (ordNub (filter isImport sources))
+
+    isImport file =
+      takeExtension file `elem` [".hs", ".lhs"]
+        && not (any (equalFilePath file . getSymbolicPath) generated)
+    generated = [setupHs opts, setupHooks opts, hooksHs opts]
+
+    source (' ' : ':' : ' ' : file) = unescape file
+    source (_ : cs) = source cs
+    source [] = []
+    unescape ('\\' : ' ' : cs) = ' ' : unescape cs
+    unescape (c : cs) = c : unescape cs
+    unescape [] = []
+
 compileSetupX
   :: String
   -> [SymbolicPath Pkg File] -- input files
@@ -1486,8 +1535,21 @@ compileSetupX
               progdb
               ghcCmdLine
           hPutStr logHandle output
+      relinked <- i outPath `moreRecentFile` i depsFile
+      when relinked $
+        runDbProgramCwd verbosity mbWorkDir ghcProgram progdb $
+          map Text.unpack $
+            renderGhcOptions
+              compiler
+              platform
+              ghcOptions
+                { ghcOptMode = NoFlag
+                , ghcOptOutputFile = NoFlag
+                , ghcOptExtra = ["-M", "-dep-suffix", "", "-dep-makefile", Text.pack (getSymbolicPath depsFile)]
+                }
     return $ i outPath
   where
+    depsFile = setupDepsFile outPath
     mbWorkDir = useWorkingDir options'
     -- See Note [Symbolic paths] in Distribution.Utils.Path
     i :: SymbolicPathX allowAbs Pkg to -> FilePath
