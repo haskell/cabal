@@ -29,8 +29,8 @@ import Distribution.Simple.Setup
   , installDirsOptions
   , optionDistPref
   )
-import Distribution.Utils.Path (makeSymbolicPath)
 import Distribution.Solver.Types.ConstraintSource (ConstraintSource (..))
+import Distribution.Utils.Path (makeSymbolicPath)
 
 import Distribution.Client.DistDirLayout (defaultDistDirectory)
 import Distribution.Client.ProjectFlags

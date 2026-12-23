@@ -20,8 +20,8 @@ import Distribution.Client.DistDirLayout
   )
 import Distribution.Client.InstallPlan (foldPlanPackage)
 import qualified Distribution.Client.InstallPlan as InstallPlan
-import qualified Distribution.Client.NixStyleOptions as NixStyleOptions
 import Distribution.Client.NixStyleOptions (replaceBuilddirOption)
+import qualified Distribution.Client.NixStyleOptions as NixStyleOptions
 import Distribution.Client.ProjectOrchestration
   ( AvailableTarget (..)
   , AvailableTargetStatus (..)
