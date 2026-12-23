@@ -95,6 +95,37 @@ tests =
                 mkTest dbManualFlags "Toggle manual flag with flag constraint" ["pkg"] $
                   solverSuccess [("false-dep", 1), ("pkg", 1)]
       ]
+  , testGroup "Manual flags and component buildability (#12589)" $
+      let library = exAv "B" 2 [ExFlagged "native" (dependencies []) unbuildableDependencies]
+          b = Right $ declareFlags [ExFlag "native" False Manual] library
+          a = Right $ exAv "A" 1 [ExAny "B"]
+          db = [a, b]
+          enableNative scope = constraints [ExFlagConstraint scope "native" True]
+          useB = solverSuccess [("A", 1), ("B", 2)]
+       in [ runTest $
+              mkTest (Right (exAv "B" 1 []) : db) "choose an older buildable version" ["A"] $
+                solverSuccess [("A", 1), ("B", 1)]
+          , runTest $
+              mkTest db "reject the only version when unbuildable by default" ["A"] $
+                solverFailure $
+                  isInfixOf "library is not buildable in the current environment"
+          , let automatic = Right $ declareFlags [ExFlag "native" False Automatic] library
+             in runTest $
+                  mkTest [a, automatic] "leave automatic flags unresolved" ["A"] useB
+          , runTest $
+              enableNative (ScopeAnyQualifier "B") $
+                mkTest db "respect an any-qualifier override" ["A"] useB
+          , runTest $
+              enableNative (ScopeQualified P.QualToplevel "B") $
+                mkTest db "allow a top-level override" ["A"] useB
+          , runTest $
+              enableNative (ScopeQualified (P.QualSetup "A") "B") $
+                mkTest
+                  [Right $ exAv "A" 1 [] `withSetupDeps` [ExAny "B"], b]
+                  "allow a setup override"
+                  ["A"]
+                  useB
+          ]
   , testGroup
       "Qualified manual flag constraints"
       [ let name = "Top-level flag constraint does not constrain setup dep's flag"
