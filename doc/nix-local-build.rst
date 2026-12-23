@@ -100,6 +100,24 @@ for each package using :cfg-field:`profiling-detail`::
 Alternately, you can call ``cabal build --enable-profiling`` to
 temporarily build with profiling.
 
+Reusing a build tree in another directory (e.g. a ``git`` worktree)
+-------------------------------------------------------------------
+
+You can copy the build tree (``dist-newstyle`` by default) to another copy of
+the same project, for example in a worktree provisions by ``git``. 
+Cabal configures the packages again, but GHC does not recompile::
+
+    $ git worktree add ../my-feature
+    $ cp -Rp dist-newstyle ../my-feature/
+    $ cd ../my-feature
+    $ cabal build
+
+.. important::
+
+    Keep the file timestamps when you copy, for example with ``cp -Rp``,
+    ``cp -a`` or ``rsync -a``. With a plain ``cp -R``, GHC can recompile
+    modules because the object files look out of date.
+
 .. _how reproducible:
 
 How can I have a reproducible set of versions for my dependencies?

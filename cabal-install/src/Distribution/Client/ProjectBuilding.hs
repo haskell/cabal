@@ -86,10 +86,11 @@ import qualified Text.PrettyPrint as Disp
 import Control.Concurrent.STM (TVar, newTVarIO)
 import Control.Exception (assert, handle, try)
 import Data.Either (isLeft)
+import Data.List (inits)
 import qualified Distribution.Client.IndexUtils as IndexUtils
 import Distribution.Simple.PackageIndex (InstalledPackageIndex)
-import System.Directory (doesDirectoryExist, doesFileExist, renameDirectory)
-import System.FilePath (makeRelative, normalise, takeDirectory, takeFileName, (<.>), (</>))
+import System.Directory (doesDirectoryExist, doesFileExist, pathIsSymbolicLink, renameDirectory)
+import System.FilePath (joinPath, normalise, splitDirectories, takeDirectory, takeFileName, (<.>), (</>))
 import System.Semaphore (SemaphoreIdentifier)
 
 import Distribution.Client.Errors
@@ -685,7 +686,8 @@ rebuildTarget
       -- would only start from download or unpack phases.
       --
       rebuildPhase :: BuildStatusRebuild -> SymbolicPath CWD (Dir Pkg) -> IO BuildResult
-      rebuildPhase buildStatus srcdir =
+      rebuildPhase buildStatus srcdir = do
+        builddir <- relativeDistDir (distProjectRootDirectory distDirLayout) (getSymbolicPath srcdir) distdir
         assert
           (isInplaceBuildStyle $ elabBuildStyle pkg)
           buildInplace
@@ -694,10 +696,6 @@ rebuildTarget
           builddir
         where
           distdir = distBuildDirectory (elabDistDirParams sharedPackageConfig pkg)
-          builddir =
-            makeSymbolicPath $
-              makeRelative (normalise $ getSymbolicPath srcdir) distdir
-      -- TODO: [nice to have] ^^ do this relative stuff better
 
       buildAndInstall :: SymbolicPath CWD (Dir Pkg) -> SymbolicPath Pkg (Dir Dist) -> IO BuildResult
       buildAndInstall srcdir builddir =
@@ -855,11 +853,6 @@ withTarballLocalDirectory
       BuildInplaceOnly{} -> do
         let srcrootdir = distUnpackedSrcRootDirectory
             srcdir = distUnpackedSrcDirectory pkgid
-            builddir =
-              makeSymbolicPath $
-                makeRelative (normalise srcdir) $
-                  distBuildDirectory dparams
-        -- TODO: [nice to have] ^^ do this relative stuff better
         exists <- doesDirectoryExist srcdir
         -- TODO: [nice to have] use a proper file monitor rather
         -- than this dir exists test
@@ -877,7 +870,28 @@ withTarballLocalDirectory
             srcrootdir
             pkgid
             dparams
+        -- Making the builddir relative is key to having build trees
+        -- be relocatable (e.g. copied from one git worktree to another)
+        builddir <- relativeDistDir distProjectRootDirectory srcdir (distBuildDirectory dparams)
         buildPkg (makeSymbolicPath srcdir) builddir
+
+-- | The dist directory relative to the package directory.
+-- There is a fall back to the absolute path in case a symlink is detected
+relativeDistDir :: FilePath -> FilePath -> FilePath -> IO (SymbolicPath Pkg (Dir Dist))
+relativeDistDir projectRoot srcdir distdir
+  -- Outside the project, the paths do not move together. Also, scripts
+  -- and @cabal repl@ change directory, which breaks relative paths.
+  | not (all (isPrefixOf root) [from, to]) = pure (makeSymbolicPath distdir)
+  | otherwise = do
+      symlinked <- or <$> traverse (pathIsSymbolicLink . joinPath) climbed
+      pure . makeSymbolicPath $
+        if symlinked then distdir else shortRelativePath (normalise srcdir) (normalise distdir)
+  where
+    root = splitDirectories (normalise projectRoot)
+    from = splitDirectories (normalise srcdir)
+    to = splitDirectories (normalise distdir)
+    common = length $ takeWhile id $ zipWith (==) from to
+    climbed = drop (common + 1) (inits from)
 
 unpackPackageTarball
   :: Verbosity

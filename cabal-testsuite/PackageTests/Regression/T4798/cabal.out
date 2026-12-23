@@ -13,7 +13,7 @@ Building test suite 'hspec-suite' for T4798-0.1...
 Running 1 test suites...
 Test suite hspec-suite: RUNNING...
 Test suite hspec-suite: PASS
-Test suite logged to: <ROOT>/cabal.dist/work/./dist/build/<ARCH>/ghc-<GHCVER>/T4798-0.1/t/hspec-suite/test/T4798-0.1-hspec-suite.log
-Package coverage report written to <ROOT>/cabal.dist/work/./dist/build/<ARCH>/ghc-<GHCVER>/T4798-0.1/t/hspec-suite/hpc/vanilla/html/hpc_index.html
+Test suite logged to: <ROOT>/cabal.dist/work/dist/build/<ARCH>/ghc-<GHCVER>/T4798-0.1/t/hspec-suite/test/T4798-0.1-hspec-suite.log
+Package coverage report written to <ROOT>/cabal.dist/work/dist/build/<ARCH>/ghc-<GHCVER>/T4798-0.1/t/hspec-suite/hpc/vanilla/html/hpc_index.html
 1 of 1 test suites (1 of 1 test cases) passed.
-Package coverage report written to <ROOT>/cabal.dist/work/./dist/build/<ARCH>/ghc-<GHCVER>/T4798-0.1/t/hspec-suite/hpc/vanilla/html/hpc_index.html
+Package coverage report written to <ROOT>/cabal.dist/work/dist/build/<ARCH>/ghc-<GHCVER>/T4798-0.1/t/hspec-suite/hpc/vanilla/html/hpc_index.html
