@@ -1,3 +1,4 @@
+{-# LANGUAGE CPP #-}
 {-# LANGUAGE DataKinds #-}
 
 -- |
@@ -27,8 +28,10 @@ module Distribution.Simple.PreProcess
   , builtinHaskellSuffixes
   , builtinHaskellBootSuffixes
   , PreProcessor (..)
+  , PreProcessorInvocation (..)
   , mkSimplePreProcessor
   , runSimplePreProcessor
+  , runUnlit
   , ppCpp
   , ppCpp'
   , ppC2hs
@@ -38,6 +41,7 @@ module Distribution.Simple.PreProcess
   , ppUnlit
   , platformDefines
   , unsorted
+  , LegacyIO (..)
   )
 where
 
@@ -60,6 +64,7 @@ import Distribution.Simple.PreProcess.Types
 import Distribution.Simple.PreProcess.Unlit
 import Distribution.Simple.Program
 import Distribution.Simple.Program.ResponseFile
+import Distribution.Simple.RebuildMonad
 import Distribution.Simple.Test.LibV09
 import Distribution.Simple.Utils
 import Distribution.System
@@ -69,6 +74,17 @@ import Distribution.Verbosity
 import Distribution.Version
 
 import qualified Data.Text as T
+
+-- @mtl@ versions before 2.3.0 re-exported @Control.Monad@ from
+-- @Control.Monad.Writer@ (see https://github.com/haskell/mtl/blob/master/docs/Mtl-2.3.x-Migration.md),
+-- triggering a redundant import warning here; from @mtl-2.3.0@ onwards, this
+-- re-export no longer exists, so we need to explicitly import @Control.Monad@
+-- here.
+#if MIN_VERSION_mtl(2,3,0)
+import Control.Monad (sequence)
+#endif
+import Control.Monad.IO.Class (liftIO)
+import Control.Monad.Trans.Writer.CPS
 import System.Directory (doesDirectoryExist, doesFileExist)
 import System.FilePath
   ( normalise
@@ -78,6 +94,8 @@ import System.FilePath
   , takeExtensions
   )
 import System.Info (arch, os)
+
+{-# ANN module "HLint: ignore Use list comprehension" #-}
 
 -- | Just present the modules in the order given; this is the default and it is
 -- appropriate for preprocessors which do not have any sort of dependencies
@@ -98,29 +116,34 @@ type PreProcessorExtras =
   -> SymbolicPath Pkg (Dir Source)
   -> IO [RelativePath Source File]
 
+-- | Wrapper for simple custom preprocessors that do not need input and output
+-- paths to be split into a base directory and a relative path.
 mkSimplePreProcessor
-  :: (FilePath -> FilePath -> Verbosity -> IO ())
+  :: (FilePath, FilePath)
   -> (FilePath, FilePath)
-  -> (FilePath, FilePath)
-  -> Verbosity
-  -> IO ()
-mkSimplePreProcessor
-  simplePP
-  (inBaseDir, inRelativeFile)
-  (outBaseDir, outRelativeFile)
-  verbosity = simplePP inFile outFile verbosity
-    where
-      inFile = normalise (inBaseDir </> inRelativeFile)
-      outFile = normalise (outBaseDir </> outRelativeFile)
+  -> (FilePath -> FilePath -> Verbosity -> IO ())
+  -> PreProcessorInvocation
+mkSimplePreProcessor (inFileDir, inFileName) (outFileDir, outFileName) simplePP =
+  PreProcessorCustom . LegacyIO $ \verbosity -> simplePP inFile outFile verbosity
+  where
+    inFile = inFileDir </> inFileName
+    outFile = outFileDir </> outFileName
 
 runSimplePreProcessor
-  :: PreProcessor
+  :: (FilePath -> FilePath -> Verbosity -> IO ())
   -> FilePath
   -> FilePath
   -> Verbosity
   -> IO ()
-runSimplePreProcessor pp inFile outFile verbosity =
-  runPreProcessor pp (".", inFile) (".", outFile) verbosity
+runSimplePreProcessor
+  simplePP
+  inFile'
+  outFile'
+  verbosity = do
+    simplePP inFile outFile verbosity
+    where
+      inFile = normalise inFile'
+      outFile = normalise outFile'
 
 -- | A preprocessor for turning non-Haskell files with the given 'Suffix'
 -- (i.e. file extension) into plain Haskell source files.
@@ -203,6 +226,12 @@ preprocessComponent pd comp lbi clbi isSrcDist verbosity handlers =
           BenchmarkUnsupported tt ->
             dieWithException verbosity $ NoSupportForPreProcessingBenchmark tt
   where
+    orderingFromHandlers
+      :: Verbosity
+      -> [SymbolicPath Pkg (Dir Source)]
+      -> [(Suffix, PreProcessor)]
+      -> [ModuleName]
+      -> IO [ModuleName]
     orderingFromHandlers v d hndlrs mods =
       foldM (\acc (_, pp) -> ppOrdering pp v d acc) mods hndlrs
     builtinCSuffixes = map Suffix cSourceExtensions
@@ -315,7 +344,6 @@ preprocessFile mbWorkDir searchLoc buildLoc forSDist baseFile verbosity builtinS
     -- found a pre-processable file in one of the source dirs
     Just (psrcLoc, psrcRelFile) -> do
       let (srcStem, ext) = splitExtension $ getSymbolicPath psrcRelFile
-          psrcFile = psrcLoc </> psrcRelFile
           pp =
             fromMaybe
               (error "Distribution.Simple.PreProcess: Just expected")
@@ -330,24 +358,45 @@ preprocessFile mbWorkDir searchLoc buildLoc forSDist baseFile verbosity builtinS
       -- the tarball).
       -- TODO: eliminate sdist variant, just supply different handlers
       when (not forSDist || forSDist && platformIndependent pp) $ do
-        -- look for existing pre-processed source file in the dest dir to
-        -- see if we really have to re-run the preprocessor.
-        ppsrcFiles <- findFileCwdWithExtension mbWorkDir builtinSuffixes [buildAsSrcLoc] baseFile
-        recomp <- case ppsrcFiles of
-          Nothing -> return True
-          Just ppsrcFile ->
-            i psrcFile `moreRecentFile` i ppsrcFile
-        when recomp $ do
-          let destDir = i buildLoc </> takeDirectory srcStem
-          createDirectoryIfMissingVerbose verbosity True destDir
-          runPreProcessorWithHsBootHack
-            pp
-            (psrcLoc, getSymbolicPath psrcRelFile)
-            (buildLoc, srcStem <.> "hs")
+        -- Use file monitoring to only re-run the preprocessor if either the
+        -- input file or the preprocessor itself have changed.
+        -- See Note [Preprocessor monitoring].
+        let destDir = i buildLoc </> takeDirectory srcStem
+            inBaseDir = psrcLoc
+            inRelativeFile = getSymbolicPath psrcRelFile
+            outBaseDir = buildLoc
+            outRelativeFile = srcStem <.> "hs"
+            inFile = (getSymbolicPath inBaseDir, inRelativeFile)
+            outFile = (getSymbolicPath outBaseDir, outRelativeFile)
+        invocation <- getPreProcessor pp verbosity inFile outFile
+        let recompile :: MonadRebuild m => m ()
+            recompile = do
+              filespecs <- liftIO $ do
+                createDirectoryIfMissingVerbose verbosity True destDir
+                runPreProcessorWithHsBootHack
+                  (inBaseDir, inRelativeFile)
+                  (outBaseDir, outRelativeFile)
+                  invocation
+              monitorFiles filespecs
+              pure ()
+        void . execWriterT $
+          rerunIfChanged'
+            verbosity
+            cwd
+            sequence
+            [
+              ( newFileMonitor (i buildLoc </> srcStem <.> ext <> "-cache")
+              , invocation
+              , recompile
+              )
+            ]
   where
     i = interpretSymbolicPath mbWorkDir -- See Note [Symbolic paths] in Distribution.Utils.Path
     buildAsSrcLoc :: SymbolicPath Pkg (Dir Source)
     buildAsSrcLoc = coerceSymbolicPath buildLoc
+
+    cwd :: FilePath
+    cwd = interpretSymbolicPath mbWorkDir (makeSymbolicPath "")
 
     -- FIXME: This is a somewhat nasty hack. GHC requires that hs-boot files
     -- be in the same place as the hs files, so if we put the hs file in dist/
@@ -355,17 +404,21 @@ preprocessFile mbWorkDir searchLoc buildLoc forSDist baseFile verbosity builtinS
     -- done another way. Possibly we should also be looking for .lhs-boot
     -- files, but I think that preprocessors only produce .hs files.
     runPreProcessorWithHsBootHack
-      pp
+      :: (SymbolicPathX allowAbsolute1 Pkg to1, FilePath)
+      -> (SymbolicPathX allowAbsolute Pkg to, FilePath)
+      -> PreProcessorInvocation
+      -> IO [MonitorFilePath]
+    runPreProcessorWithHsBootHack
       (inBaseDir, inRelativeFile)
-      (outBaseDir, outRelativeFile) = do
+      (outBaseDir, outRelativeFile)
+      invocation = do
         -- Preprocessors are expected to take into account the working
         -- directory, e.g. using runProgramCwd with a working directory
         -- computed with mbWorkDirLBI.
         -- Hence the use of 'getSymbolicPath' here.
-        runPreProcessor
-          pp
-          (getSymbolicPath inBaseDir, inRelativeFile)
-          (getSymbolicPath outBaseDir, outRelativeFile)
+        runPreProcessorInvocation
+          invocation
+          mbWorkDir
           verbosity
 
         -- Here we interact directly with the file system, so we must
@@ -377,6 +430,41 @@ preprocessFile mbWorkDir searchLoc buildLoc forSDist baseFile verbosity builtinS
           outBoot = replaceExtension outFile "hs-boot"
         exists <- doesFileExist inBoot
         when exists $ copyFileVerbose verbosity inBoot outBoot
+        return $
+          [monitorFileHashed inFile, monitorFileExistence outFile]
+            ++ if exists
+              then [monitorFileHashed inBoot, monitorFileExistence outBoot]
+              else [monitorNonExistentFile inBoot]
+
+runPreProcessorInvocation
+  :: PreProcessorInvocation
+  -> Maybe (SymbolicPath CWD (Dir to))
+  -> Verbosity
+  -> IO ()
+runPreProcessorInvocation (PreProcessorUnlit inFile outFile) _cwd verbosity =
+  runUnlit inFile outFile verbosity
+runPreProcessorInvocation (PreProcessorProgram prog args _) cwd verbosity =
+  runProgramCwd verbosity cwd prog args
+runPreProcessorInvocation (PreProcessorViaResponseFile tempFileName prog crossArgs args _) cwd verbosity =
+  withResponseFile
+    verbosity
+    defaultTempFileOptions
+    tempFileName
+    Nothing
+    args
+    ( \responseFileName ->
+        runPreProcessorInvocation
+          (PreProcessorProgram prog (crossArgs ++ ["@" ++ responseFileName]) [])
+          cwd
+          verbosity
+    )
+runPreProcessorInvocation (PreProcessorCustom action) _cwd verbosity =
+  runLegacyIO action verbosity
+
+runUnlit :: FilePath -> FilePath -> Verbosity -> IO ()
+runUnlit inFile outFile verbosity = do
+  withUTF8FileContents inFile $ \contents ->
+    either (writeUTF8File outFile) (dieWithException verbosity) (unlit inFile contents)
 
 -- ------------------------------------------------------------
 
@@ -391,9 +479,10 @@ ppUnlit =
   PreProcessor
     { platformIndependent = True
     , ppOrdering = unsorted
-    , runPreProcessor = mkSimplePreProcessor $ \inFile outFile verbosity ->
-        withUTF8FileContents inFile $ \contents ->
-          either (writeUTF8File outFile) (dieWithException verbosity) (unlit inFile contents)
+    , getPreProcessor = \_verbosity (inFileDir, inFileName) (outFileDir, outFileName) -> do
+        let inFile = inFileDir </> inFileName
+            outFile = outFileDir </> outFileName
+        return $ PreProcessorUnlit inFile outFile
     }
 
 ppCpp :: BuildInfo -> LocalBuildInfo -> ComponentLocalBuildInfo -> PreProcessor
@@ -418,87 +507,127 @@ ppGhcCpp extraArgs _bi lbi clbi =
   PreProcessor
     { platformIndependent = False
     , ppOrdering = unsorted
-    , runPreProcessor = mkSimplePreProcessor $ \inFile outFile verbosity -> do
-        (prog, _) <- requireProgram verbosity ghcProgram (withPrograms lbi)
-        runProgramCwd verbosity (mbWorkDirLBI lbi) prog $
-          ["-E", "-cpp"]
-            -- This is a bit of an ugly hack. We're going to
-            -- unlit the file ourselves later on if appropriate,
-            -- so we need GHC not to unlit it now or it'll get
-            -- double-unlitted. In the future we might switch to
-            -- using cpphs --unlit instead.
-            ++ ["-x", "hs"]
-            ++ ["-optP-include", "-optP" ++ u (autogenComponentModulesDir lbi clbi </> makeRelativePathEx cppHeaderName)]
-            ++ ["-o", outFile, inFile]
-            ++ extraArgs
+    , getPreProcessor = \verbosity' (inFileDir, inFileName) (outFileDir, outFileName) -> do
+        (prog, _) <- getProgVersion verbosity'
+        let inFile = inFileDir </> inFileName
+            outFile = outFileDir </> outFileName
+        let args :: [String]
+            args =
+              ["-E", "-cpp"]
+                -- This is a bit of an ugly hack. We're going to
+                -- unlit the file ourselves later on if appropriate,
+                -- so we need GHC not to unlit it now or it'll get
+                -- double-unlitted. In the future we might switch to
+                -- using cpphs --unlit instead.
+                ++ ["-x", "hs"]
+                ++ ["-optP-include", "-optP" ++ u (autogenComponentModulesDir lbi clbi </> makeRelativePathEx cppHeaderName)]
+                ++ ["-o", outFile, inFile]
+                ++ extraArgs
+        return $ PreProcessorProgram prog args []
     }
   where
     -- See Note [Symbolic paths] in Distribution.Utils.Path
     u :: SymbolicPath Pkg to -> FilePath
     u = interpretSymbolicPathCWD
+
+    getProgVersion
+      :: Verbosity
+      -> IO (ConfiguredProgram, Version)
+    getProgVersion verbosity = do
+      (prog, version) <-
+        requireConfiguredProgramVersion
+          verbosity
+          ghcProgram
+          anyVersion
+          (withPrograms lbi)
+      return (prog, version)
 
 ppCpphs :: [String] -> BuildInfo -> LocalBuildInfo -> ComponentLocalBuildInfo -> PreProcessor
 ppCpphs extraArgs _bi lbi clbi =
   PreProcessor
     { platformIndependent = False
     , ppOrdering = unsorted
-    , runPreProcessor = mkSimplePreProcessor $ \inFile outFile verbosity -> do
-        (cpphsProg, cpphsVersion, _) <-
-          requireProgramVersion
-            verbosity
-            cpphsProgram
-            anyVersion
-            (withPrograms lbi)
-        runProgramCwd verbosity (mbWorkDirLBI lbi) cpphsProg $
-          ("-O" ++ outFile)
-            : inFile
-            : "--noline"
-            : "--strip"
-            : ["--include=" ++ u (autogenComponentModulesDir lbi clbi </> makeRelativePathEx cppHeaderName) | cpphsVersion >= mkVersion [1, 6]]
-            ++ extraArgs
+    , getPreProcessor = \verbosity (inFileDir, inFileName) (outFileDir, outFileName) -> do
+        (cpphsProg, cpphsVersion) <- getProgVersion verbosity
+        let inFile = inFileDir </> inFileName
+            outFile = outFileDir </> outFileName
+        let args :: [String]
+            args =
+              ("-O" ++ outFile)
+                : inFile
+                : "--noline"
+                : "--strip"
+                : ["--include=" ++ u (autogenComponentModulesDir lbi clbi </> makeRelativePathEx cppHeaderName) | cpphsVersion >= mkVersion [1, 6]]
+                ++ extraArgs
+        return $ PreProcessorProgram cpphsProg args []
     }
   where
     -- See Note [Symbolic paths] in Distribution.Utils.Path
     u :: SymbolicPath Pkg to -> FilePath
     u = interpretSymbolicPathCWD
 
+    getProgVersion
+      :: Verbosity
+      -> IO (ConfiguredProgram, Version)
+    getProgVersion verbosity = do
+      (prog, version) <-
+        requireConfiguredProgramVersion
+          verbosity
+          cpphsProgram
+          anyVersion
+          (withPrograms lbi)
+      return (prog, version)
+
 ppHsc2hs :: BuildInfo -> LocalBuildInfo -> ComponentLocalBuildInfo -> PreProcessor
 ppHsc2hs bi lbi clbi =
   PreProcessor
     { platformIndependent = False
     , ppOrdering = unsorted
-    , runPreProcessor = mkSimplePreProcessor $ \inFile outFile verbosity -> do
-        (gccProg, _) <- requireProgram verbosity gccProgram (withPrograms lbi)
-        (hsc2hsProg, hsc2hsVersion, _) <-
-          requireProgramVersion
-            verbosity
-            hsc2hsProgram
-            anyVersion
-            (withPrograms lbi)
-        let runHsc2hs = runProgramCwd verbosity mbWorkDir hsc2hsProg
-        -- See Trac #13896 and https://github.com/haskell/cabal/issues/3122.
+    , getPreProcessor = \verbosity (inFileDir, inFileName) (outFileDir, outFileName) -> do
+        (gccProg, hsc2hsProg, hsc2hsVersion) <- getProgVersion verbosity
+        let inFile = inFileDir </> inFileName
+            outFile = outFileDir </> outFileName
         let isCross = hostPlatform lbi /= buildPlatform
-            prependCrossFlags = if isCross then ("-x" :) else id
+            crossArgs = if isCross then ["-x"] else []
         let hsc2hsSupportsResponseFiles = hsc2hsVersion >= mkVersion [0, 68, 4]
             pureArgs = genPureArgs hsc2hsVersion gccProg inFile outFile
         if hsc2hsSupportsResponseFiles
           then
-            withResponseFile
-              verbosity
-              defaultTempFileOptions
-              "hsc2hs-response.txt"
-              Nothing
-              pureArgs
-              ( \responseFileName ->
-                  runHsc2hs (prependCrossFlags ["@" ++ responseFileName])
-              )
-          else runHsc2hs (prependCrossFlags pureArgs)
+            return $
+              PreProcessorViaResponseFile
+                "hsc2hs-response.txt"
+                hsc2hsProg
+                crossArgs
+                pureArgs
+                [gccProg]
+          else
+            return $
+              PreProcessorProgram
+                hsc2hsProg
+                (crossArgs ++ pureArgs)
+                [gccProg]
     }
   where
     -- See Note [Symbolic paths] in Distribution.Utils.Path
     u :: SymbolicPathX allowAbs Pkg to -> FilePath
     u = interpretSymbolicPathCWD
-    mbWorkDir = mbWorkDirLBI lbi
+
+    getProgVersion
+      :: Verbosity
+      -> IO (ConfiguredProgram, ConfiguredProgram, Version)
+    getProgVersion verbosity = do
+      (gccProg, _) <-
+        requireProgram
+          verbosity
+          gccProgram
+          (withPrograms lbi)
+      (hsc2hsProg, hsc2hsVersion) <-
+        requireConfiguredProgramVersion
+          verbosity
+          hsc2hsProgram
+          anyVersion
+          (withPrograms lbi)
+      pure (gccProg, hsc2hsProg, hsc2hsVersion)
 
     -- Returns a list of command line arguments that can either be passed
     -- directly, or via a response file.
@@ -652,19 +781,11 @@ ppC2hs bi lbi clbi =
   PreProcessor
     { platformIndependent = False
     , ppOrdering = unsorted
-    , runPreProcessor =
-        \(inBaseDir, inRelativeFile)
-         (outBaseDir, outRelativeFile)
-         verbosity -> do
-            (c2hsProg, _, _) <-
-              requireProgramVersion
-                verbosity
-                c2hsProgram
-                (orLaterVersion (mkVersion [0, 15]))
-                (withPrograms lbi)
-            (gccProg, _) <- requireProgram verbosity gccProgram (withPrograms lbi)
-            runProgramCwd verbosity mbWorkDir c2hsProg $
-              -- Options from the current package:
+    , getPreProcessor = \verbosity (inBaseDir, inRelativeFile) (outBaseDir, outRelativeFile) -> do
+        progVersion <- getProgVersion verbosity
+        let (gccProg, c2hsProg, _) = progVersion
+            args :: [String]
+            args =
               ["--cpp=" ++ programPath gccProg, "--cppopts=-E"]
                 ++ ["--cppopts=" ++ opt | opt <- getCppOptions bi lbi]
                 ++ ["--cppopts=-include" ++ u (autogenComponentModulesDir lbi clbi </> makeRelativePathEx cppHeaderName)]
@@ -695,13 +816,28 @@ ppC2hs bi lbi clbi =
                    , "--output=" ++ outRelativeFile
                    , inBaseDir </> inRelativeFile
                    ]
+        return $ PreProcessorProgram c2hsProg args [gccProg]
     }
   where
     pkgs = PackageIndex.topologicalOrder (installedPkgs lbi)
-    mbWorkDir = mbWorkDirLBI lbi
+
     -- See Note [Symbolic paths] in Distribution.Utils.Path
     u :: SymbolicPath Pkg to -> FilePath
     u = interpretSymbolicPathCWD
+
+    getProgVersion verbosity = do
+      (c2hsProg, c2hsVersion) <-
+        requireConfiguredProgramVersion
+          verbosity
+          c2hsProgram
+          (orLaterVersion (mkVersion [0, 15]))
+          (withPrograms lbi)
+      (gccProg, _) <-
+        requireProgram
+          verbosity
+          gccProgram
+          (withPrograms lbi)
+      return (gccProg, c2hsProg, c2hsVersion)
 
 ppC2hsExtras :: PreProcessorExtras
 ppC2hsExtras mbWorkDir buildBaseDir = do
@@ -820,13 +956,17 @@ standardPP lbi prog args =
   PreProcessor
     { platformIndependent = False
     , ppOrdering = unsorted
-    , runPreProcessor = mkSimplePreProcessor $ \inFile outFile verbosity ->
-        runDbProgramCwd
-          verbosity
-          (mbWorkDirLBI lbi)
-          prog
-          (withPrograms lbi)
-          (args ++ ["-o", outFile, inFile])
+    , getPreProcessor = \verbosity (inFileDir, inFileName) (outFileDir, outFileName) -> do
+        let inFile = inFileDir </> inFileName
+        let outFile = outFileDir </> outFileName
+        (confProg, _) <-
+          requireProgram
+            verbosity
+            prog
+            (withPrograms lbi)
+        let args' = args ++ ["-o", outFile, inFile]
+        pure $
+          PreProcessorProgram confProg args' []
     }
 
 -- | Convenience function; get the suffixes of these preprocessors.
@@ -904,3 +1044,40 @@ preprocessExtras verbosity comp lbi = case comp of
           ++ map exeName (executables pkg_descr)
           ++ map testName (testSuites pkg_descr)
           ++ map benchmarkName (benchmarks pkg_descr)
+
+{-
+
+Note [Preprocessor monitoring]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+In order to decide whether a given pre-processed file must be (re)generated, we
+need to check two things: the input file, and the preprocessor that is used to
+generate it. If either of these changes, *or* if the output file doesn't exist,
+we need to (re-)run the preprocessor.
+
+We reuse the existing file monitoring infrastructure for this (see
+"Distribution.Simple.FileMonitor"), which allows us to specify a set of files to
+monitor (our input file), and a /key/, which is an arbitrary value which, when
+changed, will trigger a re-run.
+
+That key will be different for each known preprocessor, but it will generally be
+one of three things:
+
+- A set of configured programs ('PreProcessorProgram'), each representing an
+  on-disk binary that will handle (part of) the preprocessing, with a full path
+  and any arguments and environment variables that will be passed to it.
+- The built-in Unlit pre-processor; since this preprocessor is built into Cabal
+  itself, it will never change unless the Cabal version itself does, so for the
+  purpose of change monitoring, we can treat it as unchangeable.
+- A custom IO action ('PreProcessorCustom'). This is a legacy feature; new code
+  should instead use build hooks. Because IO actions cannot be compared for
+  equality in a meaningful way, we always consider them not equal, which implies
+  that such custom pre-processors will always trigger a re-run.
+
+The 'PreProcessorInvocation' type (defined in
+"Distribution.Simple.PreProcess.Types") represents these keys.
+
+Crucially, the re-run logic here __relies on the fact that all preprocessors
+will be pre-configured__, such that 'lookupProgramVersion' never actually has to
+configure any programs at this point.
+
+-}
