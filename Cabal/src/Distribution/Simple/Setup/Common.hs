@@ -109,6 +109,8 @@ defaultCommonSetupFlags =
     }
 
 -- | The verbosity from the setup verbosity flag.
+--
+-- @since 3.20.0.0
 commonSetupVerbosity :: VerbosityHandles -> CommonSetupFlags -> Verbosity
 commonSetupVerbosity verbHandles = mkVerbosity verbHandles . fromFlag . setupVerbosity
 
