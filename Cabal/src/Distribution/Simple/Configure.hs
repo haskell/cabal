@@ -563,7 +563,7 @@ configureFinal
     , promisedDepsSet = promisedDeps
     } =
     do
-      let verbosity = mkVerbosity verbHandles (fromFlag (configVerbosity cfg))
+      let verbosity = configSetupVerbosity verbHandles cfg
 
       -- Apply compiler capability checks to the incoming build options
       -- (idempotent).
@@ -704,7 +704,7 @@ preConfigurePackage
   -> GenericPackageDescription
   -> IO (LBC.LocalBuildConfig, Compiler, Platform, ComponentRequestedSpec)
 preConfigurePackage verbHandles cfg g_pkg_descr = do
-  let verbosity = mkVerbosity verbHandles (fromFlag $ configVerbosity cfg)
+  let verbosity = configSetupVerbosity verbHandles cfg
 
   -- Determine the component we are configuring, if a user specified
   -- one on the command line.  We use a fake, flattened version of
