@@ -198,6 +198,7 @@ import qualified Data.Maybe as M
 import qualified Data.Set as Set
 import qualified Distribution.Compat.NonEmptySet as NES
 
+-- | The verbosity from the setup verbosity flag of the configure flags.
 configSetupVerbosity :: VerbosityHandles -> ConfigFlags -> Verbosity
 configSetupVerbosity verbHandles = commonSetupVerbosity verbHandles . configCommonFlags
 
