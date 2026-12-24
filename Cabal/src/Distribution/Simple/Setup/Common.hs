@@ -53,6 +53,7 @@ module Distribution.Simple.Setup.Common
   ) where
 
 import Distribution.Compat.Prelude hiding (get)
+import Distribution.Compat.Stack
 import Prelude ()
 
 import Distribution.ReadE
@@ -108,10 +109,10 @@ defaultCommonSetupFlags =
     , setupKeepTempFiles = NoFlag
     }
 
--- | The verbosity from the setup verbosity flag.
+-- | The verbosity from the setup verbosity flag. The flag must be set.
 --
 -- @since 3.20.0.0
-commonSetupVerbosity :: VerbosityHandles -> CommonSetupFlags -> Verbosity
+commonSetupVerbosity :: WithCallStack (VerbosityHandles -> CommonSetupFlags -> Verbosity)
 commonSetupVerbosity verbHandles = mkVerbosity verbHandles . fromFlag . setupVerbosity
 
 -- | Get `TempFileOptions` that respect the `setupKeepTempFiles` flag.
