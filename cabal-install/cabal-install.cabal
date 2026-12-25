@@ -233,6 +233,7 @@ library
         Distribution.Client.Upload
         Distribution.Client.Utils
         Distribution.Client.Utils.Json
+        Distribution.Client.Utils.MakeDepend
         Distribution.Client.Utils.Newtypes
         Distribution.Client.Utils.Parsec
         Distribution.Client.VCS
@@ -347,6 +348,7 @@ test-suite unit-tests
       UnitTests.Distribution.Client.Init.FileCreators
       UnitTests.Distribution.Client.InstallPlan
       UnitTests.Distribution.Client.JobControl
+      UnitTests.Distribution.Client.MakeDepend
       UnitTests.Distribution.Client.NixStyleOptions
       UnitTests.Distribution.Client.ProjectConfig
       UnitTests.Distribution.Client.ProjectPlanning
