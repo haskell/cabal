@@ -1,0 +1,152 @@
+name: Check API
+
+# Informational API diff job: it shows which public API of the Cabal
+# packages changes with respect to the PR base. The job fails when the API
+# changed and the PR adds no changelog entry; if a changelog entry is
+# present, the job passes while still showing the diff in its summary.
+
+on:
+  pull_request:
+    paths-ignore:
+      - 'doc/**'
+      - '**/*.md'
+      - 'changelog.d/**'
+      - 'release-notes/**'
+  push:
+    branches:
+      - master
+      - '3.*'
+    paths-ignore:
+      - 'doc/**'
+      - '**/*.md'
+      - 'changelog.d/**'
+      - 'release-notes/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The API depends on the GHC version, so both revisions are always built
+  # with a single pinned GHC. Use the GHC used for releases, see GHC_FOR_RELEASE
+  # in .github/workflows/validate.yml, and bump both together.
+  GHC_VERSION: "9.10.3"
+
+jobs:
+  packdiff:
+    name: Build packdiff
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: key
+        run: |
+          commit="$(make -s packdiff-commit)" || exit 1
+          echo "key=packdiff-$RUNNER_OS-$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: ~/.local/bin/packdiff
+          key: ${{ steps.key.outputs.key }}
+
+      - uses: haskell-actions/setup@v2
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          ghc-version: ${{ env.GHC_VERSION }}
+          cabal-version: latest
+
+      - name: Install packdiff
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: make api-install
+
+  check-api:
+    name: API diff ${{ matrix.package }}
+    needs: packdiff
+    # On master there is nothing to diff against; master runs only to fill
+    # the packdiff cache for PR and release-branch runs.
+    if: github.event_name != 'push' || github.ref != 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - Cabal-syntax
+          - Cabal
+          - cabal-install
+          - cabal-install-solver
+          - Cabal-hooks
+
+    steps:
+      # fetch-depth: 0 is needed because packdiff checks out the base
+      # revision itself and builds it.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - uses: haskell-actions/setup@v2
+        with:
+          ghc-version: ${{ env.GHC_VERSION }}
+          cabal-version: latest
+
+      - name: "Work around git problem https://bugs.launchpad.net/ubuntu/+source/git/+bug/1993586 (cabal PR #8546)"
+        run: git config --global protocol.file.allow always
+
+      - uses: actions/cache/restore@v6
+        id: packdiff-cache
+        with:
+          path: ~/.local/bin/packdiff
+          key: ${{ needs.packdiff.outputs.key }}
+
+      - name: Install packdiff
+        if: steps.packdiff-cache.outputs.cache-hit != 'true'
+        run: make api-install
+
+      - name: Run packdiff
+        run: |
+          set -o pipefail
+          case "${{ github.event_name }}" in
+            pull_request) base="${{ github.event.pull_request.base.sha }}" ;;
+            push)         base="${{ github.event.before }}" ;;
+            *)            base="" ;;
+          esac
+          # github.event.before (push) is the all-zero commit id when the
+          # branch has no previous commit, e.g. it was newly created or
+          # force-pushed; fall back to origin/master in that case.
+          zero_sha="0000000000000000000000000000000000000000"
+          if [ -z "$base" ] || [ "$base" = "$zero_sha" ]; then
+            base="origin/master"
+          fi
+          make -s api-diff PKG=${{ matrix.package }} API_BASE="$base" | tee api-diff.txt
+
+          sed -n '/API Annotations/,$p' api-diff.txt > api-diff-summary.txt
+          {
+            echo "## API diff \`${{ matrix.package }}\`"
+            grep '^== packdiff' api-diff.txt
+            echo '```'
+            cat api-diff-summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # Diff entries look like "[C] Module.Name"; the annotation legend
+          # ("[A] : Added") has a colon right after the marker and must not match.
+          if ! grep -qE '^\[[ARC]\] [^ :]' api-diff.txt; then
+            echo "No API changes detected in ${{ matrix.package }}."
+            exit 0
+          fi
+
+          # The API changed. This is acceptable when the PR documents the
+          # change in a changelog entry (see the PR template checklist):
+          # the job passes, but keeps showing the diff in its summary.
+          # Three dots: compare with the merge base, as `make api-diff` does.
+          changed_changelogs="$(git diff --name-only --diff-filter=AM "$base...HEAD" -- changelog.d/)"
+          if [ -z "$changed_changelogs" ]; then
+            echo "::error::The API of ${{ matrix.package }} changed with respect to the base revision, and this PR adds no changelog entry. See the job summary for the diff. Add a changelog file under changelog.d/ describing the change (or revert the API change)."
+            exit 1
+          fi
+          python3 .github/scripts/api-changelog-check.py "${{ matrix.package }}" api-diff.txt $changed_changelogs

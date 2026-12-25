@@ -174,6 +174,31 @@ fail annoyingly once you push it. `make checks` will do these checks. The list o
 checks is expected to grow over time, to make it easier to avoid CI turnaround on
 simple problems.
 
+## API diff
+
+CI runs an informational "Check API" job (`.github/workflows/check-api.yml`) on
+every pull request. Using [packdiff](https://github.com/composewell/packdiff),
+it computes the public API diff of `Cabal-syntax`, `Cabal`, `cabal-install`,
+`cabal-install-solver` and `Cabal-hooks` between the merge base of the PR and
+its head, and prints it in the job log and the job summary.
+
+The job fails if the API changed and the PR adds no changelog entry under
+`changelog.d/` (see the PR template checklist); with a changelog entry it
+passes, while still showing the diff in the summary.
+
+> [!NOTE]
+> `packdiff` literally runs `git checkout` on both revisions.
+>
+> `packdiff` derives its output from the haddock hoogle files, so it does not cover `other-modules`.
+
+To run the same diff locally:
+
+```console
+$ make api-install                               # once; installs packdiff from the pinned commit
+$ make api-diff                                  # all library packages, against origin/master
+$ make api-diff PKG=Cabal-syntax API_BASE=3.14   # one package, against a branch/tag
+```
+
 ## QA Notes
 
 Manual Quality Assurance (QA) is performed to ensure that the changes impacting
