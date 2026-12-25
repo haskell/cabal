@@ -1198,6 +1198,11 @@ feature was added.
     The command line variant of this flag is ``--enable-tests`` and
     ``--disable-tests``.
 
+    .. note::
+
+      ``cabal install`` ignores this field and refuses ``--enable-tests``,
+      see :ref:`install-from-project`.
+
 .. cfg-field:: benchmarks: boolean
                --enable-benchmarks
                --disable-benchmarks
@@ -1212,6 +1217,11 @@ feature was added.
 
     The command line variant of this flag is ``--enable-benchmarks`` and
     ``--disable-benchmarks``.
+
+    .. note::
+
+      ``cabal install`` ignores this field and refuses ``--enable-benchmarks``,
+      see :ref:`install-from-project`.
 
 .. _cmdoption-extra-prog-path:
 .. cfg-field:: extra-prog-path: PATH (list separated by newlines or commas)
