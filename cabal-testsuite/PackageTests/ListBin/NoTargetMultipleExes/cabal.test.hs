@@ -6,4 +6,7 @@ import Test.Cabal.Prelude
 main = cabalTest $ do
     res <- fails $ cabal' "list-bin" []
     assertOutputContains "for finding a single binary at once" res
+    -- a target with a component kind filter is still a given target
+    res' <- fails $ cabal' "list-bin" ["exes"]
+    assertOutputContains "the target 'exes'" res'
     cabal' "list-bin" ["exe:bar"] >>= assertOutputContains "bar"

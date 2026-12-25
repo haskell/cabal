@@ -473,7 +473,7 @@ renderTargetProblemMatchesMultiple verb purpose targetSelector targets =
     ++ "'cabal target' lists all the targets in the project."
   where
     selected = case targetSelector of
-      TargetPackage TargetImplicitCwd _ _ ->
+      TargetPackage TargetImplicitCwd _ Nothing ->
         "no target was given, and there are several candidates in "
           ++ renderTargetSelector targetSelector
           ++ " in the current directory"
