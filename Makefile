@@ -240,10 +240,12 @@ cabal-install-test-accept:
 # API diff (packdiff)
 ##############################################################################
 
-# https://github.com/composewell/packdiff; the same commit is pinned in
-# .github/workflows/check-api.yml and used by the "Check API" CI job.
-# packdiff is not on Hackage yet, so it is installed from the pinned commit.
-PACKDIFF_COMMIT := 54e786de55f091cdd3b912bd72ccc0e5e252aa77
+# https://github.com/composewell/packdiff; the same commit is used by the
+# "Check API" CI job (.github/workflows/check-api.yml), which overrides this
+# default via the PACKDIFF_COMMIT environment variable (a variable defined
+# with `?=` yields to the environment). packdiff is not on Hackage yet, so it
+# is installed from the pinned commit.
+PACKDIFF_COMMIT ?= 54e786de55f091cdd3b912bd72ccc0e5e252aa77
 PACKDIFF_URL := https://github.com/composewell/packdiff/archive/$(PACKDIFF_COMMIT).tar.gz
 
 API_PACKAGES := Cabal-syntax Cabal cabal-install cabal-install-solver Cabal-hooks
@@ -255,7 +257,7 @@ api-install: ## Install the packdiff tool used for API diffing.
 	mkdir -p "$${TMPDIR:-/tmp}/packdiff-install"
 	curl -sSL $(PACKDIFF_URL) | tar -xz -C "$${TMPDIR:-/tmp}/packdiff-install"
 	cd "$${TMPDIR:-/tmp}/packdiff-install/packdiff-$(PACKDIFF_COMMIT)" && \
-		cabal install exe:packdiff --installdir=$(HOME)/.local/bin --overwrite-policy=always
+		cabal install exe:packdiff --install-method=copy --installdir=$(HOME)/.local/bin --overwrite-policy=always
 
 .PHONY: api-diff
 api-diff: ## API diff of PKG (default: all library packages) between API_BASE (default: origin/master) and HEAD.

@@ -14,6 +14,7 @@ on:
       - 'release-notes/**'
   push:
     branches:
+      - master
       - '3.*'
     paths-ignore:
       - 'doc/**'
@@ -30,13 +31,42 @@ env:
   # with a single pinned GHC. Use the GHC used for releases, see GHC_FOR_RELEASE
   # in .github/workflows/validate.yml, and bump both together.
   GHC_VERSION: "9.10.3"
-  # packdiff is not on Hackage yet; it is installed from this pinned commit
-  # (the same one is pinned in the `api-install` target of the Makefile).
+  # packdiff is not on Hackage yet; it is installed from this pinned commit.
+  # This is the single source of truth for CI: the environment overrides the
+  # `?=` default of the same name in the Makefile, so `make api-install` and
+  # `make api-diff` below always use this commit.
   PACKDIFF_COMMIT: "54e786de55f091cdd3b912bd72ccc0e5e252aa77"
 
 jobs:
+  packdiff:
+    name: Build packdiff
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: ~/.local/bin/packdiff
+          key: packdiff-${{ runner.os }}-${{ env.PACKDIFF_COMMIT }}
+
+      - uses: haskell-actions/setup@v2
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          ghc-version: ${{ env.GHC_VERSION }}
+          cabal-version: latest
+
+      - name: Install packdiff
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: make api-install
+
   check-api:
     name: API diff ${{ matrix.package }}
+    needs: packdiff
+    # On master there is nothing to diff against; master runs only to fill
+    # the packdiff (and cabal store) caches for PR and release-branch runs.
+    if: github.event_name != 'push' || github.ref != 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -77,12 +107,15 @@ jobs:
       - name: "Work around git problem https://bugs.launchpad.net/ubuntu/+source/git/+bug/1993586 (cabal PR #8546)"
         run: git config --global protocol.file.allow always
 
+      - uses: actions/cache/restore@v6
+        id: packdiff-cache
+        with:
+          path: ~/.local/bin/packdiff
+          key: packdiff-${{ runner.os }}-${{ env.PACKDIFF_COMMIT }}
+
       - name: Install packdiff
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          curl -sSL "https://github.com/composewell/packdiff/archive/${PACKDIFF_COMMIT}.tar.gz" | tar -xz -C "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP/packdiff-${PACKDIFF_COMMIT}"
-          cabal install exe:packdiff --installdir="$HOME/.local/bin" --overwrite-policy=always
+        if: steps.packdiff-cache.outputs.cache-hit != 'true'
+        run: make api-install
 
       - name: Run packdiff
         run: |
@@ -102,7 +135,8 @@ jobs:
           base="$(git merge-base "$base" HEAD)"
           head="$(git rev-parse HEAD)"
           echo "Diffing ${{ matrix.package }} API: $base -> $head"
-          packdiff diff ${{ matrix.package }} "$base" ${{ matrix.package }} "$head" | tee api-diff.txt
+
+          make -s api-diff PKG=${{ matrix.package }} API_BASE="$base" | tee api-diff.txt
 
           sed -n '/API Annotations/,$p' api-diff.txt > api-diff-summary.txt
           {
@@ -122,6 +156,8 @@ jobs:
           # The API changed. This is acceptable when the PR documents the
           # change in a changelog entry (see the PR template checklist):
           # the job passes, but keeps showing the diff in its summary.
+          # $base is the merge base, so changes made on the base branch after
+          # this branch forked off are not attributed to the PR.
           changed_changelogs="$(git diff --name-only --diff-filter=AM "$base" "$head" -- changelog.d/)"
           if [ -z "$changed_changelogs" ]; then
             echo "::error::The API of ${{ matrix.package }} changed with respect to the base revision, and this PR adds no changelog entry. See the job summary for the diff. Add a changelog file under changelog.d/ describing the change (or revert the API change)."
