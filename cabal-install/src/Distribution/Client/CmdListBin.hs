@@ -17,6 +17,7 @@ import Distribution.Client.CmdErrorMessages
   , renderListCommaAnd
   , renderTargetProblem
   , renderTargetProblemMatchesMultiple
+  , renderTargetSelectorGiven
   , renderTargetProblemNoTargets
   , renderTargetSelector
   , showTargetSelector
@@ -307,10 +308,8 @@ renderListBinProblem (TargetProblemIsSubComponent pkgid cname subtarget) =
   where
     targetSelector = TargetComponent pkgid cname subtarget
 renderListBinProblem (TargetProblemNoExes targetSelector) =
-  "Cannot list-bin the target '"
-    ++ showTargetSelector targetSelector
-    ++ "' which refers to "
-    ++ renderTargetSelector targetSelector
+  "Cannot list-bin "
+    ++ renderTargetSelectorGiven targetSelector
     ++ " because "
     ++ plural (targetSelectorPluralPkgs targetSelector) "it does" "they do"
     ++ " not contain any executables or foreign libraries."

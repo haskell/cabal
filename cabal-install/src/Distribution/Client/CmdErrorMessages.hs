@@ -448,6 +448,18 @@ renderTargetProblemNoneEnabled verb targetSelector targets =
 -- Rendering error messages for TargetProblemNoneEnabled
 --
 
+-- | Render the target selector of an error message: the target that was
+-- given and what it refers to, or the package in the current directory when
+-- no target was given.
+renderTargetSelectorGiven :: TargetSelector -> String
+renderTargetSelectorGiven targetSelector@(TargetPackage TargetImplicitCwd _ Nothing) =
+  renderTargetSelector targetSelector ++ " in the current directory"
+renderTargetSelectorGiven targetSelector =
+  "the target '"
+    ++ showTargetSelector targetSelector
+    ++ "' which refers to "
+    ++ renderTargetSelector targetSelector
+
 -- | The @run@ and @list-bin@ commands need a single executable-like
 -- component, so they fail when a target matches several. This renders an
 -- error message for that case, listing the components as fully qualified

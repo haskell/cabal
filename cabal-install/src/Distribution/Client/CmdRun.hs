@@ -27,6 +27,7 @@ import Distribution.Client.CmdErrorMessages
   , renderListCommaAnd
   , renderTargetProblem
   , renderTargetProblemMatchesMultiple
+  , renderTargetSelectorGiven
   , renderTargetProblemNoTargets
   , renderTargetSelector
   , showTargetSelector
@@ -630,10 +631,8 @@ renderRunProblem (TargetProblemIsSubComponent pkgid cname subtarget) =
   where
     targetSelector = TargetComponent pkgid cname subtarget
 renderRunProblem (TargetProblemNoExes targetSelector) =
-  "Cannot run the target '"
-    ++ showTargetSelector targetSelector
-    ++ "' which refers to "
-    ++ renderTargetSelector targetSelector
+  "Cannot run "
+    ++ renderTargetSelectorGiven targetSelector
     ++ " because "
     ++ plural (targetSelectorPluralPkgs targetSelector) "it does" "they do"
     ++ " not contain any executables."
