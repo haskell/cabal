@@ -1,8 +1,6 @@
 import Test.Cabal.Prelude
 import Test.Cabal.OutputNormalizer
-import Data.Function ((&))
 import Data.Functor ((<&>))
-import Data.List (isInfixOf)
 
 main = cabalTest . withRepo "repo" . recordMode RecordMarked $ do
   let log = recordHeader . pure
@@ -114,7 +112,7 @@ main = cabalTest . withRepo "repo" . recordMode RecordMarked $ do
   hopping <- cabal' "v2-build" [ "--project-file=hops-0.project" ]
 
   readFileVerbatim "hops.expect.txt" >>=
-    flip (assertOn isInfixOf multilineNeedleHaystack) hopping .  normalizePathSeparators
+    (`assertOutputContainsVerbatim` hopping) .  normalizePathSeparators
 
   -- The project is named oops as it is like hops but has conflicting constraints.
   -- +-- oops-0.project
@@ -131,7 +129,7 @@ main = cabalTest . withRepo "repo" . recordMode RecordMarked $ do
   oopsing <- fails $ cabal' "v2-build" [ "all", "--project-file=oops-0.project" ]
 
   readFileVerbatim "oops.expect.txt"
-    >>= flip (assertOn isInfixOf multilineNeedleHaystack) oopsing . normalizePathSeparators
+    >>= (`assertOutputContainsVerbatim` oopsing) . normalizePathSeparators
 
   log "checking bad conditional"
   badIf <- fails $ cabal' "v2-build" [ "--project-file=bad-conditional.project" ]
@@ -141,6 +139,6 @@ main = cabalTest . withRepo "repo" . recordMode RecordMarked $ do
   missing <- fails $ cabal' "v2-build" [ "--project-file=cabal-missing-package.project" ]
 
   readFileVerbatim "cabal-missing-package.expect.txt"
-    >>= flip (assertOn isInfixOf multilineNeedleHaystack) missing . normalizePathSeparators
+    >>= (`assertOutputContainsVerbatim` missing) . normalizePathSeparators
 
   return ()

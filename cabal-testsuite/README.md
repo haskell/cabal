@@ -222,7 +222,13 @@ and stderr.
 
 For convenience, paste expected multiline string values verbatim into a text
 file and read these with `readFileVerbatim`. The suggested extension for these
-files are `.expect.txt`.
+files are `.expect.txt`. Use `assertOutputContainsVerbatim` to check that the
+output has those lines, together and in order:
+
+```haskell
+res <- fails $ cabal' "v2-build" ["--keep"]
+readFileVerbatim "keep.expect.txt" >>= (`assertOutputContainsVerbatim` res)
+```
 
 **How do I skip running a test in some environments?**  Use the
 `skipIf` and `skipUnless` combinators.  Useful parameters to test
