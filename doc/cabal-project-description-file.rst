@@ -1854,11 +1854,16 @@ running ``setup haddock``.
                --haddock-hyperlink-source
     :synopsis: Generate hyperlinked source code for documentation
 
-    :default: False
+    :default: True when documentation is enabled; False otherwise
 
-    Generated hyperlinked source code using `HsColour`_, and have
-    Haddock documentation link to it.
+    Generate hyperlinked source code and have Haddock documentation link to it.
     This is equivalent to running ``haddock`` with the ``--hyperlinked-source`` flag.
+    Set this to ``False`` to disable hyperlinked source even when
+    :cfg-field:`documentation` is enabled.
+
+    When hyperlinked source is enabled, with GHC 8.8 and later the build
+    also writes ``.hie`` files (``-fwrite-ide-info``), which Haddock reuses
+    instead of compiling the modules again.
 
 .. cfg-field:: haddock-hscolour-css: PATH
                --haddock-hscolour-css=PATH

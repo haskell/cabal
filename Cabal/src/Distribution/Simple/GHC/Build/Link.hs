@@ -759,10 +759,16 @@ runReplOrWriteFlags ghcProg verbHandles lbi rflags ghcOpts pkg_name target =
           -- Write out options for this component into a file ready for loading into
           -- the multi-repl
           extra_opts <- render_extra_opts
+          -- The default arguments of the program belong to the GHC invocation
+          -- that starts the multi-repl, except for the invocation defaults
+          -- prepended for this component, which must precede its options.
+          let prependedArgs =
+                concat [args | (name, args) <- replProgramPrependArgs rflags, name == programId ghcProg]
           writeFileAtomic (out_dir </> this_unit) $
             toUTF8LBS $
               escapeArgs $
                 extra_opts
+                  ++ prependedArgs
                   ++ map
                     Text.unpack
                     (renderGhcOptions comp platform (ghcOpts{ghcOptMode = NoFlag}))

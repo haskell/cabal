@@ -68,6 +68,7 @@ module Distribution.Client.ProjectPlanning
 
     -- * Utils required for building
   , pkgHasEphemeralBuildTargets
+  , hasValidHaddockTargets
   , elabBuildTargetWholeComponents
   , configureCompiler
 
@@ -98,6 +99,8 @@ module Distribution.Client.ProjectPlanning
   ) where
 
 import Distribution.Client.Compat.Prelude
+import Distribution.Compat.Lens ((^.))
+import Distribution.Types.PackageDescription.Lens (componentModules)
 import Text.PrettyPrint
   ( colon
   , comma
@@ -2362,11 +2365,22 @@ elaborateInstallPlan
             elabBuildHaddocks =
               perPkgOptionFlag False pkgid packageConfigDocumentation
 
-            -- `documentation: true` should imply `-haddock` for GHC
+            -- Kept apart from elabProgramArgs so that they are passed per
+            -- invocation, outside the configuration key.
+            elabHaddockProgramArgs =
+              ["-haddock" | elabBuildHaddocks]
+                ++ [ "-fwrite-ide-info"
+                   | elabBuildHaddocks
+                   , elabHaddockLinkedSource
+                   , compilerVersion compiler >= mkVersion [8, 8]
+                   ]
+
+            -- Older custom Setups cannot accept invocation-only defaults.
+            -- Persist them there, retaining the corresponding reconfiguration.
             addHaddockIfDocumentationEnabled :: ConfiguredProgram -> ConfiguredProgram
             addHaddockIfDocumentationEnabled cp@ConfiguredProgram{..} =
-              if programId == "ghc" && elabBuildHaddocks
-                then cp{programOverrideArgs = "-haddock" : programOverrideArgs}
+              if programId == "ghc" && setupCliVersion elabSetupScriptCliVersion < mkVersion [3, 19]
+                then cp{programOverrideArgs = elabHaddockProgramArgs ++ programOverrideArgs}
                 else cp
 
             elabPkgSourceLocation = srcloc
@@ -2515,7 +2529,7 @@ elaborateInstallPlan
             elabHaddockBenchmarks = perPkgOptionFlag False pkgid packageConfigHaddockBenchmarks
             elabHaddockInternal = perPkgOptionFlag False pkgid packageConfigHaddockInternal
             elabHaddockCss = perPkgOptionMaybe pkgid packageConfigHaddockCss
-            elabHaddockLinkedSource = perPkgOptionFlag False pkgid packageConfigHaddockLinkedSource
+            elabHaddockLinkedSource = perPkgOptionFlag elabBuildHaddocks pkgid packageConfigHaddockLinkedSource
             elabHaddockQuickJump = perPkgOptionFlag False pkgid packageConfigHaddockQuickJump
             elabHaddockHscolourCss = perPkgOptionMaybe pkgid packageConfigHaddockHscolourCss
             elabHaddockContents = perPkgOptionMaybe pkgid packageConfigHaddockContents
@@ -3402,6 +3416,33 @@ nubComponentTargets =
 -- TODO: when that changes, adjust this test, e.g.
 -- \| pkgSetupScriptCliVersion >= Version [x,y] []
 
+-- | Whether the selected components will actually run Haddock. The docs
+-- monitor must use the same predicate as the execution phase.
+hasValidHaddockTargets :: ElaboratedConfiguredPackage -> Bool
+hasValidHaddockTargets ElaboratedConfiguredPackage{..}
+  | not elabBuildHaddocks = False
+  | otherwise = any componentHasHaddocks targets
+  where
+    targets :: [ComponentTarget]
+    targets =
+      elabBuildTargets
+        ++ elabTestTargets
+        ++ elabBenchTargets
+        ++ elabReplTarget
+        ++ elabHaddockTargets
+
+    componentHasHaddocks :: ComponentTarget -> Bool
+    componentHasHaddocks (ComponentTarget name _) =
+      case name of
+        CLibName LMainLibName -> hasHaddocks
+        CLibName LSubLibName{} -> elabHaddockInternal && hasHaddocks
+        CFLibName{} -> elabHaddockForeignLibs && hasHaddocks
+        CExeName{} -> elabHaddockExecutables && hasHaddocks
+        CTestName{} -> elabHaddockTestSuites && hasHaddocks
+        CBenchName{} -> elabHaddockBenchmarks && hasHaddocks
+      where
+        hasHaddocks = not (null (elabPkgDescription ^. componentModules name))
+
 pkgHasEphemeralBuildTargets :: ElaboratedConfiguredPackage -> Bool
 pkgHasEphemeralBuildTargets elab =
   (not . null) (elabReplTarget elab)
@@ -3415,12 +3456,25 @@ pkgHasEphemeralBuildTargets elab =
 -- | The components that we'll build all of, meaning that after they're built
 -- we can skip building them again (unlike with building just some modules or
 -- other files within a component).
+--
+-- A per-component package builds its own component, whatever its targets are
+-- called. Targets required by reverse dependencies name the default library
+-- even for a sublibrary, so use the component's own name. Otherwise the build
+-- cache key depends on whether the sublibrary was selected by the user (as in
+-- @cabal build all@) or only needed by another target (as in @cabal haddock@).
 elabBuildTargetWholeComponents
   :: ElaboratedConfiguredPackage
   -> Set ComponentName
 elabBuildTargetWholeComponents elab =
   Set.fromList
-    [cname | ComponentTarget cname WholeComponent <- elabBuildTargets elab]
+    [ ownName cname
+    | ComponentTarget cname WholeComponent <- elabBuildTargets elab
+    ]
+  where
+    ownName cname =
+      case elabPkgOrComp elab of
+        ElabComponent comp -> fromMaybe cname (compComponentName comp)
+        ElabPackage _ -> cname
 
 ------------------------------------------------------------------------------
 
@@ -4351,6 +4405,7 @@ setupHsBuildFlags par_strat elab _ common =
     { buildCommonFlags = common
     , buildProgramPaths = mempty -- unused, set at configure time
     , buildProgramArgs = mempty -- unused, set at configure time
+    , buildProgramPrependArgs = setupHsHaddockProgramArgs elab
     , buildNumJobs = mempty -- TODO: [nice to have] sometimes want to use toFlag (Just numBuildJobs),
     , buildUseSemaphore =
         if setupCliVersion (elabSetupScriptCliVersion elab) >= mkVersion [3, 11, 0, 0]
@@ -4358,6 +4413,28 @@ setupHsBuildFlags par_strat elab _ common =
             par_strat
           else mempty
     }
+
+-- | Supply defaults without repeating or overriding the configured arguments.
+-- The fallback for older Setup versions is handled during elaboration.
+setupHsHaddockProgramArgs :: ElaboratedConfiguredPackage -> [(String, [String])]
+setupHsHaddockProgramArgs elab = setupHsGhcPrependArgs elab (elabHaddockProgramArgs elab)
+
+-- | Of the documentation defaults chosen during elaboration, a repl only gets
+-- @-haddock@, which @:doc@ needs: with @-fwrite-ide-info@, GHCi would write
+-- over the HIE files of the build. ('elabBuildHaddocks' is unset for a repl
+-- target, which is not documented itself.)
+setupHsReplProgramArgs :: ElaboratedConfiguredPackage -> [(String, [String])]
+setupHsReplProgramArgs elab =
+  setupHsGhcPrependArgs elab (filter (== "-haddock") (elabHaddockProgramArgs elab))
+
+-- | GHC arguments for @--ghc-prepend-option@, which Setup versions older than
+-- 3.19 do not know.
+setupHsGhcPrependArgs :: ElaboratedConfiguredPackage -> [String] -> [(String, [String])]
+setupHsGhcPrependArgs elab args
+  | setupCliVersion (elabSetupScriptCliVersion elab) >= mkVersion [3, 19]
+  , not (null args) =
+      [("ghc", args)]
+  | otherwise = []
 
 setupHsBuildArgs :: ElaboratedConfiguredPackage -> [String]
 setupHsBuildArgs elab@(ElaboratedConfiguredPackage{elabPkgOrComp = ElabPackage _})
@@ -4410,11 +4487,12 @@ setupHsReplFlags
   -> ElaboratedSharedConfig
   -> Cabal.CommonSetupFlags
   -> Cabal.ReplFlags
-setupHsReplFlags _ sharedConfig common =
+setupHsReplFlags elab sharedConfig common =
   Cabal.ReplFlags
     { replCommonFlags = common
     , replProgramPaths = mempty -- unused, set at configure time
     , replProgramArgs = mempty -- unused, set at configure time
+    , replProgramPrependArgs = setupHsReplProgramArgs elab
     , replReload = mempty -- only used as callback from repl
     , replReplOptions = pkgConfigReplOptions sharedConfig -- runtime override for repl flags
     }
@@ -4463,7 +4541,7 @@ setupHsHaddockFlags
   -> Cabal.CommonSetupFlags
   -> Cabal.HaddockFlags
 setupHsHaddockFlags
-  (ElaboratedConfiguredPackage{..})
+  elab@(ElaboratedConfiguredPackage{..})
   BuildTimeSettings
     { buildSettingHaddockProgramPaths
     , buildSettingHaddockProgramArgs
@@ -4473,6 +4551,7 @@ setupHsHaddockFlags
       { haddockCommonFlags = common
       , haddockProgramPaths = buildSettingHaddockProgramPaths
       , haddockProgramArgs = buildSettingHaddockProgramArgs
+      , haddockProgramPrependArgs = setupHsHaddockProgramArgs elab
       , haddockHoogle = toFlag elabHaddockHoogle
       , haddockHtml = toFlag elabHaddockHtml
       , haddockHtmlLocation = maybeToFlag elabHaddockHtmlLocation
@@ -4626,7 +4705,7 @@ packageHashConfigInputs shared@ElaboratedSharedConfig{..} pkg =
     , pkgHashStripLibs = stripLibs
     , pkgHashStripExes = stripExes
     , pkgHashDebugInfo = withDebugInfo
-    , pkgHashProgramArgs = elabProgramArgs
+    , pkgHashProgramArgs = foldr insertHaddockProgramArgs elabProgramArgs (setupHsHaddockProgramArgs pkg)
     , pkgHashExtraLibDirs = elabExtraLibDirs
     , pkgHashExtraLibDirsStatic = elabExtraLibDirsStatic
     , pkgHashExtraFrameworkDirs = elabExtraFrameworkDirs
@@ -4656,6 +4735,15 @@ packageHashConfigInputs shared@ElaboratedSharedConfig{..} pkg =
   where
     ElaboratedConfiguredPackage{..} = normaliseConfiguredPackage shared pkg
     LBC.BuildOptions{..} = elabBuildOptions
+
+    -- Hash the documentation flags that Setup 3.19 and later get for each
+    -- invocation where older Setups have them among the configured
+    -- arguments, right after -hide-all-packages, so that the hash does not
+    -- depend on the Setup version.
+    insertHaddockProgramArgs (prog, args) =
+      Map.alter (Just . afterHideAllPackages args . fromMaybe []) prog
+    afterHideAllPackages args ("-hide-all-packages" : rest) = "-hide-all-packages" : args ++ rest
+    afterHideAllPackages args rest = args ++ rest
 
 -- | Given the 'InstalledPackageIndex' for a nix-style package store, and an
 -- 'ElaboratedInstallPlan', replace configured source packages by installed

@@ -9,9 +9,12 @@ import Distribution.Client.Compat.Prelude
 import Prelude ()
 
 import Distribution.Client.DistDirLayout
+import qualified Distribution.Client.FileMonitor as FileMonitor
 import Distribution.Client.HttpUtils
 import qualified Distribution.Client.InstallPlan as InstallPlan
+import qualified Distribution.Client.NixStyleOptions as NixStyleOptions
 import Distribution.Client.ProjectBuilding
+import Distribution.Client.ProjectBuilding.PackageFileMonitor
 import Distribution.Client.ProjectConfig
 import Distribution.Client.ProjectOrchestration
   ( distinctTargetComponents
@@ -30,7 +33,8 @@ import Distribution.Client.Targets
   , UserConstraintScope (UserAnyQualifier)
   )
 import Distribution.Client.Types
-  ( PackageLocation (..)
+  ( GenericReadyPackage (..)
+  , PackageLocation (..)
   , PackageSpecifier (..)
   , UnresolvedSourcePackage
   )
@@ -58,9 +62,11 @@ import Distribution.InstalledPackageInfo (InstalledPackageInfo)
 import Distribution.ModuleName (ModuleName)
 import Distribution.Package
 import Distribution.PackageDescription
+import Distribution.Simple.Command (CommandParse (..), commandDefaultFlags, commandParseArgs)
 import Distribution.Simple.Compiler
 import qualified Distribution.Simple.Flag as Flag
-import Distribution.Simple.Setup (CommonSetupFlags (..), HaddockFlags (..), HaddockProjectFlags (..), defaultCommonSetupFlags, defaultHaddockFlags, defaultHaddockProjectFlags, toFlag)
+import Distribution.Simple.InstallDirs (toPathTemplate)
+import Distribution.Simple.Setup (CommonSetupFlags (..), HaddockFlags (..), HaddockProjectFlags (..), HaddockTarget (..), defaultCommonSetupFlags, defaultHaddockFlags, defaultHaddockProjectFlags, toFlag)
 import Distribution.System
 import Distribution.Text
 import Distribution.Utils.Path (unsafeMakeSymbolicPath)
@@ -73,10 +79,12 @@ import qualified Data.Set as Set
 import Control.Concurrent (threadDelay)
 import Control.Exception hiding (assert)
 import Control.Monad
+import GHC.IO.Handle (hDuplicate, hDuplicateTo)
+import GHC.ResponseFile (unescapeArgs)
 import System.Directory
 import System.Environment (setEnv)
 import System.FilePath
-import System.IO (hPutStrLn, stderr)
+import System.IO (IOMode (ReadMode), hClose, hPutStrLn, readFile', stderr, stdin, stdout, withFile)
 import qualified System.Info
 import System.Process (callProcess)
 
@@ -86,6 +94,7 @@ import Test.Tasty.ExpectedFailure
 import Test.Tasty.HUnit hiding (testCase)
 import qualified Test.Tasty.HUnit as T (testCase)
 import Test.Tasty.Options
+import qualified Test.Tasty.QuickCheck as QC
 import Test.Tasty.Runners
 
 import System.IO.Silently
@@ -197,8 +206,27 @@ tests config =
   , dependentTestGroup
       "Flag tests"
       AllFinish
-      [ testCase "Test Config options for commented options" testConfigOptionComments
+      [ QC.testProperty "documentation source settings" (propHaddockDocumentation config)
+      , QC.testProperty "Haddock output settings preserve the configuration cache" (propHaddockConfigurationCache config)
+      , testCase "Test Config options for commented options" testConfigOptionComments
       , testCase "Test Ignore Project Flag" testIgnoreProjectFlag
+      ]
+  , dependentTestGroup
+      "Documentation in the repl"
+      AllFinish
+      [ testCase "documentation flags" (testDocumentationReplFlags config)
+      , testCase "build cache" (testReplBuildCache config)
+      , testCase "build cache of a session" (testReplSessionBuildCache config)
+      ]
+  , dependentTestGroup
+      "Documentation build cache"
+      AllFinish
+      [ testCase "documentation flags" (testDocumentationFlags config)
+      , testCase "hyperlinked source" (testHyperlinkedSourceArtifacts config)
+      , testCase "Haddock output settings" (testHaddockOutputSettings config)
+      , testCase "cabal haddock" (testHaddockBuildCache config)
+      , testCase "cabal haddock with a sublibrary dependency" (testHaddockSublibraryBuildCache config)
+      , testCase "cabal haddock with a chain of dependencies" (testHaddockDependencyChainBuildCache config)
       ]
   , dependentTestGroup
       "haddock-project"
@@ -2116,6 +2144,114 @@ testProgramOptionsSpecific config0 = do
         { packageConfigProgramArgs = programArgs
         }
 
+-- | Check the elaborated plan, including explicit overrides of the source default.
+propHaddockDocumentation :: ProjectConfig -> Bool -> Maybe Bool -> QC.Property
+propHaddockDocumentation config0 documentation linkedSource =
+  QC.label (show (documentation, linkedSource)) $ QC.ioProperty $ do
+    (_, elaboratedPlan, shared) <- planProject testdir config
+    let packages = filterConfiguredPackages (InstallPlan.toList elaboratedPlan)
+        settings pkg =
+          let args = elabHaddockProgramArgs pkg
+           in ( elabHaddockLinkedSource pkg
+              , "-haddock" `elem` args
+              , "-fwrite-ide-info" `elem` args
+              )
+        supportsHie = compilerVersion (pkgConfigCompiler shared) >= mkVersion [8, 8]
+    cleanProject testdir
+    return $
+      map settings packages
+        QC.=== [(expectedLinkedSource, documentation, documentation && expectedLinkedSource && supportsHie)]
+  where
+    testdir = "targets/lib-only"
+    expectedLinkedSource = fromMaybe documentation linkedSource
+    config =
+      config0
+        { projectConfigLocalPackages =
+            (projectConfigLocalPackages config0)
+              { packageConfigDocumentation = Flag documentation
+              , packageConfigHaddockLinkedSource = maybe Flag.NoFlag Flag linkedSource
+              }
+        }
+
+-- Haddock options may change in either direction without reconfiguring, but
+-- compiler options must still invalidate the persisted configuration cache.
+propHaddockConfigurationCache :: ProjectConfig -> Bool -> Maybe String -> QC.Property
+propHaddockConfigurationCache config0 enabled value = QC.ioProperty $ do
+  ((layout, _, _, _, _), plan, shared) <- planProject testdir config
+  results <- for (filterConfiguredPackages (InstallPlan.toList plan)) $ \pkg -> do
+    let monitor = newPackageFileMonitor shared layout (elabDistDirParams shared pkg)
+        root = distProjectRootDirectory layout
+        checkConfig p =
+          FileMonitor.checkFileMonitorChanged
+            (pkgFileMonitorConfig monitor)
+            root
+            (fst (packageFileMonitorKeyValues p))
+        changed (FileMonitor.MonitorChanged _) = True
+        changed (FileMonitor.MonitorUnchanged _ _) = False
+        haddockPkg =
+          pkg
+            { elabHaddockHoogle = enabled
+            , elabHaddockHtml = enabled
+            , elabHaddockHtmlLocation = value
+            , elabHaddockForeignLibs = enabled
+            , elabHaddockForHackage = if enabled then ForHackage else ForDevelopment
+            , elabHaddockExecutables = enabled
+            , elabHaddockTestSuites = enabled
+            , elabHaddockBenchmarks = enabled
+            , elabHaddockInternal = enabled
+            , elabHaddockCss = value
+            , elabHaddockLinkedSource = enabled
+            , elabHaddockQuickJump = enabled
+            , elabHaddockHscolourCss = value
+            , elabHaddockContents = toPathTemplate <$> value
+            , elabHaddockIndex = toPathTemplate <$> value
+            , elabHaddockBaseUrl = value
+            , elabHaddockResourcesDir = value
+            , elabHaddockOutputDir = value
+            , elabHaddockUseUnicode = enabled
+            }
+        compilerPkg =
+          haddockPkg
+            { elabProgramArgs = Map.insertWith (++) "ghc" ["-XOverloadedStrings"] (elabProgramArgs haddockPkg)
+            }
+        programPkg =
+          haddockPkg
+            { elabProgramArgs = Map.insertWith (++) "haddock" ["--no-warnings"] (elabProgramArgs haddockPkg)
+            }
+        configureFlags p =
+          setupHsConfigureFlags
+            (pure . unsafeMakeSymbolicPath)
+            plan
+            (ReadyPackage p)
+            shared
+            defaultCommonSetupFlags
+    originalFlags <- configureFlags pkg
+    haddockFlags <- configureFlags haddockPkg
+    createDirectoryIfMissing True (takeDirectory (FileMonitor.fileMonitorCacheFile (pkgFileMonitorConfig monitor)))
+    updatePackageConfigFileMonitor monitor root pkg
+    forward <- changed <$> checkConfig haddockPkg
+    updatePackageConfigFileMonitor monitor root haddockPkg
+    backward <- changed <$> checkConfig pkg
+    compilerChanged <- changed <$> checkConfig compilerPkg
+    explicitArtifactArgsChanged <-
+      and
+        <$> forM
+          ["-haddock", "-fwrite-ide-info"]
+          ( \arg ->
+              changed <$> checkConfig haddockPkg{elabProgramArgs = Map.insertWith (++) "ghc" [arg] (elabProgramArgs haddockPkg)}
+          )
+    programChanged <- changed <$> checkConfig programPkg
+    return (originalFlags == haddockFlags, forward, backward, compilerChanged && explicitArtifactArgsChanged, programChanged)
+  cleanProject testdir
+  return (results QC.=== [(True, False, False, True, True)])
+  where
+    testdir = "targets/lib-only"
+    config =
+      config0
+        { projectConfigLocalPackages =
+            (projectConfigLocalPackages config0){packageConfigDocumentation = Flag True}
+        }
+
 filterConfiguredPackages :: [ElaboratedPlanPackage] -> [ElaboratedConfiguredPackage]
 filterConfiguredPackages [] = []
 filterConfiguredPackages (InstallPlan.PreExisting _ : pkgs) = filterConfiguredPackages pkgs
@@ -2794,3 +2930,300 @@ testHaddockProjectDependencies config = do
     cleanHaddockProject testdir
   where
     testdir = "haddock-project/dependencies"
+
+-- | Run a test on a documentation build cache test project, from its
+-- directory, unless the compiler predates the documentation artifacts these
+-- tests rely on. The test receives the build directory of the main library of
+-- package @p@. Afterwards the project's build products, documentation and local
+-- configuration are removed, and the module @P@ of @p@ is restored.
+withDocumentationProject :: FilePath -> ProjectConfig -> (FilePath -> IO ()) -> Assertion
+withDocumentationProject testdir config test = do
+  let dir = basedir </> testdir
+      source = dir </> "p" </> "P.hs"
+      clean = cleanHaddockProject testdir >> removeFileForcibly (dir </> "cabal.project.local")
+  originalSource <- BS.readFile source
+  clean
+  flip finally (BS.writeFile source originalSource >> clean) $ do
+    ((layout, _, _, _, _), plan, shared) <- planProject testdir config
+    let safeMinor = if buildOS == Windows then 10 else 4
+    when (compilerVersion (pkgConfigCompiler shared) > mkVersion [9, safeMinor]) $ do
+      pkg <- case filter (\p -> packageName p == mkPackageName "p" && elabComponentName p == Just (CLibName LMainLibName)) (filterConfiguredPackages (InstallPlan.toList plan)) of
+        [p] -> return p
+        _ -> fail "Expected one library p"
+      withCurrentDirectory dir $ test (distBuildDirectory layout (elabDistDirParams shared pkg))
+
+-- | Replace the local configuration of the project in the current directory.
+writeLocalConfig :: [String] -> IO ()
+writeLocalConfig = writeFile "cabal.project.local" . unlines
+
+-- | Common flags of the commands run by documentation build cache tests, which
+-- report the build plans and the compiled modules.
+documentationCommonFlags :: CommonSetupFlags
+documentationCommonFlags = defaultCommonSetupFlags{setupVerbosity = Flag normal}
+
+-- | Build all packages of the project in the current directory, returning the
+-- output.
+buildAllPackages :: IO String
+buildAllPackages =
+  fst
+    <$> hCapture
+      [stdout, stderr]
+      ( CmdBuild.buildAction
+          (NixStyleOptions.updNixStyleCommonSetupFlags (const documentationCommonFlags) (commandDefaultFlags CmdBuild.buildCommand))
+          ["all"]
+          defaultGlobalFlags{globalStoreDir = Flag "store"}
+      )
+
+-- | Run the repl on a target of the project in the current directory, with the
+-- GHC arguments it would start GHCi with written to a directory instead, and
+-- return the arguments of the target's unit.
+replArguments :: String -> IO [String]
+replArguments target = do
+  dir <- makeAbsolute ("dist-newstyle" </> "repl-arguments")
+  removePathForcibly dir
+  createDirectoryIfMissing True dir
+  writeFlags <- case commandParseArgs CmdRepl.replCommand False ["--repl-multi-file=" ++ dir] of
+    CommandReadyToGo (setFlags, []) -> return setFlags
+    _ -> assertFailure "Could not parse --repl-multi-file"
+  _ <-
+    hCapture
+      [stdout, stderr]
+      ( CmdRepl.replAction
+          (writeFlags (NixStyleOptions.updNixStyleCommonSetupFlags (const documentationCommonFlags) (commandDefaultFlags CmdRepl.replCommand)))
+          [target]
+          defaultGlobalFlags{globalStoreDir = Flag "store"}
+      )
+  units <- filter (/= "paths") <$> listDirectory dir
+  case units of
+    [unit] -> unescapeArgs <$> readFile' (dir </> unit)
+    _ -> assertFailure ("Expected the arguments of one unit, found " ++ show units)
+
+-- | Documentation gives the repl @-haddock@, so that @:doc@ finds the
+-- documentation of the project's own definitions, without reconfiguring. It
+-- does not give it @-fwrite-ide-info@, which would make GHCi write over the
+-- HIE files of the build.
+testDocumentationReplFlags :: ProjectConfig -> Assertion
+testDocumentationReplFlags config = withDocumentationProject testdir config $ \buildDir -> do
+  let setupConfig = buildDir </> "setup-config"
+      settings documentation =
+        writeLocalConfig
+          [ "documentation: " ++ show documentation
+          , "haddock-hyperlink-source: True"
+          ]
+  settings False
+  disabled <- replArguments "lib:p"
+  assertBool ("-haddock without documentation: " ++ unwords disabled) ("-haddock" `notElem` disabled)
+  initialConfig <- BS.readFile setupConfig
+  settings True
+  enabled <- replArguments "lib:p"
+  assertBool ("no -haddock with documentation: " ++ unwords enabled) ("-haddock" `elem` enabled)
+  assertBool ("-fwrite-ide-info in the repl: " ++ unwords enabled) ("-fwrite-ide-info" `notElem` enabled)
+  BS.readFile setupConfig >>= assertEqual "setup-config after enabling documentation" initialConfig
+  where
+    testdir = "documentation-cache/library"
+
+-- | A repl that does not write over the compilation artifacts of a build,
+-- here one that only writes the GHC arguments, keeps its build cache.
+testReplBuildCache :: ProjectConfig -> Assertion
+testReplBuildCache config = withDocumentationProject "documentation-cache/library" config $ \buildDir -> do
+  let buildCache = buildDir </> "cache" </> "build"
+  _ <- buildAllPackages
+  doesFileExist buildCache >>= assertBool "build cache after a build"
+  _ <- replArguments "lib:p"
+  doesFileExist buildCache >>= assertBool "build cache after a repl"
+
+-- | A repl session that only interprets the code keeps the build caches of the
+-- units it loads, while one with @-fobject-code@, which writes over their
+-- compilation artifacts, removes them, with one unit and with several.
+testReplSessionBuildCache :: ProjectConfig -> Assertion
+testReplSessionBuildCache config = withDocumentationProject "documentation-cache/library" config $ \buildDir -> do
+  -- The build directory of the library of q is next to that of p.
+  let buildCache dir = dir </> "cache" </> "build"
+      pCache = buildCache buildDir
+      qCache = buildCache (takeDirectory buildDir </> "q-0.1")
+      sessions =
+        [ ("single unit", [], ["lib:p"], [pCache])
+        , ("multiple units", ["--enable-multi-repl"], ["lib:p", "lib:q"], [pCache, qCache])
+        ]
+  for_ sessions $ \(name, args, targets, caches) -> do
+    let assertCaches expected what =
+          for_ caches $ \cache ->
+            doesFileExist cache >>= assertEqual (name ++ ": " ++ cache ++ " " ++ what) expected
+    _ <- buildAllPackages
+    assertCaches True "after a build"
+    replSession args targets
+    assertCaches True "after an interpreted repl session"
+    _ <- buildAllPackages
+    assertCaches True "after a build"
+    -- A GHCi that is not dynamically linked, as on Windows, finds the object
+    -- files of the build up to date, so force it to compile them again.
+    replSession (args ++ ["--repl-options=-fobject-code", "--repl-options=-fforce-recomp"]) targets
+    assertCaches False "after a repl session with -fobject-code"
+
+-- | Run a repl session on targets of the project in the current directory,
+-- with the given arguments. GHCi reads an empty input, so it loads the
+-- targets and quits.
+replSession :: [String] -> [String] -> IO ()
+replSession args targets = do
+  setFlags <- case commandParseArgs CmdRepl.replCommand False args of
+    CommandReadyToGo (setFlags, []) -> return setFlags
+    _ -> assertFailure ("Could not parse " ++ unwords args)
+  void . withEmptyStdin . hCapture [stdout, stderr] $
+    CmdRepl.replAction
+      (setFlags (NixStyleOptions.updNixStyleCommonSetupFlags (const documentationCommonFlags) (commandDefaultFlags CmdRepl.replCommand)))
+      targets
+      defaultGlobalFlags{globalStoreDir = Flag "store"}
+
+-- | Run an action with the standard input, which child processes such as GHCi
+-- inherit, read from an empty file in the build directory of the project in
+-- the current directory. Windows has no null device that 'withFile' can open.
+withEmptyStdin :: IO a -> IO a
+withEmptyStdin action = do
+  let input = "dist-newstyle" </> "empty-input"
+  createDirectoryIfMissing True (takeDirectory input)
+  writeFile input ""
+  bracket (hDuplicate stdin) (\saved -> hDuplicateTo saved stdin >> hClose saved) $ \_ ->
+    withFile input ReadMode $ \h -> hDuplicateTo h stdin >> action
+
+-- | Documentation adds flags to the compiler invocations, not to the package
+-- configuration: enabling it compiles again, but does not reconfigure. The
+-- same flag given explicitly is a configuration change.
+testDocumentationFlags :: ProjectConfig -> Assertion
+testDocumentationFlags config = withDocumentationProject testdir config $ \buildDir -> do
+  let setupConfig = buildDir </> "setup-config"
+      settings documentation args =
+        writeLocalConfig
+          [ "documentation: " ++ show documentation
+          , "haddock-hyperlink-source: False"
+          , "package *"
+          , "  ghc-options: " ++ unwords args
+          ]
+  settings False []
+  _ <- buildAllPackages
+  initialConfig <- BS.readFile setupConfig
+  settings True []
+  enabled <- buildAllPackages
+  assertBool enabled ("documentation artifacts required" `isInfixOf` enabled)
+  BS.readFile setupConfig >>= assertEqual "setup-config after enabling documentation" initialConfig
+  -- A build that needs fewer flags reuses the artifacts of the last one.
+  settings False []
+  disabled <- buildAllPackages
+  assertBool disabled ("Up to date" `isInfixOf` disabled)
+  settings False ["-haddock"]
+  _ <- buildAllPackages
+  explicitConfig <- BS.readFile setupConfig
+  assertBool "explicit -haddock must reconfigure" (explicitConfig /= initialConfig)
+  where
+    testdir = "documentation-cache/library"
+
+-- | With documentation, hyperlinked source is enabled by default, and the
+-- compilation writes the HIE files Haddock needs, without reconfiguring.
+-- The same flag given explicitly is a configuration change.
+testHyperlinkedSourceArtifacts :: ProjectConfig -> Assertion
+testHyperlinkedSourceArtifacts config = withDocumentationProject testdir config $ \buildDir -> do
+  let setupConfig = buildDir </> "setup-config"
+      hie = buildDir </> "build" </> "extra-compilation-artifacts" </> "hie" </> "P.hie"
+      settings documentation args =
+        writeLocalConfig
+          [ "documentation: " ++ show documentation
+          , "package *"
+          , "  ghc-options: " ++ unwords args
+          ]
+      assertHie expected = doesFileExist hie >>= assertEqual "HIE artifact" expected
+  settings False []
+  _ <- buildAllPackages
+  initialConfig <- BS.readFile setupConfig
+  assertHie False
+  settings True []
+  _ <- buildAllPackages
+  assertHie True
+  BS.readFile setupConfig >>= assertEqual "setup-config after enabling documentation" initialConfig
+  -- Compiling without documentation drops the recorded artifacts, so enabling
+  -- documentation again compiles to produce them.
+  removeFile hie
+  settings False []
+  BS.appendFile ("p" </> "P.hs") "\n-- edited\n"
+  _ <- buildAllPackages
+  assertHie False
+  settings True []
+  _ <- buildAllPackages
+  assertHie True
+  settings False ["-fwrite-ide-info"]
+  removeFile hie
+  _ <- buildAllPackages
+  assertHie True
+  explicitConfig <- BS.readFile setupConfig
+  assertBool "explicit -fwrite-ide-info must reconfigure" (explicitConfig /= initialConfig)
+  where
+    testdir = "documentation-cache/library"
+
+-- | Haddock output settings rerun Haddock without reconfiguring or compiling,
+-- and settings that produce the same output do not rerun it. A sublibrary
+-- that a normal build does not document is not rescheduled either.
+testHaddockOutputSettings :: ProjectConfig -> Assertion
+testHaddockOutputSettings config = withDocumentationProject testdir config $ \buildDir -> do
+  let setupConfig = buildDir </> "setup-config"
+  writeLocalConfig ["documentation: True"]
+  _ <- buildAllPackages
+  initialConfig <- BS.readFile setupConfig
+  writeLocalConfig ["documentation: True", "haddock-quickjump: True"]
+  changed <- buildAllPackages
+  assertBool changed ("Running Haddock on library for p-0.1" `isInfixOf` changed)
+  assertBool changed (not ("Compiling " `isInfixOf` changed))
+  BS.readFile setupConfig >>= assertEqual "setup-config after changing Haddock output" initialConfig
+  -- HTML is the default output, so requesting it changes nothing.
+  writeLocalConfig ["documentation: True", "haddock-quickjump: True", "haddock-html: True"]
+  same <- buildAllPackages
+  assertBool same ("Up to date" `isInfixOf` same)
+  where
+    testdir = "documentation-cache/library"
+
+-- | Run cabal haddock on all packages of the project in the current
+-- directory, returning the output.
+documentAllPackages :: IO String
+documentAllPackages =
+  fst
+    <$> hCapture
+      [stdout, stderr]
+      ( CmdHaddock.haddockAction
+          (NixStyleOptions.updNixStyleCommonSetupFlags (const documentationCommonFlags) (commandDefaultFlags CmdHaddock.haddockCommand))
+          ["all"]
+          defaultGlobalFlags{globalStoreDir = Flag "store"}
+      )
+
+-- | A build after cabal haddock is up to date.
+assertBuildUpToDateAfterHaddock :: Assertion
+assertBuildUpToDateAfterHaddock = do
+  writeLocalConfig ["documentation: True"]
+  _ <- buildAllPackages
+  _ <- documentAllPackages
+  output <- buildAllPackages
+  assertBool output ("Up to date" `isInfixOf` output)
+
+-- | cabal haddock compiles the libraries that other targets need, but does
+-- not complete a build: a later build is up to date. The compilation still
+-- replaces the build cache, so reverting a change that cabal haddock
+-- compiled compiles the library again.
+testHaddockBuildCache :: ProjectConfig -> Assertion
+testHaddockBuildCache config = withDocumentationProject "documentation-cache/library" config $ \_ -> do
+  assertBuildUpToDateAfterHaddock
+  -- cabal haddock compiles p for q.
+  original <- BS.readFile ("p" </> "P.hs")
+  BS.writeFile ("p" </> "P.hs") (original <> "\n-- edited\n")
+  _ <- documentAllPackages
+  BS.writeFile ("p" </> "P.hs") original
+  reverted <- buildAllPackages
+  assertBool reverted ("Compiling P" `isInfixOf` reverted)
+
+-- | A build after cabal haddock is up to date when q depends on a sublibrary
+-- of p, which cabal haddock compiles for q but does not document.
+testHaddockSublibraryBuildCache :: ProjectConfig -> Assertion
+testHaddockSublibraryBuildCache config =
+  withDocumentationProject "documentation-cache/sublibrary" config (const assertBuildUpToDateAfterHaddock)
+
+-- | A build after cabal haddock is up to date, also for a chain of
+-- dependencies within the project: q depends on p:dependency, which
+-- depends on p.
+testHaddockDependencyChainBuildCache :: ProjectConfig -> Assertion
+testHaddockDependencyChainBuildCache config =
+  withDocumentationProject "documentation-cache/chain" config (const assertBuildUpToDateAfterHaddock)
