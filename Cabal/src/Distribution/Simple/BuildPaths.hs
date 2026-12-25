@@ -34,6 +34,7 @@ module Distribution.Simple.BuildPaths
   , haddockLibraryName
   , haddockLibraryPath
   , haddockLibraryPath'
+  , haddockLibraryUnitIdPath'
   , mkGenericStaticLibName
   , mkLibName
   , mkProfLibName
@@ -283,6 +284,14 @@ haddockLibraryPath pkg_descr lib =
 haddockLibraryPath' :: PackageName -> LibraryName -> FilePath
 haddockLibraryPath' pkg_name lib_name =
   haddockLibraryName' pkg_name lib_name <.> "haddock"
+
+-- | The path of @<library>.haddock.unit-id@, relative to a Haddock output
+-- directory: the file that records which unit a library's documentation was
+-- generated for.
+haddockLibraryUnitIdPath' :: HaddockTarget -> PackageIdentifier -> LibraryName -> FilePath
+haddockLibraryUnitIdPath' haddockTarget pkgid lib_name =
+  haddockLibraryDirPath' haddockTarget pkgid lib_name
+    </> (haddockLibraryPath' (pkgName pkgid) lib_name ++ ".unit-id")
 
 -- -----------------------------------------------------------------------------
 -- Source File helper
