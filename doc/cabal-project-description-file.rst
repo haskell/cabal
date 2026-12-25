@@ -651,7 +651,7 @@ The following settings control the behavior of the dependency solver:
 
     The syntax also allows to prefix the dependee package with a
     modifier symbol to modify the scope/semantic of the relaxation
-    transformation in a additional ways. Currently only one modifier
+    transformation in additional ways. Currently only one modifier
     symbol is defined, i.e. ``^`` (i.e. caret) which causes the
     relaxation to be applied only to ``^>=`` operators and leave all other
     version operators untouched.
