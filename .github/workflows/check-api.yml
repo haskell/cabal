@@ -44,11 +44,7 @@ jobs:
 
       - id: key
         run: |
-          commit="$(sed -n 's/^PACKDIFF_COMMIT ?= //p' Makefile)"
-          if [ -z "$commit" ]; then
-            echo "::error::Cannot read PACKDIFF_COMMIT from the Makefile"
-            exit 1
-          fi
+          commit="$(make -s packdiff-commit)" || exit 1
           echo "key=packdiff-$RUNNER_OS-$commit" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@v6

@@ -241,13 +241,17 @@ cabal-install-test-accept:
 ##############################################################################
 
 # https://github.com/composewell/packdiff; the "Check API" CI job
-# (.github/workflows/check-api.yml) reads the commit from here. packdiff is not
-# on Hackage yet, so it is installed from the pinned commit.
+# (.github/workflows/check-api.yml) gets the commit from `make packdiff-commit`.
+# packdiff is not on Hackage yet, so it is installed from the pinned commit.
 PACKDIFF_COMMIT ?= 54e786de55f091cdd3b912bd72ccc0e5e252aa77
 PACKDIFF_URL := https://github.com/composewell/packdiff/archive/$(PACKDIFF_COMMIT).tar.gz
 
 API_PACKAGES := Cabal-syntax Cabal cabal-install cabal-install-solver Cabal-hooks
 API_BASE ?= origin/master
+
+.PHONY: packdiff-commit
+packdiff-commit: ## Print the pinned commit of packdiff.
+	@echo $(PACKDIFF_COMMIT)
 
 .PHONY: api-install
 api-install: ## Install the packdiff tool used for API diffing.
