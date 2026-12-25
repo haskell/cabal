@@ -240,11 +240,9 @@ cabal-install-test-accept:
 # API diff (packdiff)
 ##############################################################################
 
-# https://github.com/composewell/packdiff; the same commit is used by the
-# "Check API" CI job (.github/workflows/check-api.yml), which overrides this
-# default via the PACKDIFF_COMMIT environment variable (a variable defined
-# with `?=` yields to the environment). packdiff is not on Hackage yet, so it
-# is installed from the pinned commit.
+# https://github.com/composewell/packdiff; the "Check API" CI job
+# (.github/workflows/check-api.yml) reads the commit from here. packdiff is not
+# on Hackage yet, so it is installed from the pinned commit.
 PACKDIFF_COMMIT ?= 54e786de55f091cdd3b912bd72ccc0e5e252aa77
 PACKDIFF_URL := https://github.com/composewell/packdiff/archive/$(PACKDIFF_COMMIT).tar.gz
 

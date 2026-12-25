@@ -31,25 +31,31 @@ env:
   # with a single pinned GHC. Use the GHC used for releases, see GHC_FOR_RELEASE
   # in .github/workflows/validate.yml, and bump both together.
   GHC_VERSION: "9.10.3"
-  # packdiff is not on Hackage yet; it is installed from this pinned commit.
-  # This is the single source of truth for CI: the environment overrides the
-  # `?=` default of the same name in the Makefile, so `make api-install` and
-  # `make api-diff` below always use this commit.
-  PACKDIFF_COMMIT: "54e786de55f091cdd3b912bd72ccc0e5e252aa77"
 
 jobs:
   packdiff:
     name: Build packdiff
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v7
+
+      - id: key
+        run: |
+          commit="$(sed -n 's/^PACKDIFF_COMMIT ?= //p' Makefile)"
+          if [ -z "$commit" ]; then
+            echo "::error::Cannot read PACKDIFF_COMMIT from the Makefile"
+            exit 1
+          fi
+          echo "key=packdiff-$RUNNER_OS-$commit" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@v6
         id: cache
         with:
           path: ~/.local/bin/packdiff
-          key: packdiff-${{ runner.os }}-${{ env.PACKDIFF_COMMIT }}
+          key: ${{ steps.key.outputs.key }}
 
       - uses: haskell-actions/setup@v2
         if: steps.cache.outputs.cache-hit != 'true'
@@ -99,7 +105,7 @@ jobs:
         id: packdiff-cache
         with:
           path: ~/.local/bin/packdiff
-          key: packdiff-${{ runner.os }}-${{ env.PACKDIFF_COMMIT }}
+          key: ${{ needs.packdiff.outputs.key }}
 
       - name: Install packdiff
         if: steps.packdiff-cache.outputs.cache-hit != 'true'
@@ -120,15 +126,12 @@ jobs:
           if [ -z "$base" ] || [ "$base" = "$zero_sha" ]; then
             base="origin/master"
           fi
-          base="$(git merge-base "$base" HEAD)"
-          head="$(git rev-parse HEAD)"
-          echo "Diffing ${{ matrix.package }} API: $base -> $head"
-
           make -s api-diff PKG=${{ matrix.package }} API_BASE="$base" | tee api-diff.txt
 
           sed -n '/API Annotations/,$p' api-diff.txt > api-diff-summary.txt
           {
-            echo "## API diff \`${{ matrix.package }}\`: \`$(git rev-parse --short "$base")\` -> \`$(git rev-parse --short "$head")\`"
+            echo "## API diff \`${{ matrix.package }}\`"
+            grep '^== packdiff' api-diff.txt
             echo '```'
             cat api-diff-summary.txt
             echo '```'
@@ -144,9 +147,8 @@ jobs:
           # The API changed. This is acceptable when the PR documents the
           # change in a changelog entry (see the PR template checklist):
           # the job passes, but keeps showing the diff in its summary.
-          # $base is the merge base, so changes made on the base branch after
-          # this branch forked off are not attributed to the PR.
-          changed_changelogs="$(git diff --name-only --diff-filter=AM "$base" "$head" -- changelog.d/)"
+          # Three dots: compare with the merge base, as `make api-diff` does.
+          changed_changelogs="$(git diff --name-only --diff-filter=AM "$base...HEAD" -- changelog.d/)"
           if [ -z "$changed_changelogs" ]; then
             echo "::error::The API of ${{ matrix.package }} changed with respect to the base revision, and this PR adds no changelog entry. See the job summary for the diff. Add a changelog file under changelog.d/ describing the change (or revert the API change)."
             exit 1
