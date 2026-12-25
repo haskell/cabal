@@ -265,11 +265,14 @@ api-diff: ## API diff of PKG (default: all library packages) between API_BASE (d
 	@#    would be re-resolved after switching to the base revision);
 	@#  * the worktree must be clean (commit or stash first);
 	@#  * the base revision must be buildable with the local GHC;
+	@#  * the base is resolved to its merge base with HEAD, so a branch that
+	@#    is behind API_BASE does not report API_BASE's own API changes;
 	@#  * on success the worktree is left at HEAD, on failure at the base.
-	@base=$$(git rev-parse $(API_BASE)); \
+	@set -eu; \
+	base=$$(git merge-base $(API_BASE) HEAD); \
 	head=$$(git rev-parse HEAD); \
 	for pkg in $(if $(PKG),$(PKG),$(API_PACKAGES)); do \
-		echo "== packdiff $$pkg: $(API_BASE) -> HEAD =="; \
+		echo "== packdiff $$pkg: $$base -> $$head =="; \
 		packdiff diff $$pkg $$base $$pkg $$head; \
 	done
 

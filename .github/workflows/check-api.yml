@@ -94,11 +94,12 @@ jobs:
           esac
           # github.event.before (push) is the all-zero commit id when the
           # branch has no previous commit, e.g. it was newly created or
-          # force-pushed; fall back to the merge base in that case.
+          # force-pushed; fall back to origin/master in that case.
           zero_sha="0000000000000000000000000000000000000000"
           if [ -z "$base" ] || [ "$base" = "$zero_sha" ]; then
-            base="$(git merge-base origin/master HEAD)"
+            base="origin/master"
           fi
+          base="$(git merge-base "$base" HEAD)"
           head="$(git rev-parse HEAD)"
           echo "Diffing ${{ matrix.package }} API: $base -> $head"
           packdiff diff ${{ matrix.package }} "$base" ${{ matrix.package }} "$head" | tee api-diff.txt

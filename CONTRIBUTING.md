@@ -177,10 +177,10 @@ simple problems.
 ## API diff
 
 CI runs an informational "Check API" job (`.github/workflows/check-api.yml`) on
-every pull request. It computes the public API diff of `Cabal-syntax`, `Cabal`,
-`cabal-install`, `cabal-install-solver` and `Cabal-hooks` between the base revision and the head
-of the PR using [packdiff](https://github.com/composewell/packdiff), and prints
-it in the job log and the job summary.
+every pull request. Using [packdiff](https://github.com/composewell/packdiff),
+it computes the public API diff of `Cabal-syntax`, `Cabal`, `cabal-install`,
+`cabal-install-solver` and `Cabal-hooks` between the merge base of the PR and
+its head, and prints it in the job log and the job summary.
 
 > [!NOTE]
 > `packdiff` literally runs `git checkout` on both revisions.
