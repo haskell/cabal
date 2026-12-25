@@ -115,9 +115,8 @@ import Distribution.Verbosity (VerbosityFlags)
 -- Project config types
 --
 
--- | The project configuration is configuration that is parsed but parse
--- configuration may import more configuration. Holds the unparsed contents of
--- an imported file contributing to the project config.
+-- | The unparsed contents of a project file or of a file that it imports.
+-- Parsing these contents may find more imports to read.
 newtype ProjectConfigToParse = ProjectConfigToParse BS.ByteString
 
 -- | This type corresponds directly to what can be written in the
@@ -133,16 +132,21 @@ newtype ProjectConfigToParse = ProjectConfigToParse BS.ByteString
 -- can specify configuration that applies to all local packages, and then
 -- additional configuration for a specific package.
 --
--- Future directions: multiple profiles, conditionals. If we add these
--- features then the gap between configuration as written in the config file
--- and resolved settings we actually use will become even bigger.
+-- A project file with conditionals or imports is read as a
+-- 'Distribution.Client.ProjectConfig.Import.ProjectConfigSkeleton', a tree
+-- with one of these at each node. The tree is flattened to one
+-- 'ProjectConfig' once the compiler is known.
+--
+-- Future directions: multiple profiles. If we add this feature then the gap
+-- between configuration as written in the config file and resolved settings
+-- we actually use will become even bigger.
 data ProjectConfig = ProjectConfig
   { projectPackages :: [Text]
   -- ^ Packages in this project, including local dirs, local .cabal files
   -- local and remote tarballs. When these are file globs, they must
   -- match at least one package.
   , projectPackagesOptional :: [Text]
-  -- ^ Like 'projectConfigPackageGlobs' but /optional/ in the sense that
+  -- ^ Like 'projectPackages' but /optional/ in the sense that
   -- file globs are allowed to match nothing. The primary use case for
   -- this is to be able to say @optional-packages: */@ to automagically
   -- pick up deps that we unpack locally without erroring when
@@ -151,18 +155,27 @@ data ProjectConfig = ProjectConfig
   -- ^ Packages in this project from remote source repositories.
   , projectPackagesNamed :: [PackageVersionConstraint]
   -- ^ Packages in this project from hackage repositories.
-  , -- See respective types for an explanation of what these
-    -- values are about:
-    projectConfigBuildOnly :: ProjectConfigBuildOnly
+  , projectConfigBuildOnly :: ProjectConfigBuildOnly
+  -- ^ Configuration that affects how packages are built and not what is
+  -- built.
   , projectConfigShared :: ProjectConfigShared
+  -- ^ Configuration for the project as a whole, which cannot differ between
+  -- packages. This has the compiler, the repositories and the settings of
+  -- the solver.
   , projectConfigProvenance :: Set ProjectConfigProvenance
+  -- ^ Where this configuration came from. This is the path of each project
+  -- file read, or a mark that there was no project file.
   , projectConfigAllPackages :: PackageConfig
-  -- ^ Configuration to be applied to *all* packages,
-  -- whether named in `cabal.project` or not.
+  -- ^ Configuration to be applied to /all/ packages, whether named in
+  -- @cabal.project@ or not. A @package *@ stanza sets this.
   , projectConfigLocalPackages :: PackageConfig
-  -- ^ Configuration to be applied to *local* packages; i.e.,
-  -- any packages which are explicitly named in `cabal.project`.
+  -- ^ Configuration to be applied to /local/ packages. These are the
+  -- packages of the project that are in a local source directory. A package
+  -- from a tarball or from a source repository is not local. The top level
+  -- of a project file sets this.
   , projectConfigSpecificPackage :: MapMappend PackageName PackageConfig
+  -- ^ Configuration to be applied to one package, by name. A
+  -- @package name@ stanza sets this.
   }
   deriving (Eq, Show, Generic)
   deriving (Semigroup, Monoid) via Generically ProjectConfig
@@ -356,8 +369,7 @@ data ProjectConfigProvenance
     -- being found. See 'Distribution.Client.ProjectConfig.readProjectConfig'
     -- for how implicit configuration is determined.
     Implicit
-  | -- | The path the project configuration was explicitly read from.
-    -- | The configuration was explicitly read from the specified 'ProjectConfigPath'.
+  | -- | The configuration was explicitly read from the specified 'ProjectConfigPath'.
     Explicit ProjectConfigPath
   deriving (Eq, Ord, Show, Generic)
 
