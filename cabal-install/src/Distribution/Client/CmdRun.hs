@@ -666,18 +666,21 @@ renderRunProblem (TargetProblemNoExes targetSelector) =
     ++ " not contain any executables."
 
 -- | Render a hint suggesting how to disambiguate which executable-like
--- component to run when a target matches multiple of them.
+-- component to run when a target matches multiple of them. Executables are
+-- suggested first, then test suites and benchmarks, matching the order of the
+-- component sections rendered above.
 renderRunProblemMatchesMultipleHint :: NonEmpty (AvailableTarget ()) -> String
 renderRunProblemMatchesMultipleHint targets =
   "\nYou need to specify which component cabal should use. Try one of those:\n"
     ++ unlines
       [ "- cabal run " ++ prettyShow pkgname ++ ":" ++ component
-      | (pkgname, component) <-
+      | kind <- [ExeKind, TestKind, BenchKind]
+      , (pkgname, component) <-
           sortNub
             [ ( packageName (availableTargetPackageId t)
               , componentTargetSpecifier (availableTargetComponentName t)
               )
-            | t <- Foldable.toList targets
+            | t <- filterTargetsKind kind (Foldable.toList targets)
             ]
       ]
   where

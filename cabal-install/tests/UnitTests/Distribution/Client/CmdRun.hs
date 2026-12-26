@@ -20,8 +20,9 @@ import Distribution.Types.ComponentName (ComponentName (..))
 import Distribution.Types.UnqualComponentName (mkUnqualComponentName)
 import Distribution.Version (mkVersion)
 
-import Data.List (isInfixOf)
+import Data.List (elemIndex, isInfixOf)
 import Data.List.NonEmpty (NonEmpty ((:|)))
+import Data.Maybe (fromMaybe)
 
 import Test.Tasty
 import Test.Tasty.HUnit
@@ -93,6 +94,12 @@ testHintQualifiesNonExeComponents = do
     "- cabal run agent-cli:test:agent-cli-test" `isInfixOf` rendered
   assertBool "benchmark is suggested with a bench: qualifier" $
     "- cabal run agent-cli:bench:image-preview-latency-bench" `isInfixOf` rendered
+  assertBool "executables are suggested before test suites" $
+    suggestionLine rendered "- cabal run agent-cli:agent-telegram"
+      < suggestionLine rendered "- cabal run agent-cli:test:agent-cli-test"
+  assertBool "test suites are suggested before benchmarks" $
+    suggestionLine rendered "- cabal run agent-cli:test:agent-cli-test"
+      < suggestionLine rendered "- cabal run agent-cli:bench:image-preview-latency-bench"
 
 testHintWithoutExecutables :: Assertion
 testHintWithoutExecutables = do
@@ -121,3 +128,9 @@ assertSuggestion :: String -> String -> Assertion
 assertSuggestion rendered exeName =
   assertBool ("suggestion for executable " ++ exeName) $
     ("- cabal run agent-cli:" ++ exeName) `isInfixOf` rendered
+
+-- | The line number a suggestion is rendered at, or an arbitrarily large
+-- number when the suggestion is missing (so ordering comparisons fail).
+suggestionLine :: String -> String -> Int
+suggestionLine rendered line =
+  fromMaybe maxBound (elemIndex line (lines rendered))
