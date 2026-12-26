@@ -1,0 +1,33 @@
+# The footprints of the options shared by the nix-style commands, for the
+# names that are theirs alone. A name that is also a project field, a global
+# option or an install option is not listed.
+#
+# A footprint is a part of the project configuration, ProjectConfig, that
+# a field or an option sets. A "(none)" is for an option that sets no
+# part of it. PROG stands for the name of a program, such as ghc.
+#
+# The options that only one command has are not shared. Those of install
+# are in a file of their own.
+#
+# This file is generated. If a test fails and the footprints it found are
+# as intended, update this file with:
+#
+#   cabal test cabal-install:test:unit-tests --test-options='-p OptionFootprints --accept'
+
+PROG-option: LocalPackages
+append: (none)
+backup: (none)
+benchmark-option: LocalPackages
+configure-option: LocalPackages
+constraint: Shared
+dependencies-only: BuildOnly
+dry-run: BuildOnly
+force-reinstalls: (none)
+keep-temp-files: BuildOnly
+only-dependencies: BuildOnly
+only-download: BuildOnly
+package-db: Shared
+preference: Shared
+project-file-parser: Shared
+test-option: LocalPackages
+with-PROG: LocalPackages AllPackages

@@ -6,6 +6,8 @@
 -- | 'ProjectConfig' Field descriptions
 module Distribution.Client.ProjectConfig.FieldGrammar
   ( projectConfigFieldGrammar
+  , projectConfigBuildOnlyFieldGrammar
+  , projectConfigSharedFieldGrammar
   , packageConfigFieldGrammar
   ) where
 
