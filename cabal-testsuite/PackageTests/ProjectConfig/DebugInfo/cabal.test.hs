@@ -8,3 +8,8 @@ main = cabalTest . recordMode RecordMarked $ do
 
   boolean <- cabal' "build" ["--project-file=cabal.boolean.project", "--dry-run"]
   assertOutputDoesNotContain errMsg boolean
+
+  -- Stripping would remove the debug info.
+  stripping <- cabal' "build" ["--project-file=cabal.stripping.project", "--dry-run"]
+  assertOutputContains "Setting debug-info implies library-stripping: False" stripping
+  assertOutputContains "Setting debug-info implies executable-stripping: False" stripping
