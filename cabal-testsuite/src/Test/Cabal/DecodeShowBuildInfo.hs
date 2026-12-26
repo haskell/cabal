@@ -1,9 +1,11 @@
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards #-}
 
 module Test.Cabal.DecodeShowBuildInfo where
 
 import Control.Monad.Trans.Reader
 import Data.Aeson
+import Data.Aeson.Types (parseEither)
 import Distribution.Compat.Stack
 import Distribution.Package
 import Distribution.Pretty (prettyShow)
@@ -196,3 +198,56 @@ bench = CBenchName . mkUnqualComponentName
 -- | Helper function to create a main library component name.
 mainLib :: ComponentName
 mainLib = CLibName LMainLibName
+
+-- -----------------------------------------------------------
+-- The fields that give the configured build info
+-- -----------------------------------------------------------
+
+-- | Some of the fields that each component of @build-info.json@ has after
+-- the package is configured.
+data ConfiguredComponent = ConfiguredComponent
+  { configuredName :: String
+  , configuredExposedModules :: Maybe [String]
+  , configuredOtherModules :: [String]
+  , configuredAutogenModules :: [String]
+  , configuredReexports :: Maybe [(String, String, String)]
+  -- ^ Each re-exported module as its name, the unit id of the library that
+  -- it comes from, and its name in that library.
+  , configuredDepends :: [String]
+  , configuredGhcOptions :: [String]
+  , configuredCppOptions :: [String]
+  , configuredCSources :: [FilePath]
+  , configuredDefaultLanguage :: Maybe String
+  }
+  deriving (Show)
+
+instance FromJSON ConfiguredComponent where
+  parseJSON = withObject "ConfiguredComponent" $ \v -> do
+    bi <- v .: "build-info"
+    reexports <- v .:? "reexported-modules"
+    ConfiguredComponent
+      <$> v .: "name"
+      <*> v .:? "exposed-modules"
+      <*> v .: "other-modules"
+      <*> v .: "autogen-modules"
+      <*> traverse (traverse reexport) reexports
+      <*> v .: "depends"
+      <*> bi .: "ghc-options"
+      <*> bi .: "cpp-options"
+      <*> bi .: "c-sources"
+      <*> bi .:? "default-language"
+    where
+      reexport = withObject "reexported module" $ \r ->
+        (,,) <$> r .: "name" <*> r .: "unit-id" <*> r .: "module"
+
+-- | Decode the components of the given @build-info.json@ file, with the
+-- fields that configure adds.
+decodeConfiguredComponents :: FilePath -> TestM [ConfiguredComponent]
+decodeConfiguredComponents fp = do
+  shouldExist fp
+  res <- liftIO $ eitherDecodeFileStrict fp
+  case res of
+    Left err -> fail $ "Could not parse show-build-info file: " ++ err
+    Right v -> case parseEither (withObject "BuildInfo" (.: "components")) v of
+      Left err -> fail $ "Could not parse the components of show-build-info file: " ++ err
+      Right components -> return components

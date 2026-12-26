@@ -118,6 +118,7 @@ import Distribution.Simple.LocalBuildInfo
 import Distribution.Simple.SetupHooks.Internal
   ( SetupHooks
   )
+import Distribution.Simple.ShowBuildInfo (writeBuildInfo)
 import Distribution.Simple.Test
 import Distribution.Simple.Utils
 import qualified Distribution.Types.LocalBuildConfig as LBC
@@ -436,6 +437,7 @@ configureAction verbHandles globalFlags hooks flags args = do
   writePersistBuildConfig mbWorkDir distPref localbuildinfo
 
   let pkg_descr = localPkgDescr localbuildinfo
+  writeBuildInfo verbosity distPref pkg_descr localbuildinfo
   postConf hooks args flags' pkg_descr localbuildinfo
   return localbuildinfo
 
