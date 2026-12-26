@@ -19,6 +19,7 @@ module Distribution.Client.Freeze
   ) where
 
 import Distribution.Client.Compat.Prelude
+import Distribution.Client.PkgConfigDb (readPkgConfigDb)
 import Prelude ()
 
 import Distribution.Client.Config (SavedConfig (..))

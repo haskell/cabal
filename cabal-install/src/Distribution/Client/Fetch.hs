@@ -15,6 +15,7 @@ module Distribution.Client.Fetch
   ) where
 
 import Distribution.Client.Compat.Prelude
+import Distribution.Client.PkgConfigDb (readPkgConfigDb)
 import Prelude ()
 
 import Distribution.Client.Dependency
@@ -35,7 +36,7 @@ import Distribution.Client.Types
 import Distribution.Solver.Types.ConstraintSource
 import Distribution.Solver.Types.LabeledPackageConstraint
 import Distribution.Solver.Types.OptionalStanza
-import Distribution.Solver.Types.PkgConfigDb (PkgConfigDb, readPkgConfigDb)
+import Distribution.Solver.Types.PkgConfigDb (PkgConfigDb)
 import Distribution.Solver.Types.SolverPackage
 import Distribution.Solver.Types.SourcePackage
 

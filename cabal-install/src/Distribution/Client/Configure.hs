@@ -24,6 +24,7 @@ module Distribution.Client.Configure
   ) where
 
 import Distribution.Client.Compat.Prelude
+import Distribution.Client.PkgConfigDb (readPkgConfigDb)
 import Distribution.Utils.Generic (safeHead)
 import Prelude ()
 
@@ -65,7 +66,6 @@ import Distribution.Solver.Types.PackageIndex
   )
 import Distribution.Solver.Types.PkgConfigDb
   ( PkgConfigDb
-  , readPkgConfigDb
   )
 import Distribution.Solver.Types.Settings
 import Distribution.Solver.Types.SourcePackage

@@ -21,7 +21,7 @@ import Distribution.Backpack.Id
 import Distribution.CabalSpecVersion
 import Distribution.Package
 import Distribution.PackageDescription
-import Distribution.Simple.BuildToolDepends
+import Distribution.PackageDescription.BuildToolDepends
 import Distribution.Simple.Flag (Flag)
 import Distribution.Simple.LocalBuildInfo
 import Distribution.Types.AnnotatedId

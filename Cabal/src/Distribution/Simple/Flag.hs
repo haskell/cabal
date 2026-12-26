@@ -27,7 +27,6 @@ module Distribution.Simple.Flag
   , flagToList
   , maybeToFlag
   , mergeListFlag
-  , BooleanFlag (..)
   ) where
 
 import Data.Monoid (Last (..))
@@ -113,10 +112,3 @@ maybeToFlag = Last
 mergeListFlag :: Flag [a] -> Flag [a] -> Flag [a]
 mergeListFlag currentFlags v =
   Flag $ concat (flagToList currentFlags ++ flagToList v)
-
--- | Types that represent boolean flags.
-class BooleanFlag a where
-  asBool :: a -> Bool
-
-instance BooleanFlag Bool where
-  asBool = id

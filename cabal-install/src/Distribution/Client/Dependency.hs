@@ -99,7 +99,8 @@ import Distribution.Compiler
   ( CompilerInfo (..)
   )
 import Distribution.Package
-  ( Package (..)
+  ( HasUnitId (..)
+  , Package (..)
   , PackageId
   , PackageIdentifier (PackageIdentifier)
   , PackageName
@@ -114,9 +115,6 @@ import Distribution.PackageDescription.Configuration
 import qualified Distribution.PackageDescription.Configuration as PD
 import Distribution.Simple.PackageIndex (InstalledPackageIndex)
 import qualified Distribution.Simple.PackageIndex as InstalledPackageIndex
-import Distribution.Simple.Setup
-  ( asBool
-  )
 import Distribution.Solver.Modular
   ( PruneAfterFirstSuccess (..)
   , SolverConfig (..)
@@ -145,6 +143,7 @@ import Distribution.Solver.Types.ComponentDeps (ComponentDeps)
 import qualified Distribution.Solver.Types.ComponentDeps as CD
 import Distribution.Solver.Types.ConstraintSource
 import Distribution.Solver.Types.DependencyResolver
+import Distribution.Solver.Types.InstalledPackages (InstalledPackages (..))
 import Distribution.Solver.Types.InstalledPreference as Preference
 import Distribution.Solver.Types.LabeledPackageConstraint
 import Distribution.Solver.Types.OptionalStanza
@@ -853,6 +852,20 @@ standardInstallPolicy installedPkgIndex sourcePkgDb pkgSpecifiers =
 runSolver :: SolverConfig -> DependencyResolver UnresolvedPkgLoc
 runSolver = modularResolver
 
+-- | The installed packages, as the solver looks at them.
+installedPackages :: InstalledPackageIndex -> InstalledPackages
+installedPackages index =
+  InstalledPackages
+    { installedPackagesByUnitId =
+        Map.fromList [(installedUnitId pkg, pkg) | pkg <- InstalledPackageIndex.allPackages index]
+    , installedPackagesBySourcePackageIdAndLibName =
+        Map.fromListWith
+          Map.union
+          [ (packageId', Map.singleton libName (pkg :| pkgs))
+          | ((packageId', libName), pkg : pkgs) <- InstalledPackageIndex.allPackagesBySourcePackageIdAndLibName index
+          ]
+    }
+
 -- | Run the dependency solver.
 --
 -- Since this is potentially an expensive operation, the result is wrapped in a
@@ -883,12 +896,12 @@ resolveDependencies platform comp pkgConfigDB params = do
             enableBj
             solveExes
             order
-            verbosity
+            (verbosity >= Verbose)
             (PruneAfterFirstSuccess False)
         )
         platform
         comp
-        installedPkgIndex
+        (installedPackages installedPkgIndex)
         sourcePkgIndex
         pkgConfigDB
         preferences

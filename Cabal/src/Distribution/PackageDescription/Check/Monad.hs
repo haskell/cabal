@@ -44,8 +44,8 @@ import Prelude ()
 
 import Distribution.CabalSpecVersion (CabalSpecVersion)
 import Distribution.Package (packageName)
+import Distribution.PackageDescription.BuildToolDepends (desugarBuildToolSimple)
 import Distribution.PackageDescription.Check.Warning
-import Distribution.Simple.BuildToolDepends (desugarBuildToolSimple)
 import Distribution.Simple.Glob (Glob, GlobResult)
 import Distribution.Types.ExeDependency (ExeDependency)
 import Distribution.Types.GenericPackageDescription
@@ -120,7 +120,7 @@ data CheckCtx m = CheckCtx
   , -- Cabal version.
     ccDesugar :: LegacyExeDependency -> Maybe ExeDependency
   , -- A desugaring function from
-    -- Distribution.Simple.BuildToolDepends
+    -- Distribution.PackageDescription.BuildToolDepends
     -- (desugarBuildToolSimple). Again since it
     -- eats PackageName and a list of executable
     -- names, it is more convenient to pass it
