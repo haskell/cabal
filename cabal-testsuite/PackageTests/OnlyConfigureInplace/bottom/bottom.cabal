@@ -1,0 +1,9 @@
+cabal-version: 2.2
+name: bottom
+version: 1.0
+build-type: Simple
+
+library
+  exposed-modules: Bottom
+  build-depends: base, leaf
+  default-language: Haskell2010
