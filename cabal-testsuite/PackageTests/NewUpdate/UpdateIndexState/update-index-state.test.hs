@@ -1,10 +1,9 @@
 import Test.Cabal.Prelude
 
-main = skipIfCIAndWindows 10230 >> cabalTest (flakyIfCI 9530 $ withRemoteRepo "repo" $ do
+main = skipIfWindows "uses a file URL" >> cabalTest (withSecureFileRepo "repo" $ do
 
-  -- The _first_ update call causes a warning about missing mirrors, the warning
-  -- is platform-dependent and it's not part of the test expectations, so we
-  -- check the output manually.
+  -- The _first_ update call is not part of the recorded test expectations, so
+  -- we check the output manually.
   res <- recordMode DoNotRecord $
           cabal' "update" ["repository.localhost,2022-01-28T02:36:41Z"]
   assertOutputContains "The index-state is set to 2022-01-28T02:36:41Z" res
