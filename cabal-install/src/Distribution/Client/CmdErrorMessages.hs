@@ -424,7 +424,11 @@ renderTargetProblemNoneEnabled verb targetSelector targets =
             ++ " will not be built because "
             ++ renderOptionalStanza Plural stanza
             ++ " are not built by default in the current configuration (but you "
-            ++ "can still build them specifically)" -- TODO: say how
+            ++ "can still build them by naming them as targets, for example "
+            ++ concat ["'" ++ componentTarget t ++ "'" | t <- take 1 targets']
+            ++ ", or enable them with '"
+            ++ enableStanzaFlag stanza
+            ++ "')"
         _ ->
           error $
             "renderBuildTargetProblem: unexpected status "
@@ -432,6 +436,17 @@ renderTargetProblemNoneEnabled verb targetSelector targets =
       | ((status, mstanza), targets') <- sortGroupOn groupingKey targets
       ]
   where
+    -- The target syntax for a test suite or benchmark, e.g. @pkg:test:name@.
+    componentTarget AvailableTarget{availableTargetPackageId, availableTargetComponentName} =
+      prettyShow (packageName availableTargetPackageId)
+        ++ ":"
+        ++ ( case availableTargetComponentName of
+              CTestName name -> "test:" ++ prettyShow name
+              CBenchName name -> "bench:" ++ prettyShow name
+              cname -> showComponentName cname
+           )
+    enableStanzaFlag TestStanzas = "--enable-tests"
+    enableStanzaFlag BenchStanzas = "--enable-benchmarks"
     groupingKey t =
       ( availableTargetStatus t
       , case availableTargetStatus t of
