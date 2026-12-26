@@ -575,5 +575,5 @@ validateTree cinfo idx pkgConfigDb t = runValidate (validate t) VS {
   , pa                  = PA M.empty M.empty M.empty
   , availableComponents = M.empty
   , requiredComponents  = M.empty
-  , qualifyOptions      = defaultQualifyOptions idx
+  , qualifyOptions      = defaultQualifyOptions
   }
