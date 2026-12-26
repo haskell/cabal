@@ -62,7 +62,7 @@ import qualified Data.Set as Set
 
 import Control.Monad
 
--- Monadic interface for for Distribution.PackageDescription.Check.
+-- Monadic interface for Distribution.PackageDescription.Check.
 --
 -- Monadic checking allows us to have a fine grained control on checks
 -- (e.g. omitting warning checks in certain situations).

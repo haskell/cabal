@@ -151,7 +151,7 @@ runConfigureScript verbHandles cfg flags comp programDb hp = do
           | isAlphaNum c = c
           | otherwise = '_'
     -- A map from such env vars to every flag name and value where the name
-    -- name maps to that that env var.
+    -- name maps to that env var.
     cabalFlagMap :: Map String (NonEmpty (FlagName, Bool))
     cabalFlagMap =
       Map.fromListWith
