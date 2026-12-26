@@ -236,7 +236,7 @@ convGPD os arch cinfo constraints strfl solveExes pn
               , compIsBuildable = IsBuildable $ testCondition (buildable . libBuildInfo) lib /= Just False
               }
 
-        testCondition = testConditionForComponent os arch cinfo constraints
+        testCondition = testConditionForComponent os arch cinfo constraints fds
 
         isPrivate LibraryVisibilityPrivate = True
         isPrivate LibraryVisibilityPublic  = False
@@ -246,27 +246,40 @@ convGPD os arch cinfo constraints strfl solveExes pn
 -- | Applies the given predicate (for example, testing buildability or
 -- visibility) to the given component and environment. Values are combined with
 -- AND. This function returns 'Nothing' when the result cannot be determined
--- before dependency solving. Additionally, this function only considers flags
--- that are set by unqualified flag constraints, and it doesn't check the
--- intra-package dependencies of a component.
+-- before dependency solving. We can use unqualified flag constraints and
+-- manual flag defaults that cannot be overridden. This function does not
+-- check the intra-package dependencies of a component.
 testConditionForComponent :: OS
                           -> Arch
                           -> CompilerInfo
                           -> [LabeledPackageConstraint]
+                          -> FlagInfo
                           -> (a -> Bool)
                           -> CondTree ConfVar a
                           -> Maybe Bool
-testConditionForComponent os arch cinfo constraints p tree =
+testConditionForComponent os arch cinfo constraints fds p tree =
     case go $ extractCondition p tree of
       Lit True  -> Just True
       Lit False -> Just False
       _         -> Nothing
   where
+    flagConstraints =
+        [ (scope, assignment)
+        | PackageConstraint scope (PackagePropertyFlags fa)
+            <- L.map unlabelPackageConstraint constraints
+        , assignment <- unFlagAssignment fa ]
+
     flagAssignment :: [(FlagName, Bool)]
-    flagAssignment =
-        mconcat [ unFlagAssignment fa
-                | PackageConstraint (ScopeAnyQualifier _) (PackagePropertyFlags fa)
-                    <- L.map unlabelPackageConstraint constraints]
+    flagAssignment = [ assignment | (ScopeAnyQualifier _, assignment) <- flagConstraints ]
+
+    -- As in enforceManualFlags, a constraint in any scope can allow a
+    -- non-default value (#4299). We don't know the qualifier yet, so leave
+    -- such flags unresolved unless an any-qualifier constraint fixes them.
+    fixedDefault :: FlagName -> Maybe Bool
+    fixedDefault f
+        | Just (FInfo def Manual _) <- M.lookup f fds
+        , (f, not def) `notElem` L.map snd flagConstraints = Just def
+        | otherwise = Nothing
 
     -- Simplify the condition, using the current environment. Most of this
     -- function was copied from convBranch and
@@ -286,6 +299,7 @@ testConditionForComponent os arch cinfo constraints p tree =
         matchImpl (CompilerId cf' cv) = cf == cf' && checkVR cvr cv
     go (Var (PackageFlag f))
         | Just b <- L.lookup f flagAssignment = Lit b
+        | Just b <- fixedDefault f = Lit b
     go (Var v) = Var v
     go (Lit b) = Lit b
     go (CNot c) =
