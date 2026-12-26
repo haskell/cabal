@@ -206,6 +206,8 @@ excludedConfigureOptionNames =
   , "allow-depending-on-private-libs"
   , "coverage-for"
   , "ignore-build-tools"
+  , "build-tool-dirs"
+  , "package-datadir"
   , -- the solver's business: --constraint is taken from 'configureExOptions'
     -- instead, with a constraint source
     "constraint"

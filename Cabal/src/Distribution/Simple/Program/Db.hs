@@ -593,9 +593,13 @@ updatePathProg _verbosity prog progdb = do
       prog' =
         prog
           { programOverrideEnv =
-              [("PATH", Just newPath)]
-                ++ filter ((/= "PATH") . fst) (envOverrides ++ progOverrides)
+              ("PATH", Just newPath)
+                : lastSettings (filter ((/= "PATH") . fst) (envOverrides ++ progOverrides))
           }
+      -- Only the last setting of each variable has an effect
+      -- (see 'getEffectiveEnvironment'), and the program may already have
+      -- the overrides of the database from an earlier update.
+      lastSettings = reverse . nubBy (\a b -> fst a == fst b) . reverse
   return $ updateProgram prog' progdb
 
 -- | Check that a program is configured and available to be run.

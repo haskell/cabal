@@ -163,6 +163,10 @@ Flags for v1-install:
  --ignore-build-tools         # Ignore build tool dependencies. If set,
                                 declared build tools needn't be found for
                                 compilation to proceed.
+ --build-tool-dirs=PATH       # The search directory to use for the
+                                'build-tool-depends' of a component
+ --package-datadir=PKG=DIR    # The data directory to use for the given
+                                package
  --with-PROG=PATH             # Give the path to PROG
  --PROG-option=OPT            # Give an extra option to PROG (passed directly
                                 to PROG as a single argument)

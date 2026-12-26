@@ -142,13 +142,13 @@ generatePathsModule pkg_descr lbi clbi =
 -- Note: The format of these strings is part of Cabal's public API;
 -- changing this function constitutes a *backwards-compatibility* break.
 pkgPathEnvVar
-  :: PackageDescription
+  :: PackageName
   -> String
   -- ^ path component; one of \"bindir\", \"libdir\", -- \"datadir\", \"libexecdir\", or \"sysconfdir\"
   -> String
   -- ^ environment variable name
-pkgPathEnvVar pkg_descr var =
-  showPkgName (packageName pkg_descr) ++ "_" ++ var
+pkgPathEnvVar pkgName var =
+  showPkgName pkgName ++ "_" ++ var
 
 showPkgName :: PackageName -> String
 showPkgName = map fixchar . unPackageName

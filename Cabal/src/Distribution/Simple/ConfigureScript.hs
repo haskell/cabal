@@ -26,9 +26,10 @@ import Distribution.Simple.Errors
 import Distribution.Simple.Program
 import Distribution.Simple.Program.Find (programSearchPathAsPATHVar)
 import Distribution.Simple.Setup.Common
-import Distribution.Simple.Setup.Config
 import Distribution.Simple.Utils
 import Distribution.System (Platform, buildPlatform)
+import Distribution.Types.ConfigFlags (PackageConfigFlags)
+import qualified Distribution.Types.ConfigFlags as CF
 import Distribution.Utils.Path
 import Distribution.Verbosity
 
@@ -45,7 +46,8 @@ import qualified Data.Map as Map
 
 runConfigureScript
   :: VerbosityHandles
-  -> ConfigFlags
+  -> CommonSetupFlags
+  -> PackageConfigFlags
   -> FlagAssignment
   -> Compiler
   -> ProgramDb
@@ -53,9 +55,8 @@ runConfigureScript
   -> Platform
   -- ^ host platform
   -> IO ()
-runConfigureScript verbHandles cfg flags comp programDb hp = do
-  let commonCfg = configCommonFlags cfg
-      verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity commonCfg)
+runConfigureScript verbHandles commonCfg pkgFlags flags comp programDb hp = do
+  let verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity commonCfg)
   dist_dir <- findDistPrefOrDefault $ setupDistPref commonCfg
   let build_dir = dist_dir </> makeRelativePathEx "build"
       mbWorkDir = flagToMaybe $ setupWorkingDir commonCfg
@@ -204,8 +205,7 @@ runConfigureScript verbHandles cfg flags comp programDb hp = do
       args' =
         configureFile'
           : hcArgs
-          ++ configureInstallDirArgs cfg
-          ++ configConfigureArgs cfg
+          ++ CF.configConfigureArgs pkgFlags
           ++ ["CC=" ++ ccProgShort]
           ++ ["CXX=" ++ cxxProgShort | Just cxxProgShort <- [mcxxProgShort]]
           ++ maybeHostFlag

@@ -23,7 +23,8 @@ module Distribution.Client.ProjectPlanning.Types
   , elabPkgConfigDependencies
   , elabInplaceDependencyBuildCacheFiles
   , elabRequiresRegistration
-  , dataDirsEnvironmentForPlan
+  , dataDirsEnvironmentForUnits
+  , dataDirsForUnits
   , elabPlanPackageName
   , elabConfiguredName
   , elabComponentName
@@ -124,6 +125,7 @@ import Data.Foldable (fold)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map as Map
 import Distribution.Verbosity
+import GHC.Stack (HasCallStack)
 import System.FilePath ((</>))
 import Text.PrettyPrint (hsep, parens, text)
 
@@ -441,48 +443,61 @@ elabRequiresRegistration elab =
     is_lib (CLibName _) = True
     is_lib _ = False
 
--- | Construct the environment needed for the data files to work.
--- This consists of a separate @*_datadir@ variable for each
--- inplace package in the plan.
--- | Construct the environment needed for the data files to work.
--- This consists of a separate @*_datadir@ variable for each
--- inplace package in the plan.
---
--- TODO (#10072): each component should only get the `datadir` variables for
--- its dependency closure, not for the whole plan.
-dataDirsEnvironmentForPlan
-  :: DistDirLayout
+-- | Collect all the @<pkg>_datadir@ environment variables needed for the
+-- given units and their transitive dependencies.
+dataDirsEnvironmentForUnits
+  :: HasCallStack
+  => DistDirLayout
   -> ElaboratedInstallPlan
+  -> [UnitId]
+  -- ^ root units (must all be in the install plan)
   -> [(String, Maybe FilePath)]
-dataDirsEnvironmentForPlan distDirLayout plan =
-  -- Components of a package share the data directory of the package,
-  -- so de-duplicate based on package id.
-  Map.elems $
-    Map.fromList
-      [ (packageId elab, var)
-      | elab <- mapMaybe (InstallPlan.foldPlanPackage (const Nothing) Just) (InstallPlan.toList plan)
-      , var <- maybeToList (dataDirEnvVarForPackage distDirLayout elab)
-      ]
+dataDirsEnvironmentForUnits distDirLayout plan units =
+  [ (pkgPathEnvVar pkgName "datadir", Just dir)
+  | (pkgName, dir) <- dataDirsForUnits distDirLayout plan units
+  ]
 
--- | Construct an environment variable that points
--- the package's datadir to its correct location.
--- This might be:
+-- | The data directories of the inplace packages among the given units and
+-- their transitive dependencies.
+dataDirsForUnits
+  :: HasCallStack
+  => DistDirLayout
+  -> ElaboratedInstallPlan
+  -> [UnitId]
+  -- ^ root units (must all be in the install plan)
+  -> [(PackageName, FilePath)]
+dataDirsForUnits distDirLayout plan units =
+  case filter (isNothing . InstallPlan.lookup plan) units of
+    [] ->
+      -- Components of a package share the data directory of the package,
+      -- so de-duplicate based on package id.
+      Map.elems $
+        Map.fromList
+          [ (packageId elab, (packageName elab, dir))
+          | elab <-
+              mapMaybe (InstallPlan.foldPlanPackage (const Nothing) Just) $
+                InstallPlan.dependencyClosure plan units
+          , dir <- maybeToList (dataDirForPackage distDirLayout elab)
+          ]
+    missing ->
+      error $
+        "dataDirsForUnits: units not in the plan: "
+          ++ intercalate ", " (map prettyShow missing)
+
+-- | The location of the data directory of a package:
+--
 -- * 'Just' the package's source directory plus the data subdirectory
 --   for inplace packages.
 -- * 'Nothing' for packages installed in the store (the path was
 --   already included in the package at install/build time).
-dataDirEnvVarForPackage
+dataDirForPackage
   :: DistDirLayout
   -> ElaboratedConfiguredPackage
-  -> Maybe (String, Maybe FilePath)
-dataDirEnvVarForPackage distDirLayout pkg =
+  -> Maybe FilePath
+dataDirForPackage distDirLayout pkg =
   case elabBuildStyle pkg of
     BuildAndInstall -> Nothing
-    BuildInplaceOnly{} ->
-      Just
-        ( pkgPathEnvVar (elabPkgDescription pkg) "datadir"
-        , Just dataDirPath
-        )
+    BuildInplaceOnly{} -> Just dataDirPath
   where
     srcPath (LocalUnpackedPackage path) = path
     srcPath (LocalTarballPackage _path) = unpackedPath
@@ -492,7 +507,7 @@ dataDirEnvVarForPackage distDirLayout pkg =
     -- TODO: see https://github.com/haskell/cabal/wiki/Potential-Refactors#unresolvedpkgloc
     srcPath (RemoteSourceRepoPackage _sourceRepo Nothing) =
       error
-        "calling dataDirEnvVarForPackage on a not-downloaded repo is an error"
+        "calling dataDirForPackage on a not-downloaded repo is an error"
     unpackedPath =
       distUnpackedSrcDirectory distDirLayout $ elabPkgSourceId pkg
     rawDataDir = getSymbolicPath $ dataDir (elabPkgDescription pkg)

@@ -681,7 +681,7 @@ filterConfigureFlags' :: ConfigFlags -> Version -> ConfigFlags
 filterConfigureFlags' flags cabalLibVersion
   -- NB: we expect the latest version to be the most common case,
   -- so test it first.
-  | cabalLibVersion >= mkVersion [3, 17, 0] = flags_latest
+  | cabalLibVersion >= mkVersion [3, 19, 0] = flags_latest
   -- The naming convention is that flags_version gives flags with
   -- all flags *introduced* in version eliminated.
   -- It is NOT the latest version of Cabal library that
@@ -705,6 +705,7 @@ filterConfigureFlags' flags cabalLibVersion
   | cabalLibVersion < mkVersion [3, 11, 0] = flags_3_11_0
   | cabalLibVersion < mkVersion [3, 13, 0] = flags_3_13_0
   | cabalLibVersion < mkVersion [3, 17, 0] = flags_3_17_0
+  | cabalLibVersion < mkVersion [3, 19, 0] = flags_3_19_0
   | otherwise = error "the impossible just happened" -- see first guard
   where
     flags_latest =
@@ -716,8 +717,22 @@ filterConfigureFlags' flags cabalLibVersion
           configConstraints = []
         }
 
-    flags_3_17_0 =
+    flags_3_19_0 =
       flags_latest
+        { -- Cabal < 3.19 has no --build-tool-dirs: put the build tool directories
+          -- in front of the --extra-prog-path directories instead. See (B) in
+          -- Note [Program search paths] in Distribution.Simple.Configure.
+          configBuildToolDirs = mempty
+        , configProgramPathExtra =
+            configBuildToolDirs flags <> configProgramPathExtra flags
+        , -- Cabal < 3.19 has no --package-datadir: the caller must set the
+          -- corresponding variables in the environment of the Setup process
+          -- instead.
+          configPackageDataDirs = []
+        }
+
+    flags_3_17_0 =
+      flags_3_19_0
         { configBytecodeLib = NoFlag
         , configInstallDirs = (configInstallDirs flags){bytecodelibdir = NoFlag}
         }
@@ -2474,10 +2489,7 @@ filterHaddockFlags flags cabalLibVersion
     flags_2_3_0 =
       flags_latest
         { -- Cabal < 2.3 doesn't know about per-component haddock
-          haddockCommonFlags =
-            (haddockCommonFlags flags_latest)
-              { setupTargets = []
-              }
+          haddockTargets = []
         }
 
 haddockOptions :: ShowOrParseArgs -> [OptionField HaddockFlags]

@@ -1090,6 +1090,7 @@ printPlan
     { buildSettings = BuildTimeSettings{buildSettingDryRun, buildSettingKeepTempFiles}
     , projectConfig
     , currentCommand
+    , distDirLayout
     }
   ProjectBuildContext
     { elaboratedPlanToExecute = elaboratedPlan
@@ -1180,20 +1181,21 @@ printPlan
       showConfigureFlags :: ElaboratedConfiguredPackage -> String
       showConfigureFlags elab =
         let commonFlags =
-              setupHsCommonFlags
-                verbosity
-                Nothing -- omit working directory
-                (makeSymbolicPath "$builddir")
-                (setupHsConfigureArgs elab)
-                buildSettingKeepTempFiles
+              Setup.defaultCommonSetupFlags
+                { Setup.setupVerbosity = Setup.toFlag $ verbosityFlags verbosity
+                , Setup.setupDistPref = Setup.toFlag $ makeSymbolicPath "$builddir"
+                , Setup.setupKeepTempFiles = Setup.toFlag buildSettingKeepTempFiles
+                }
             fullConfigureFlags =
               runIdentity
                 ( setupHsConfigureFlags
                     (\_ -> return (error "unused"))
+                    distDirLayout
                     elaboratedPlan
                     (ReadyPackage elab)
                     elaboratedShared
                     commonFlags
+                    (setupHsConfigureArgs elab)
                 )
             -- \| Given a default value @x@ for a flag, nub @Flag x@
             -- into @NoFlag@.  This gives us a tidier command line

@@ -73,7 +73,6 @@ module Distribution.Client.ProjectPlanning
 
     -- * Setup.hs CLI flags for building
   , setupHsScriptOptions
-  , setupHsCommonFlags
   , setupHsConfigureFlags
   , setupHsConfigureArgs
   , setupHsBuildFlags
@@ -4057,7 +4056,14 @@ setupHsScriptOptions
       , useLoggingHandle = Nothing -- this gets set later
       , useWorkingDir = Just srcdir
       , useProgramSearchDirs = elabProgramSearchDirs elab
-      , useExtraEnvOverrides = dataDirsEnvironmentForPlan distdir plan
+      , -- Specify the data-dirs of the dependencies of the Setup script.
+        useExtraEnvOverrides =
+          dataDirsEnvironmentForUnits distdir plan $
+            [newSimpleUnitId (confInstId dep) | (dep, _) <- elabSetupDependencies elab]
+              -- A Setup built against Cabal < 3.19 does not have --package-datadir;
+              -- in that case we must also pass the data-dirs of the dependencies
+              -- of the component being built.
+              ++ [elabUnitId | cliVersion < mkVersion [3, 19]]
       , useWin32CleanHack = False -- TODO: [required eventually]
       , setupCacheLock = Just cacheLock
       , isInteractive = False
@@ -4170,17 +4176,21 @@ setupHsConfigureFlags
   -- ^ How to transform a path which is relative to cabal-install cwd to one which
   -- is relative to the route of the package about to be compiled. The simplest way
   -- to do this is to convert the potentially relative path into an absolute path.
+  -> DistDirLayout
   -> ElaboratedInstallPlan
   -> ElaboratedReadyPackage
   -> ElaboratedSharedConfig
   -> Cabal.CommonSetupFlags
+  -> [String]
   -> m Cabal.ConfigFlags
 setupHsConfigureFlags
   mkSymbolicPath
+  distDirLayout
   plan
   (ReadyPackage elab@ElaboratedConfiguredPackage{..})
   sharedConfig@ElaboratedSharedConfig{..}
-  configCommonFlags = do
+  configCommonFlags
+  configTargets = do
     -- explicitly clear, then our package db stack
     -- TODO: [required eventually] have to do this differently for older Cabal versions
     configPackageDBs <- (traverse . traverse . traverse) mkSymbolicPath (Nothing : map Just elabBuildPackageDBStack)
@@ -4229,8 +4239,10 @@ setupHsConfigureFlags
 
       configProgramPaths = Map.toList elabProgramPaths
       configProgramArgs = Map.toList elabProgramArgs
-      -- See (B) and (E) in Note [Program search paths] in Distribution.Simple.Configure.
-      configProgramPathExtra = toNubList (elabProgramSearchDirs elab)
+      -- See (E) in Note [Program search paths] in Distribution.Simple.Configure.
+      configProgramPathExtra = toNubList elabProgramPathExtra
+      configBuildToolDirs = toNubList (elabExeDependencyPaths elab)
+      configPackageDataDirs = dataDirsForUnits distDirLayout plan [elabUnitId]
       configHcFlavor = toFlag (compilerFlavor pkgConfigCompiler)
       configHcPath = mempty -- we use configProgramPaths instead
       configHcPkg = mempty -- we use configProgramPaths instead
@@ -4285,7 +4297,6 @@ setupHsConfigureFlags
 
       configExactConfiguration = toFlag True
       configFlagError = mempty -- TODO: [research required] appears not to be implemented
-      configScratchDir = mempty -- never use
       configUserInstall = mempty -- don't rely on defaults
       configPrograms_ = mempty -- never use, shouldn't exist
       configUseResponseFiles = mempty
@@ -4323,32 +4334,17 @@ setupHsConfigureArgs elab@(ElaboratedConfiguredPackage{elabPkgOrComp = ElabCompo
         (error "setupHsConfigureArgs: trying to configure setup")
         (compComponentName comp)
 
-setupHsCommonFlags
-  :: Verbosity
-  -> Maybe (SymbolicPath CWD (Dir Pkg))
-  -> SymbolicPath Pkg (Dir Dist)
-  -> [String]
-  -> Bool
-  -> Cabal.CommonSetupFlags
-setupHsCommonFlags verbosity mbWorkDir builddir targets keepTempFiles =
-  Cabal.CommonSetupFlags
-    { setupDistPref = toFlag builddir
-    , setupVerbosity = toFlag $ verbosityFlags verbosity
-    , setupCabalFilePath = mempty
-    , setupWorkingDir = maybeToFlag mbWorkDir
-    , setupTargets = targets
-    , setupKeepTempFiles = toFlag keepTempFiles
-    }
-
 setupHsBuildFlags
   :: Flag String
   -> ElaboratedConfiguredPackage
   -> ElaboratedSharedConfig
   -> Cabal.CommonSetupFlags
+  -> [String]
   -> Cabal.BuildFlags
-setupHsBuildFlags par_strat elab _ common =
+setupHsBuildFlags par_strat elab _ common targets =
   Cabal.BuildFlags
     { buildCommonFlags = common
+    , buildTargets = targets
     , buildProgramPaths = mempty -- unused, set at configure time
     , buildProgramArgs = mempty -- unused, set at configure time
     , buildNumJobs = mempty -- TODO: [nice to have] sometimes want to use toFlag (Just numBuildJobs),
@@ -4372,10 +4368,12 @@ setupHsBuildArgs (ElaboratedConfiguredPackage{elabPkgOrComp = ElabComponent _}) 
 setupHsTestFlags
   :: ElaboratedConfiguredPackage
   -> Cabal.CommonSetupFlags
+  -> [String]
   -> Cabal.TestFlags
-setupHsTestFlags (ElaboratedConfiguredPackage{..}) common =
+setupHsTestFlags (ElaboratedConfiguredPackage{..}) common targets =
   Cabal.TestFlags
     { testCommonFlags = common
+    , testTargets = targets
     , testMachineLog = maybeToFlag elabTestMachineLog
     , testHumanLog = maybeToFlag elabTestHumanLog
     , testShowDetails = maybe (Flag Cabal.Always) toFlag elabTestShowDetails
@@ -4394,10 +4392,12 @@ setupHsBenchFlags
   :: ElaboratedConfiguredPackage
   -> ElaboratedSharedConfig
   -> Cabal.CommonSetupFlags
+  -> [String]
   -> Cabal.BenchmarkFlags
-setupHsBenchFlags (ElaboratedConfiguredPackage{..}) _ common =
+setupHsBenchFlags (ElaboratedConfiguredPackage{..}) _ common targets =
   Cabal.BenchmarkFlags
     { benchmarkCommonFlags = common
+    , benchmarkTargets = targets
     , benchmarkOptions = elabBenchmarkOptions
     }
 
@@ -4409,10 +4409,12 @@ setupHsReplFlags
   :: ElaboratedConfiguredPackage
   -> ElaboratedSharedConfig
   -> Cabal.CommonSetupFlags
+  -> [String]
   -> Cabal.ReplFlags
-setupHsReplFlags _ sharedConfig common =
+setupHsReplFlags _ sharedConfig common targets =
   Cabal.ReplFlags
     { replCommonFlags = common
+    , replTargets = targets
     , replProgramPaths = mempty -- unused, set at configure time
     , replProgramArgs = mempty -- unused, set at configure time
     , replReload = mempty -- only used as callback from repl
@@ -4427,11 +4429,13 @@ setupHsCopyFlags
   :: ElaboratedConfiguredPackage
   -> ElaboratedSharedConfig
   -> Cabal.CommonSetupFlags
+  -> [String]
   -> FilePath
   -> Cabal.CopyFlags
-setupHsCopyFlags _ _ common destdir =
+setupHsCopyFlags _ _ common targets destdir =
   Cabal.CopyFlags
     { copyCommonFlags = common
+    , copyTargets = targets
     , copyDest = toFlag (InstallDirs.CopyTo destdir)
     }
 
@@ -4439,15 +4443,18 @@ setupHsRegisterFlags
   :: ElaboratedConfiguredPackage
   -> ElaboratedSharedConfig
   -> Cabal.CommonSetupFlags
+  -> [String]
   -> FilePath
   -> Cabal.RegisterFlags
 setupHsRegisterFlags
   ElaboratedConfiguredPackage{..}
   _
   common
+  targets
   pkgConfFile =
     Cabal.RegisterFlags
       { registerCommonFlags = common
+      , registerTargets = targets
       , regPackageDB = mempty -- misfeature
       , regGenScript = mempty -- never use
       , regGenPkgConf = toFlag (Just (makeSymbolicPath pkgConfFile))
@@ -4461,6 +4468,7 @@ setupHsHaddockFlags
   :: ElaboratedConfiguredPackage
   -> BuildTimeSettings
   -> Cabal.CommonSetupFlags
+  -> [String]
   -> Cabal.HaddockFlags
 setupHsHaddockFlags
   (ElaboratedConfiguredPackage{..})
@@ -4468,9 +4476,11 @@ setupHsHaddockFlags
     { buildSettingHaddockProgramPaths
     , buildSettingHaddockProgramArgs
     }
-  common =
+  common
+  targets =
     Cabal.HaddockFlags
       { haddockCommonFlags = common
+      , haddockTargets = targets
       , haddockProgramPaths = buildSettingHaddockProgramPaths
       , haddockProgramArgs = buildSettingHaddockProgramArgs
       , haddockHoogle = toFlag elabHaddockHoogle
