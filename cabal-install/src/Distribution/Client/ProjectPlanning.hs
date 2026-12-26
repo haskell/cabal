@@ -925,15 +925,28 @@ rebuildInstallPlan
             -- TODO: "local" misnomer: we should separate
             -- builtin/global/inplace/local packages and packages explicitly
             -- mentioned in the project.
+            --
+            -- The same package can be listed more than once, e.g. in
+            -- @packages:@ and as a @source-repository-package@ (see #9252).
+            -- A non-local copy always has tests and benchmarks off here, so we
+            -- drop it when the package also has a local copy. Otherwise it
+            -- could override what the user asked for the local one, and the
+            -- solver would disagree with 'elabStanzasRequested' later on.
             localPackagesEnabledStanzas =
               Map.fromList
-                [ (pkgname, Map.fromList $ ((TestStanzas,) <$> tests) ++ ((BenchStanzas,) <$> benches))
-                | pkg <- localPackages
-                , let pkgname = pkgSpecifierTarget pkg
-                , let (tests, benches) = case shouldBeLocal pkg of
-                        Just (fmap flagToList . perPkgOption -> f) -> (f packageConfigTests, f packageConfigBenchmarks)
-                        Nothing -> ([False], [False])
+                [ (pkgSpecifierTarget pkg, enabledStanzas pkg)
+                | pkg <- local ++ filter (not . hasLocalCopy) nonLocal
                 ]
+              where
+                (local, nonLocal) = partition (isJust . shouldBeLocal) localPackages
+                hasLocalCopy pkg = pkgSpecifierTarget pkg `elem` map pkgSpecifierTarget local
+                enabledStanzas pkg = case shouldBeLocal pkg of
+                  Just pkgid ->
+                    let requested field = flagToList (perPkgOption pkgid field)
+                     in stanzas (requested packageConfigTests) (requested packageConfigBenchmarks)
+                  Nothing -> stanzas [False] [False]
+                stanzas tests benches =
+                  Map.fromList $ map (TestStanzas,) tests ++ map (BenchStanzas,) benches
 
       -- Elaborate the solver's install plan to get a fully detailed plan. This
       -- version of the plan has the final nix-style hashed ids.

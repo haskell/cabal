@@ -1,0 +1,4 @@
+-- The same package twice: once as a local directory, and once as a tarball,
+-- which is not local to the project.
+packages: pkg
+          pkg-0.1.0.0.tar.gz
