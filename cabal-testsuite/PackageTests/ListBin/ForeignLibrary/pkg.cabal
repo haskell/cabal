@@ -1,0 +1,8 @@
+cabal-version: 2.2
+name:          pkg
+version:       1.0
+
+foreign-library myflib
+  type: native-shared
+  other-modules: MyFLib
+  build-depends: base

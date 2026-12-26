@@ -8,11 +8,14 @@ module Distribution.Client.CmdRun
   , handleShebang
   , validScript
 
-    -- * Internals exposed for testing
-  , matchesMultipleProblem
-  , noExesProblem
+    -- * Target selection, shared with @list-bin@
   , selectPackageTargets
   , selectComponentTarget
+  , RunProblem (..)
+  , RunTargetProblem
+  , matchesMultipleProblem
+  , multipleTargetsProblem
+  , noExesProblem
   ) where
 
 import Distribution.Client.Compat.Prelude hiding (toList)
@@ -22,8 +25,9 @@ import qualified Data.Set as Set
 import Distribution.Client.CmdErrorMessages
   ( plural
   , renderListCommaAnd
-  , renderListPretty
   , renderTargetProblem
+  , renderTargetProblemMatchesMultiple
+  , renderTargetSelectorGiven
   , renderTargetProblemNoTargets
   , renderTargetSelector
   , showTargetSelector
@@ -100,14 +104,10 @@ import Distribution.Simple.Utils
   ( dieWithException
   , info
   , notice
-  , sortNub
   , warn
   , wrapText
   )
 
-import Distribution.Types.ComponentName
-  ( componentNameRaw
-  )
 import qualified Distribution.Types.Executable as PD
   ( buildInfo
   , exeName
@@ -599,19 +599,11 @@ renderRunTargetProblem problem =
 
 renderRunProblem :: RunProblem -> String
 renderRunProblem (TargetProblemMatchesMultiple targetSelector targets) =
-  "The run command is for running a single executable at once. The target '"
-    ++ showTargetSelector targetSelector
-    ++ "' refers to "
-    ++ renderTargetSelector targetSelector
-    ++ " which includes \n"
-    ++ unlines
-      ( (\(label, xs) -> "- " ++ label ++ ": " ++ renderListPretty xs)
-          <$> zip
-            ["executables", "test-suites", "benchmarks"]
-            ( filter (not . null) . map sortNub $
-                (map (componentNameRaw . availableTargetComponentName) . (`filterTargetsKind` targets) <$> [ExeKind, TestKind, BenchKind])
-            )
-      )
+  renderTargetProblemMatchesMultiple
+    "run"
+    "running a single executable"
+    targetSelector
+    targets
 renderRunProblem (TargetProblemMultipleTargets selectorMap) =
   "The run command is for running a single executable at once. The targets "
     ++ renderListCommaAnd
@@ -639,10 +631,8 @@ renderRunProblem (TargetProblemIsSubComponent pkgid cname subtarget) =
   where
     targetSelector = TargetComponent pkgid cname subtarget
 renderRunProblem (TargetProblemNoExes targetSelector) =
-  "Cannot run the target '"
-    ++ showTargetSelector targetSelector
-    ++ "' which refers to "
-    ++ renderTargetSelector targetSelector
+  "Cannot run "
+    ++ renderTargetSelectorGiven targetSelector
     ++ " because "
     ++ plural (targetSelectorPluralPkgs targetSelector) "it does" "they do"
     ++ " not contain any executables."

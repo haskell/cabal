@@ -1,0 +1,7 @@
+# cabal list-bin
+Resolving dependencies...
+Error: [Cabal-7044]
+Cannot list-bin the package pkg-1.0 in the current directory because it does not contain any executables or foreign libraries.
+# cabal v2-run
+Error: [Cabal-7070]
+Cannot run the package pkg-1.0 in the current directory because it does not contain any executables.

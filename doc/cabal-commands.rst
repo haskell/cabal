@@ -1130,16 +1130,22 @@ complain that the target doesn't resolve to a single binary. In the latter case,
 it will name the binary products contained in the package. These products can
 be used to narrow the search and get an actual path to a particular executable.
 
+Without a target, ``cabal list-bin`` behaves like ``cabal run``: it uses the
+package in the current directory, if that package contains just one
+executable (or, failing that, just one test suite or benchmark).
+
 Example showing a failure to resolve to a single executable.
 
 ::
 
-    $ cabal list-bin cabal-install
-    cabal: The list-bin command is for finding a single binary at once. The
-    target 'cabal-install' refers to the package cabal-install-#.#.#.# which
-    includes the executable 'cabal', the test suite 'unit-tests', the test suite
-    'mem-use-tests', the test suite 'long-tests' and the test suite
-    'integration-tests2'.
+    $ cabal list-bin cabal-testsuite
+    Error: [Cabal-7044]
+    The list-bin command is for finding a single binary at once, but the target
+    'cabal-testsuite' refers to the package cabal-testsuite-3, with several candidates:
+      cabal-testsuite:exe:cabal-tests
+      cabal-testsuite:exe:setup
+      cabal-testsuite:exe:test-runtime-deps
+    Name one of them as the target. 'cabal target' lists all the targets in the project.
 
 For a scope that results in only one item we'll get a path.
 
@@ -1156,11 +1162,16 @@ We can also scope to test suite targets as they produce binaries.
 ::
 
     $ cabal list-bin cabal-install:tests
-    cabal: The list-bin command is for finding a single binary at once. The
-    target 'cabal-install:tests' refers to the test suites in the package
-    cabal-install-#.#.#.# which includes the test suite 'unit-tests', the test
-    suite 'mem-use-tests', the test suite 'long-tests' and the test suite
-    'integration-tests2'.
+    Error: [Cabal-7044]
+    The list-bin command is for finding a single binary at once, but the target
+    'cabal-install:tests' refers to the test suites in the package
+    cabal-install-#.#.#.#, with several candidates:
+      cabal-install:test:integration-tests2
+      cabal-install:test:long-tests
+      cabal-install:test:mem-use-tests
+      cabal-install:test:parser-tests
+      cabal-install:test:unit-tests
+    Name one of them as the target. 'cabal target' lists all the targets in the project.
 
     $ cabal list-bin cabal-install:unit-tests
     /.../dist-newstyle/.../unit-tests/unit-tests
