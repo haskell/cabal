@@ -1,0 +1,4 @@
+packages: B
+
+package A
+  documentation: False
