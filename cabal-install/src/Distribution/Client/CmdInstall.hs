@@ -840,14 +840,10 @@ constructProjectBuildContext verbosity baseCtx targetSelectors = do
 
     let prunedToTargetsElaboratedPlan =
           pruneInstallPlanToTargets TargetActionBuild targets elaboratedPlan
-    prunedElaboratedPlan <-
-      if buildSettingOnlyDeps (buildSettings baseCtx)
-        then
-          either (reportCannotPruneDependencies verbosity) return $
-            pruneInstallPlanToDependencies
-              (Map.keysSet targets)
-              prunedToTargetsElaboratedPlan
-        else return prunedToTargetsElaboratedPlan
+    let prunedElaboratedPlan
+          | buildSettingOnlyDeps (buildSettings baseCtx) =
+              pruneInstallPlanToDependencies (Map.keysSet targets) prunedToTargetsElaboratedPlan
+          | otherwise = prunedToTargetsElaboratedPlan
 
     return (prunedElaboratedPlan, targets)
 
@@ -1333,7 +1329,3 @@ selectComponentTarget = selectComponentTargetBasic
 
 reportBuildTargetProblems :: Verbosity -> [TargetProblem'] -> IO a
 reportBuildTargetProblems verbosity problems = reportTargetProblems verbosity "build" problems
-
-reportCannotPruneDependencies :: Verbosity -> CannotPruneDependencies -> IO a
-reportCannotPruneDependencies verbosity =
-  dieWithException verbosity . SelectComponentTargetError . renderCannotPruneDependencies
