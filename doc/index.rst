@@ -34,6 +34,7 @@ Welcome to the Cabal User Guide
    cabal-commands
    external-commands
    file-format-changelog
+   configuration-history
    buildinfo-fields-reference
    setup-commands
 
