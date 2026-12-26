@@ -187,6 +187,7 @@ import Distribution.Simple.Setup
   , configureOptions
   , defaultBenchmarkFlags
   , defaultConfigFlags
+  , defaultDistPref
   , defaultHaddockFlags
   , defaultTestFlags
   , flagToMaybe
@@ -1303,6 +1304,7 @@ configFieldDescriptions src =
       []
     ++ [ viewAsFieldDescr $
           optionDistPref
+            defaultDistPref
             (setupDistPref . configCommonFlags . savedConfigureFlags)
             ( \distPref ->
                 updSavedCommonSetupFlags (\common -> common{setupDistPref = distPref})

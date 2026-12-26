@@ -20,6 +20,7 @@ import Distribution.Client.DistDirLayout
   )
 import Distribution.Client.InstallPlan (foldPlanPackage)
 import qualified Distribution.Client.InstallPlan as InstallPlan
+import Distribution.Client.NixStyleOptions (replaceBuilddirOption)
 import qualified Distribution.Client.NixStyleOptions as NixStyleOptions
 import Distribution.Client.ProjectOrchestration
   ( AvailableTarget (..)
@@ -90,7 +91,9 @@ import Distribution.Simple.Setup
   , HaddockTarget (..)
   , Visibility (..)
   , defaultHaddockFlags
-  , haddockProjectCommand
+  )
+import qualified Distribution.Simple.Setup as Cabal
+  ( haddockProjectCommand
   )
 import Distribution.Simple.Utils
   ( copyDirectoryRecursive
@@ -115,6 +118,18 @@ import Distribution.Verbosity as Verbosity
 import Distribution.Client.Errors
 import System.Directory (doesDirectoryExist, doesFileExist)
 import System.FilePath (normalise, takeDirectory, (</>))
+
+-- | The @haddock-project@ command of @Cabal@, with the help of @--builddir@
+-- giving the default of nix-style commands.
+haddockProjectCommand :: CommandUI HaddockProjectFlags
+haddockProjectCommand =
+  Cabal.haddockProjectCommand
+    { commandOptions =
+        replaceBuilddirOption
+          haddockProjectCommonFlags
+          (\c flags -> flags{haddockProjectCommonFlags = c})
+          <*> commandOptions Cabal.haddockProjectCommand
+    }
 
 haddockProjectAction :: HaddockProjectFlags -> [String] -> GlobalFlags -> IO ()
 haddockProjectAction flags _extraArgs globalFlags = do

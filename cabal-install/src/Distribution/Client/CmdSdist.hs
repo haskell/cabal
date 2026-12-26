@@ -21,6 +21,7 @@ import Distribution.Client.CmdErrorMessages
 import Distribution.Client.DistDirLayout
   ( DistDirLayout (..)
   , ProjectRoot (..)
+  , defaultDistDirectory
   )
 import Distribution.Client.NixStyleOptions
   ( NixStyleFlags (..)
@@ -197,6 +198,7 @@ sdistOptions showOrParseArgs =
       sdistVerbosity
       (\v flags -> flags{sdistVerbosity = v})
   , optionDistPref
+      (makeSymbolicPath defaultDistDirectory)
       sdistDistDir
       (\dd flags -> flags{sdistDistDir = dd})
       showOrParseArgs

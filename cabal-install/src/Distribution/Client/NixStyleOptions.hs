@@ -5,6 +5,7 @@
 module Distribution.Client.NixStyleOptions
   ( NixStyleFlags (..)
   , nixStyleOptions
+  , replaceBuilddirOption
   , configureOptionNames
   , excludedConfigureOptionNames
   , installOptionNames
@@ -26,9 +27,12 @@ import Distribution.Simple.Setup
   , TestFlags (testCommonFlags)
   , fromFlagOrDefault
   , installDirsOptions
+  , optionDistPref
   )
 import Distribution.Solver.Types.ConstraintSource (ConstraintSource (..))
+import Distribution.Utils.Path (makeSymbolicPath)
 
+import Distribution.Client.DistDirLayout (defaultDistDirectory)
 import Distribution.Client.ProjectFlags
   ( ProjectFlags (..)
   , defaultProjectFlags
@@ -68,8 +72,9 @@ nixStyleOptions commandOptions showOrParseArgs =
     configFlags
     set1
     -- See Note [v2 Hidden Flags]
-    ( selectOptions configureOptionNames isProgramOptionName $
-        configureOptions showOrParseArgs
+    ( replaceBuilddirOption configCommonFlags (\c flags -> flags{configCommonFlags = c}) showOrParseArgs
+        . selectOptions configureOptionNames isProgramOptionName
+        $ configureOptions showOrParseArgs
     )
     ++ liftOptions
       configExFlags
@@ -109,6 +114,25 @@ nixStyleOptions commandOptions showOrParseArgs =
 -- | Keep the options whose name is listed or satisfies the predicate.
 selectOptions :: [String] -> (String -> Bool) -> [OptionField a] -> [OptionField a]
 selectOptions names p = filter (\o -> optionName o `elem` names || p (optionName o))
+
+-- | Replace the @--builddir@ option, keeping its place in the list. Options
+-- taken from the commands of @Setup@ give the default of @Setup@ in the help
+-- of this option, which is not the default of nix-style commands.
+replaceBuilddirOption
+  :: (flags -> CommonSetupFlags)
+  -> (CommonSetupFlags -> flags -> flags)
+  -> ShowOrParseArgs
+  -> [OptionField flags]
+  -> [OptionField flags]
+replaceBuilddirOption getCommon setCommon showOrParseArgs =
+  map (\o -> if optionName o == optionName builddirOption then builddirOption else o)
+  where
+    builddirOption =
+      optionDistPref
+        (makeSymbolicPath defaultDistDirectory)
+        (setupDistPref . getCommon)
+        (\d flags -> setCommon (getCommon flags){setupDistPref = d} flags)
+        showOrParseArgs
 
 -- | Replace the description of the named option. The v1 commands describe
 -- some options in terms that do not fit the nix-style commands.

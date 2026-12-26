@@ -13,6 +13,7 @@ import Distribution.Client.Config
 import Distribution.Client.DistDirLayout
   ( DistDirLayout (..)
   , defaultDistDirLayout
+  , defaultDistDirectory
   )
 import Distribution.Client.Errors
 import Distribution.Client.ProjectConfig
@@ -137,6 +138,7 @@ cleanOptions showOrParseArgs =
       cleanVerbosity
       (\v flags -> flags{cleanVerbosity = v})
   , optionDistPref
+      (makeSymbolicPath defaultDistDirectory)
       cleanDistDir
       (\dd flags -> flags{cleanDistDir = dd})
       showOrParseArgs
