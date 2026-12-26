@@ -1740,7 +1740,12 @@ Haddock options
     :default: False
 
     Enables building of Haddock documentation.
-    Implied when calling ``cabal haddock``.
+
+    ``cabal haddock`` implies it, also for the dependencies of the packages it
+    documents, so that the links to them work. This has the lowest precedence:
+    ``documentation: False`` in the user-wide configuration file or in a
+    project file turns it off, and ``--enable-documentation`` on the command
+    line turns it on again.
 
     The command line variant of this flag is ``--enable-documentation``
     and ``--disable-documentation``.
