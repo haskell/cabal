@@ -27,9 +27,9 @@ import Distribution.Client.CmdErrorMessages
   , renderListCommaAnd
   , renderTargetProblem
   , renderTargetProblemMatchesMultiple
-  , renderTargetSelectorGiven
   , renderTargetProblemNoTargets
   , renderTargetSelector
+  , renderTargetSelectorGiven
   , showTargetSelector
   , targetSelectorFilter
   , targetSelectorPluralPkgs
