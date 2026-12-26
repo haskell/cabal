@@ -1,0 +1,8 @@
+cabal-version: 3.0
+name: pkg
+version: 1.0
+build-type: Simple
+
+library
+  build-depends: base
+  default-language: Haskell2010
