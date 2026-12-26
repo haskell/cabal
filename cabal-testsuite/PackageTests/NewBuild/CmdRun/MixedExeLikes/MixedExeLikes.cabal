@@ -1,0 +1,26 @@
+name: MixedExeLikes
+version: 1.0
+build-type: Simple
+cabal-version: >= 1.10
+
+executable hello
+    main-is: Hello.hs
+    build-depends: base
+    default-language: Haskell2010
+
+executable bye
+    main-is: Bye.hs
+    build-depends: base
+    default-language: Haskell2010
+
+test-suite hello-test
+    type: exitcode-stdio-1.0
+    main-is: Hello.hs
+    build-depends: base
+    default-language: Haskell2010
+
+benchmark hello-bench
+    type: exitcode-stdio-1.0
+    main-is: Hello.hs
+    build-depends: base
+    default-language: Haskell2010

@@ -1,0 +1,27 @@
+# cabal v2-run
+Resolving dependencies...
+Error: [Cabal-7070]
+The run command is for running a single executable at once. The target '' refers to the package MixedExeLikes-1.0 which includes 
+- executables: bye and hello
+- test-suites: hello-test
+- benchmarks: hello-bench
+
+You need to specify which component cabal should use. Try one of those:
+- cabal run MixedExeLikes:bye
+- cabal run MixedExeLikes:hello
+- cabal run MixedExeLikes:test:hello-test
+- cabal run MixedExeLikes:bench:hello-bench
+
+# cabal v2-run
+Error: [Cabal-7070]
+The run command is for running a single executable at once. The target 'MixedExeLikes' refers to the package MixedExeLikes-1.0 which includes 
+- executables: bye and hello
+- test-suites: hello-test
+- benchmarks: hello-bench
+
+You need to specify which component cabal should use. Try one of those:
+- cabal run MixedExeLikes:bye
+- cabal run MixedExeLikes:hello
+- cabal run MixedExeLikes:test:hello-test
+- cabal run MixedExeLikes:bench:hello-bench
+
