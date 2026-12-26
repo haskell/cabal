@@ -8,13 +8,13 @@ import Distribution.Compat.Prelude
 import Prelude ()
 
 import Distribution.Types.BuildInfo (BuildInfo)
+import Distribution.Types.ComponentNameOf (TestSuiteName)
 import Distribution.Types.TestSuite (TestSuite)
 import Distribution.Types.TestSuiteInterface (TestSuiteInterface)
-import Distribution.Types.UnqualComponentName (UnqualComponentName)
 
 import qualified Distribution.Types.TestSuite as T
 
-testName :: Lens' TestSuite UnqualComponentName
+testName :: Lens' TestSuite TestSuiteName
 testName f s = fmap (\x -> s{T.testName = x}) (f (T.testName s))
 {-# INLINE testName #-}
 
@@ -25,3 +25,6 @@ testInterface f s = fmap (\x -> s{T.testInterface = x}) (f (T.testInterface s))
 testBuildInfo :: Lens' TestSuite BuildInfo
 testBuildInfo f s = fmap (\x -> s{T.testBuildInfo = x}) (f (T.testBuildInfo s))
 {-# INLINE testBuildInfo #-}
+
+class HasTestSuites a where
+  traverseTestSuites :: Traversal' a TestSuite

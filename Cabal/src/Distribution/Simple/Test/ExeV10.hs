@@ -5,6 +5,8 @@ module Distribution.Simple.Test.ExeV10
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import qualified Distribution.PackageDescription as PD
 import Distribution.Simple.BuildPaths
 import Distribution.Simple.Compiler
@@ -32,7 +34,6 @@ import qualified Distribution.Types.LocalBuildInfo as LBI
   , localUnitId
   , testCoverage
   )
-import Distribution.Types.UnqualComponentName
 import Distribution.Verbosity
 
 import Distribution.Utils.Path
@@ -87,7 +88,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
   newPath <- programSearchPathAsPATHVar pathVar
   let opts =
         map
-          (testOption pkg_descr lbi suite)
+          (testOption (PD.packageHeader pkg_descr) lbi suite)
           (testOptions flags)
       tixFile = i $ tixFilePath distPref way testName'
 
@@ -191,14 +192,14 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
     when (null $ PD.allLibraries pkg_descr) $
       dieWithException verbosity TestCoverageSupport
 
-    markupPackage verbosity hpcMarkupInfo lbi distPref pkg_descr [suite]
+    markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) [suite]
 
   return suiteLog
   where
     i = interpretSymbolicPathLBI lbi -- See Note [Symbolic paths] in Distribution.Utils.Path
     commonFlags = testCommonFlags flags
 
-    testName' = unUnqualComponentName $ PD.testName suite
+    testName' = unComponentNameOf $ PD.testName suite
 
     distPref = fromFlag $ setupDistPref commonFlags
     verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity commonFlags)
@@ -217,13 +218,13 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
               , testResult = r
               }
        in TestSuiteLog
-            { testSuiteName = PD.testName suite
+            { testSuiteName = componentNameOfUnqual (PD.testName suite)
             , testLogs = l
             , logFile =
                 i testLogDir
                   </> testSuiteLogPath
                     (fromFlag $ testHumanLog flags)
-                    pkg_descr
+                    (PD.packageHeader pkg_descr)
                     lbi
                     testName'
                     l
@@ -232,7 +233,7 @@ runTest verbHandles pkg_descr lbi clbi hpcMarkupInfo flags suite = do
 -- TODO: This is abusing the notion of a 'PathTemplate'.  The result isn't
 -- necessarily a path.
 testOption
-  :: PD.PackageDescription
+  :: PD.PackageHeader
   -> LBI.LocalBuildInfo
   -> PD.TestSuite
   -> PathTemplate
@@ -246,4 +247,4 @@ testOption pkg_descr lbi suite template =
         (LBI.localUnitId lbi)
         (compilerInfo $ LBI.compiler lbi)
         (LBI.hostPlatform lbi)
-        ++ [(TestSuiteNameVar, toPathTemplate $ unUnqualComponentName $ PD.testName suite)]
+        ++ [(TestSuiteNameVar, toPathTemplate $ unComponentNameOf $ PD.testName suite)]

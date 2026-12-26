@@ -31,6 +31,7 @@ import Distribution.Types.PackageVersionConstraint
 import Distribution.Types.PkgconfigVersion
 import Distribution.Types.PkgconfigVersionRange
 import Distribution.Types.SourceRepo
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.UnqualComponentName
 import Distribution.Types.VersionRange.Internal
 import Distribution.Utils.NubList
@@ -226,6 +227,10 @@ instance Arbitrary Platform where
 instance Arbitrary UnqualComponentName where
     -- same rules as package names
     arbitrary = packageNameToUnqualComponentName <$> arbitrary
+
+instance Arbitrary (ComponentNameOf k) where
+    arbitrary = ComponentNameOf <$> arbitrary
+    shrink (ComponentNameOf n) = ComponentNameOf <$> shrink n
 
 instance Arbitrary LibraryName where
     arbitrary = oneof

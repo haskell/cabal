@@ -16,7 +16,7 @@ main = setupAndCabalTest $ do
     lbi <- getLocalBuildInfoM
     let gotBenchmark = head $ benchmarks (localPkgDescr lbi)
     assertEqual "benchmarkName"
-                (mkUnqualComponentName "dummy")
+                (mkComponentNameOf "dummy")
                 (benchmarkName gotBenchmark)
     assertEqual "benchmarkInterface"
                 (BenchmarkExeV10 (mkVersion [1,0])

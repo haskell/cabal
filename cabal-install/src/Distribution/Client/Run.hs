@@ -10,6 +10,8 @@ where
 import Distribution.Client.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import Distribution.Types.LocalBuildInfo (componentNameTargets')
 import Distribution.Types.TargetInfo (targetCLBI)
 
@@ -87,7 +89,7 @@ splitRunArgs verbosity lbi args =
       ([], _) -> Left "Couldn't find any enabled executables."
       ([exe], []) -> return (False, exe, [])
       ([exe], x : xs)
-        | x == unUnqualComponentName (exeName exe) -> return (True, exe, xs)
+        | x == unComponentNameOf (exeName exe) -> return (True, exe, xs)
         | otherwise -> return (False, exe, args)
       (_, []) ->
         Left $
@@ -95,7 +97,7 @@ splitRunArgs verbosity lbi args =
             ++ "You must pass the executable name as the first argument "
             ++ "to 'cabal run'."
       (_, x : xs) ->
-        case find (\exe -> unUnqualComponentName (exeName exe) == x) enabledExes of
+        case find (\exe -> unComponentNameOf (exeName exe) == x) enabledExes of
           Nothing -> Left $ "No executable named '" ++ x ++ "'."
           Just exe -> return (True, exe, xs)
       where
@@ -111,7 +113,7 @@ splitRunArgs verbosity lbi args =
           [ (name, "The executable '" ++ prettyShow name ++ "' is disabled.")
           | e <- executables pkg_descr
           , not . buildable . buildInfo $ e
-          , let name = exeName e
+          , let name = componentNameOfUnqual (exeName e)
           ]
             ++ [ ( name
                  , "There is a test-suite '"
@@ -120,7 +122,7 @@ splitRunArgs verbosity lbi args =
                     ++ " but the `run` command is only for executables."
                  )
                | t <- testSuites pkg_descr
-               , let name = testName t
+               , let name = componentNameOfUnqual (testName t)
                ]
             ++ [ ( name
                  , "There is a benchmark '"
@@ -129,7 +131,7 @@ splitRunArgs verbosity lbi args =
                     ++ " but the `run` command is only for executables."
                  )
                | b <- benchmarks pkg_descr
-               , let name = benchmarkName b
+               , let name = componentNameOfUnqual (benchmarkName b)
                ]
 
 -- | Run a given executable.

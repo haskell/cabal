@@ -116,7 +116,7 @@ sdist verbHandles pkg flags mkTmpDir pps = do
       setupMessage verbosity "Building source dist for" (packageId pkg')
       prepareTree verbosity mbWorkDir pkg' targetDir pps
       when snapshot $
-        overwriteSnapshotPackageDesc verbosity pkg' targetDir
+        overwriteSnapshotPackageDesc verbosity (packageHeader pkg') targetDir
 
     common = sDistCommonFlags flags
     verbosity = mkVerbosity verbHandles (fromFlag $ setupVerbosity common)
@@ -241,32 +241,32 @@ listPackageSources' verbosity rip mbWorkDir pkg_descr pps =
               rip verbosity $ UnsupportedBenchMark (show tp)
     , -- Data files.
       fmap concat
-        . for (dataFiles pkg_descr)
+        . for (dataFiles (packageHeader pkg_descr))
         $ \filename ->
           do
-            let srcDataDirRaw = dataDir pkg_descr
+            let srcDataDirRaw = dataDir (packageHeader pkg_descr)
                 srcDataFile :: SymbolicPath Pkg File
                 srcDataFile
                   | null (getSymbolicPath srcDataDirRaw) = sameDirectory </> filename
                   | otherwise = srcDataDirRaw </> filename
             fmap coerceSymbolicPath
-              <$> matchDirFileGlobWithDie verbosity rip (specVersion pkg_descr) mbWorkDir srcDataFile
+              <$> matchDirFileGlobWithDie verbosity rip (specVersion (packageHeader pkg_descr)) mbWorkDir srcDataFile
     , -- Extra source files.
-      fmap concat . for (extraSrcFiles pkg_descr) $ \fpath ->
+      fmap concat . for (extraSrcFiles (packageHeader pkg_descr)) $ \fpath ->
         fmap relativeSymbolicPath
-          <$> matchDirFileGlobWithDie verbosity rip (specVersion pkg_descr) mbWorkDir fpath
+          <$> matchDirFileGlobWithDie verbosity rip (specVersion (packageHeader pkg_descr)) mbWorkDir fpath
     , -- Extra doc files.
       fmap concat
-        . for (extraDocFiles pkg_descr)
+        . for (extraDocFiles (packageHeader pkg_descr))
         $ \filename ->
           fmap (coerceSymbolicPath . relativeSymbolicPath)
-            <$> matchDirFileGlobWithDie verbosity rip (specVersion pkg_descr) mbWorkDir filename
+            <$> matchDirFileGlobWithDie verbosity rip (specVersion (packageHeader pkg_descr)) mbWorkDir filename
     , -- Extra files.
-      fmap concat . for (extraFiles pkg_descr) $ \fpath ->
+      fmap concat . for (extraFiles (packageHeader pkg_descr)) $ \fpath ->
         fmap relativeSymbolicPath
-          <$> matchDirFileGlobWithDie verbosity rip (specVersion pkg_descr) mbWorkDir fpath
+          <$> matchDirFileGlobWithDie verbosity rip (specVersion (packageHeader pkg_descr)) mbWorkDir fpath
     , -- License file(s).
-      return (map (relativeSymbolicPath . coerceSymbolicPath) $ licenseFiles pkg_descr)
+      return (map (relativeSymbolicPath . coerceSymbolicPath) $ licenseFiles (packageHeader pkg_descr))
     , -- Install-include files, without autogen-include files
       fmap concat
         . withAllLib
@@ -424,8 +424,8 @@ filterAutogenModules pkg_descr0 =
       bi
         { otherModules = filter (filterFunction bi) (otherModules bi)
         }
-    pathsModule = autogenPathsModuleName pkg_descr0
-    packageInfoModule = autogenPackageInfoModuleName pkg_descr0
+    pathsModule = autogenPathsModuleName (packageHeader pkg_descr0)
+    packageInfoModule = autogenPackageInfoModuleName (packageHeader pkg_descr0)
     filterFunction bi mn =
       mn /= pathsModule
         && mn /= packageInfoModule
@@ -448,12 +448,12 @@ prepareSnapshotTree
   -> IO ()
 prepareSnapshotTree verbosity mbWorkDir pkg targetDir pps = do
   prepareTree verbosity mbWorkDir pkg targetDir pps
-  overwriteSnapshotPackageDesc verbosity pkg targetDir
+  overwriteSnapshotPackageDesc verbosity (packageHeader pkg) targetDir
 
 overwriteSnapshotPackageDesc
   :: Verbosity
   -- ^ verbosity
-  -> PackageDescription
+  -> PackageHeader
   -- ^ info from the cabal file
   -> FilePath
   -- ^ source tree
@@ -479,7 +479,10 @@ overwriteSnapshotPackageDesc verbosity pkg targetDir = do
 snapshotPackage :: UTCTime -> PackageDescription -> PackageDescription
 snapshotPackage date pkg =
   pkg
-    { package = pkgid{pkgVersion = snapshotVersion date (pkgVersion pkgid)}
+    { packageHeader =
+        (packageHeader pkg)
+          { package = pkgid{pkgVersion = snapshotVersion date (pkgVersion pkgid)}
+          }
     }
   where
     pkgid = packageId pkg

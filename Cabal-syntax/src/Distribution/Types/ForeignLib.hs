@@ -22,6 +22,7 @@ import Distribution.Parsec
 import Distribution.Pretty
 import Distribution.System
 import Distribution.Types.BuildInfo
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.ForeignLibOption
 import Distribution.Types.ForeignLibType
 import Distribution.Types.UnqualComponentName
@@ -38,7 +39,7 @@ import qualified Distribution.Types.BuildInfo.Lens as L
 -- | A foreign library stanza is like a library stanza, except that
 -- the built code is intended for consumption by a non-Haskell client.
 data ForeignLib = ForeignLib
-  { foreignLibName :: UnqualComponentName
+  { foreignLibName :: ForeignLibName
   -- ^ Name of the foreign library
   , foreignLibType :: ForeignLibType
   -- ^ What kind of foreign library is this (static or dynamic).

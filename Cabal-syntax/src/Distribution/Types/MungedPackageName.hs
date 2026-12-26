@@ -9,9 +9,9 @@ import Prelude ()
 
 import Distribution.Parsec
 import Distribution.Pretty
+import Distribution.Types.ComponentNameOf
 import Distribution.Types.LibraryName
 import Distribution.Types.PackageName
-import Distribution.Types.UnqualComponentName
 
 import qualified Distribution.Compat.CharParsing as P
 import qualified Text.PrettyPrint as Disp
@@ -80,7 +80,7 @@ instance Pretty MungedPackageName where
 -- Just (MungedPackageName (PackageName "servant") LMainLibName)
 --
 -- >>> simpleParsec "z-servant-z-lackey" :: Maybe MungedPackageName
--- Just (MungedPackageName (PackageName "servant") (LSubLibName (UnqualComponentName "lackey")))
+-- Just (MungedPackageName (PackageName "servant") (LSubLibName (ComponentNameOf (UnqualComponentName "lackey"))))
 --
 -- >>> simpleParsec "z-servant-zz" :: Maybe MungedPackageName
 -- Just (MungedPackageName (PackageName "z-servant-zz") LMainLibName)
@@ -94,7 +94,7 @@ instance Parsec MungedPackageName where
 -- | Intended for internal use only
 --
 -- >>> decodeCompatPackageName "z-servant-z-lackey"
--- MungedPackageName (PackageName "servant") (LSubLibName (UnqualComponentName "lackey"))
+-- MungedPackageName (PackageName "servant") (LSubLibName (ComponentNameOf (UnqualComponentName "lackey")))
 decodeCompatPackageName :: PackageName -> MungedPackageName
 decodeCompatPackageName = decodeCompatPackageName' . unPackageName
 
@@ -113,7 +113,7 @@ decodeCompatPackageName' m =
   case m of
     'z' : '-' : rest
       | Right [pn, cn] <- explicitEitherParsec parseZDashCode rest ->
-          MungedPackageName (mkPackageName pn) (LSubLibName (mkUnqualComponentName cn))
+          MungedPackageName (mkPackageName pn) (LSubLibName (mkComponentNameOf cn))
     s -> MungedPackageName (mkPackageName s) LMainLibName
 
 encodeCompatPackageName' :: MungedPackageName -> String
@@ -122,7 +122,7 @@ encodeCompatPackageName' (MungedPackageName pn (LSubLibName uqn)) =
   "z-"
     ++ zdashcode (unPackageName pn)
     ++ "-z-"
-    ++ zdashcode (unUnqualComponentName uqn)
+    ++ zdashcode (unComponentNameOf uqn)
 
 zdashcode :: String -> String
 zdashcode s = go s (Nothing :: Maybe Int) []

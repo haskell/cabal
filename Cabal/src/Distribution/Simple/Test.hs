@@ -20,6 +20,8 @@ module Distribution.Simple.Test
 import Distribution.Compat.Prelude
 import Prelude ()
 
+import Distribution.Types.ComponentNameOf
+
 import qualified Distribution.PackageDescription as PD
 import Distribution.Pretty
 import Distribution.Simple.Build (addInternalBuildTools)
@@ -35,7 +37,6 @@ import Distribution.Simple.UserHooks
 import Distribution.Simple.Utils
 import Distribution.TestSuite
 import qualified Distribution.Types.LocalBuildInfo as LBI
-import Distribution.Types.UnqualComponentName
 import Distribution.Utils.Path
 import Distribution.Verbosity
 
@@ -106,10 +107,10 @@ test args verbHandles pkg_descr lbi0 flags = do
           _ ->
             return
               TestSuiteLog
-                { testSuiteName = PD.testName suite
+                { testSuiteName = componentNameOfUnqual (PD.testName suite)
                 , testLogs =
                     TestLog
-                      { testName = unUnqualComponentName $ PD.testName suite
+                      { testName = unComponentNameOf $ PD.testName suite
                       , testOptionsReturned = []
                       , testResult =
                           Error $
@@ -132,7 +133,7 @@ test args verbHandles pkg_descr lbi0 flags = do
       let testMap = zip enabledNames enabledTests
           enabledNames = map (PD.testName . fst) enabledTests
           allNames = map PD.testName pkgTests
-          tCompName = mkUnqualComponentName tName
+          tCompName = mkComponentNameOf tName
        in case lookup tCompName testMap of
             Just t -> return (t, Nothing)
             _
@@ -173,22 +174,22 @@ test args verbHandles pkg_descr lbi0 flags = do
   let totalSuites = length testsToRun
   notice verbosity $ "Running " ++ show totalSuites ++ " test suites..."
   suites <- traverse (doTest hpcMarkupInfo) testsToRun
-  let packageLog = (localPackageLog pkg_descr lbi){testSuites = suites}
+  let packageLog = (localPackageLog (PD.packageHeader pkg_descr) lbi){testSuites = suites}
       packageLogFile =
         i testLogDir
-          </> packageLogPath machineTemplate pkg_descr lbi
+          </> packageLogPath machineTemplate (PD.packageHeader pkg_descr) lbi
   allOk <- summarizePackage verbosity packageLog
   writeFile packageLogFile $ show packageLog
 
   when (LBI.testCoverage lbi) $
-    markupPackage verbosity hpcMarkupInfo lbi distPref pkg_descr $
+    markupPackage verbosity hpcMarkupInfo lbi distPref (PD.packageHeader pkg_descr) $
       map (fst . fst) testsToRun
 
   unless allOk exitFailure
 
 packageLogPath
   :: PathTemplate
-  -> PD.PackageDescription
+  -> PD.PackageHeader
   -> LBI.LocalBuildInfo
   -> FilePath
 packageLogPath template pkg_descr lbi =

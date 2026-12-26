@@ -921,7 +921,7 @@ parsecPromisedComponent = do
     _ <- P.char ':'
     ucn <- parsec
     return $
-      if unUnqualComponentName ucn == unPackageName (pkgName pn)
+      if unComponentNameOf ucn == unPackageName (pkgName pn)
         then LMainLibName
         else LSubLibName ucn
   _ <- P.char '='
@@ -943,7 +943,7 @@ parsecGivenComponent = do
     _ <- P.char ':'
     ucn <- parsec
     return $
-      if unUnqualComponentName ucn == unPackageName pn
+      if unComponentNameOf ucn == unPackageName pn
         then LMainLibName
         else LSubLibName ucn
   _ <- P.char '='

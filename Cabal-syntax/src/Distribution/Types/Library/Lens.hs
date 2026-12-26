@@ -43,3 +43,6 @@ libVisibility f s = fmap (\x -> s{T.libVisibility = x}) (f (T.libVisibility s))
 libBuildInfo :: Lens' Library BuildInfo
 libBuildInfo f s = fmap (\x -> s{T.libBuildInfo = x}) (f (T.libBuildInfo s))
 {-# INLINE libBuildInfo #-}
+
+class HasLibraries a where
+  traverseLibraries :: Traversal' a Library
