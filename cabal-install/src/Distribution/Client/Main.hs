@@ -14,7 +14,7 @@
 -- Entry point to the default cabal-install front-end.
 --
 -- @since 3.10.0.0
-module Distribution.Client.Main (main) where
+module Distribution.Client.Main (main, v2Commands) where
 
 import Distribution.Client.Setup
   ( ActAsSetupFlags (..)
@@ -182,6 +182,11 @@ import Distribution.PackageDescription
   , buildable
   )
 
+import Distribution.Client.Cmd.UI
+  ( SomeCommand (..)
+  , commandParserByName
+  , parseCommands
+  )
 import Distribution.Client.Errors
 import Distribution.Compat.ResponseFile
 import Distribution.PackageDescription.PrettyPrint
@@ -337,15 +342,21 @@ warnIfAssertionsAreEnabled =
     assertionsEnabledMsg =
       "Warning: this is a debug build of cabal-install with assertions enabled."
 
+-- | Every command, under each of its names, that "Distribution.Simple.Command"
+-- dispatches on. The commands also parsed with optparse-applicative are
+-- registered here too, for their help and for @--list-options@.
+newtype CommandRegistry = CommandRegistry {registeredCommands :: [Command Action]}
+
 -- | Core worker, similar to 'defaultMainHelper' in Cabal/Distribution.Simple
 --
--- With an exception-handler @topHandler@, mainWorker calls commandsRun
--- to parse arguments, then pattern-matches the CommandParse data
--- into IO actions for execution.
+-- With an exception-handler @topHandler@, mainWorker parses the arguments,
+-- with optparse-applicative for the commands that support it and with
+-- 'commandsRunWithFallback' for the others, then pattern-matches the
+-- CommandParse data into IO actions for execution.
 mainWorker :: [String] -> IO ()
 mainWorker args = do
   topHandler (isUserException (Proxy @(VerboseException CabalInstallException))) $ do
-    command <- commandsRunWithFallback (globalCommand commands) commands delegateToExternal args
+    command <- commandsParse args
     case command of
       CommandHelp help -> printGlobalHelp help
       CommandList opts -> printOptionsList opts
@@ -377,6 +388,21 @@ mainWorker args = do
             warnIfAssertionsAreEnabled
             action globalFlags
   where
+    -- Parse the command line with optparse-applicative for the commands that
+    -- support it, falling back to the command registry for the others.
+    commandsParse :: [String] -> IO (CommandParse (GlobalFlags, CommandParse Action))
+    commandsParse argv =
+      case parseCommands globalCmd commandParsers argv of
+        Just parsed -> pure parsed
+        Nothing -> commandsRunWithFallback globalCmd (registeredCommands commandRegistry) delegateToExternal argv
+
+    -- The parsers tried before the command registry that
+    -- "Distribution.Simple.Command" dispatches on.
+    commandParsers =
+      [commandParserByName command action | SomeCommand command action <- v2Commands]
+
+    globalCmd = globalCommand (registeredCommands commandRegistry)
+
     delegateToExternal
       :: [Command Action]
       -> String
@@ -455,7 +481,7 @@ mainWorker args = do
           | cabalGitInfo == cabalInstallGitInfo = "(in-tree)"
           | otherwise = cabalGitInfo
 
-    commands = map commandFromSpec commandSpecs
+    commandRegistry = CommandRegistry (map commandFromSpec commandSpecs)
     commandSpecs =
       [ regularCmd listCommand listAction
       , regularCmd infoCommand infoAction
@@ -475,25 +501,7 @@ mainWorker args = do
       , regularCmd CmdListBin.listbinCommand CmdListBin.listbinAction
       ]
         ++ concat
-          [ newCmd CmdConfigure.configureCommand CmdConfigure.configureAction
-          , newCmd CmdUpdate.updateCommand CmdUpdate.updateAction
-          , newCmd CmdBuild.buildCommand CmdBuild.buildAction
-          , newCmd CmdRepl.replCommand CmdRepl.replAction
-          , newCmd CmdFreeze.freezeCommand CmdFreeze.freezeAction
-          , newCmd CmdHaddock.haddockCommand CmdHaddock.haddockAction
-          , newCmd
-              CmdHaddockProject.haddockProjectCommand
-              CmdHaddockProject.haddockProjectAction
-          , newCmd CmdInstall.installCommand CmdInstall.installAction
-          , newCmd CmdRun.runCommand CmdRun.runAction
-          , newCmd CmdTest.testCommand CmdTest.testAction
-          , newCmd CmdBench.benchCommand CmdBench.benchAction
-          , newCmd CmdExec.execCommand CmdExec.execAction
-          , newCmd CmdClean.cleanCommand CmdClean.cleanAction
-          , newCmd CmdSdist.sdistCommand CmdSdist.sdistAction
-          , newCmd CmdTarget.targetCommand CmdTarget.targetAction
-          , newCmd CmdGenBounds.genBoundsCommand CmdGenBounds.genBoundsAction
-          , newCmd CmdOutdated.outdatedCommand CmdOutdated.outdatedAction
+          [ concat [newCmd command action | SomeCommand command action <- v2Commands]
           , legacyCmd configureExCommand configureAction
           , legacyCmd genBoundsCommand genBoundsAction
           , legacyCmd buildCommand buildAction
@@ -511,6 +519,29 @@ mainWorker args = do
           ]
 
 type Action = GlobalFlags -> IO ()
+
+-- | The v2 commands. Each is in the command registry under its bare, @new-@
+-- and @v2-@ names, and its command line is parsed with @optparse-applicative@.
+v2Commands :: [SomeCommand Action]
+v2Commands =
+  [ SomeCommand CmdConfigure.configureCommand CmdConfigure.configureAction
+  , SomeCommand CmdUpdate.updateCommand CmdUpdate.updateAction
+  , SomeCommand CmdBuild.buildCommand CmdBuild.buildAction
+  , SomeCommand CmdRepl.replCommand CmdRepl.replAction
+  , SomeCommand CmdFreeze.freezeCommand CmdFreeze.freezeAction
+  , SomeCommand CmdHaddock.haddockCommand CmdHaddock.haddockAction
+  , SomeCommand CmdHaddockProject.haddockProjectCommand CmdHaddockProject.haddockProjectAction
+  , SomeCommand CmdInstall.installCommand CmdInstall.installAction
+  , SomeCommand CmdRun.runCommand CmdRun.runAction
+  , SomeCommand CmdTest.testCommand CmdTest.testAction
+  , SomeCommand CmdBench.benchCommand CmdBench.benchAction
+  , SomeCommand CmdExec.execCommand CmdExec.execAction
+  , SomeCommand CmdClean.cleanCommand CmdClean.cleanAction
+  , SomeCommand CmdSdist.sdistCommand CmdSdist.sdistAction
+  , SomeCommand CmdTarget.targetCommand CmdTarget.targetAction
+  , SomeCommand CmdGenBounds.genBoundsCommand CmdGenBounds.genBoundsAction
+  , SomeCommand CmdOutdated.outdatedCommand CmdOutdated.outdatedAction
+  ]
 
 -- Duplicated in Distribution.Client.CmdLegacy. Any changes must be
 -- reflected there, as well.
