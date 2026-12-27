@@ -240,26 +240,29 @@ cabal-install-test-accept:
 # API diff (packdiff)
 ##############################################################################
 
-# https://github.com/composewell/packdiff; the "Check API" CI job
-# (.github/workflows/check-api.yml) gets the commit from `make packdiff-commit`.
-# packdiff is not on Hackage yet, so it is installed from the pinned commit.
-PACKDIFF_COMMIT ?= 54e786de55f091cdd3b912bd72ccc0e5e252aa77
-PACKDIFF_URL := https://github.com/composewell/packdiff/archive/$(PACKDIFF_COMMIT).tar.gz
+# https://github.com/composewell/packdiff
+# Bump the version and the checksum of the Linux binary together.
+PACKDIFF_VERSION := 0.1.0
+PACKDIFF_SHA256 := 82a4deed88b9a573287a5db35d479f1d360c219675cde2b5684cae2bfaf4447b
+PACKDIFF_URL := https://github.com/composewell/packdiff
 
 API_PACKAGES := Cabal-syntax Cabal cabal-install cabal-install-solver Cabal-hooks
 API_BASE ?= origin/master
 
-.PHONY: packdiff-commit
-packdiff-commit: ## Print the pinned commit of packdiff.
-	@echo $(PACKDIFF_COMMIT)
-
 .PHONY: api-install
 api-install: ## Install the packdiff tool used for API diffing.
 	rm -rf "$${TMPDIR:-/tmp}/packdiff-install"
-	mkdir -p "$${TMPDIR:-/tmp}/packdiff-install"
-	curl -sSL $(PACKDIFF_URL) | tar -xz -C "$${TMPDIR:-/tmp}/packdiff-install"
-	cd "$${TMPDIR:-/tmp}/packdiff-install/packdiff-$(PACKDIFF_COMMIT)" && \
+	mkdir -p "$${TMPDIR:-/tmp}/packdiff-install" "$(HOME)/.local/bin"
+ifeq ($(shell uname -sm), Linux x86_64)
+	cd "$${TMPDIR:-/tmp}/packdiff-install" && \
+		curl -sSfLO $(PACKDIFF_URL)/releases/download/v$(PACKDIFF_VERSION)/packdiff-linux-x86_64.tar.gz && \
+		echo "$(PACKDIFF_SHA256)  packdiff-linux-x86_64.tar.gz" | sha256sum -c && \
+		tar -xzf packdiff-linux-x86_64.tar.gz -C "$(HOME)/.local/bin" packdiff
+else
+	curl -sSfL $(PACKDIFF_URL)/archive/refs/tags/v$(PACKDIFF_VERSION).tar.gz | tar -xz -C "$${TMPDIR:-/tmp}/packdiff-install"
+	cd "$${TMPDIR:-/tmp}/packdiff-install/packdiff-$(PACKDIFF_VERSION)" && \
 		cabal install exe:packdiff --install-method=copy --installdir=$(HOME)/.local/bin --overwrite-policy=always
+endif
 
 .PHONY: api-diff
 api-diff: ## API diff of PKG (default: all library packages) between API_BASE (default: origin/master) and HEAD.

@@ -14,7 +14,6 @@ on:
       - 'release-notes/**'
   push:
     branches:
-      - master
       - '3.*'
     paths-ignore:
       - 'doc/**'
@@ -33,42 +32,8 @@ env:
   GHC_VERSION: "9.10.3"
 
 jobs:
-  packdiff:
-    name: Build packdiff
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    outputs:
-      key: ${{ steps.key.outputs.key }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - id: key
-        run: |
-          commit="$(make -s packdiff-commit)" || exit 1
-          echo "key=packdiff-$RUNNER_OS-$commit" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/cache@v6
-        id: cache
-        with:
-          path: ~/.local/bin/packdiff
-          key: ${{ steps.key.outputs.key }}
-
-      - uses: haskell-actions/setup@v2
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          ghc-version: ${{ env.GHC_VERSION }}
-          cabal-version: latest
-
-      - name: Install packdiff
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: make api-install
-
   check-api:
     name: API diff ${{ matrix.package }}
-    needs: packdiff
-    # On master there is nothing to diff against; master runs only to fill
-    # the packdiff cache for PR and release-branch runs.
-    if: github.event_name != 'push' || github.ref != 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -97,14 +62,7 @@ jobs:
       - name: "Work around git problem https://bugs.launchpad.net/ubuntu/+source/git/+bug/1993586 (cabal PR #8546)"
         run: git config --global protocol.file.allow always
 
-      - uses: actions/cache/restore@v6
-        id: packdiff-cache
-        with:
-          path: ~/.local/bin/packdiff
-          key: ${{ needs.packdiff.outputs.key }}
-
       - name: Install packdiff
-        if: steps.packdiff-cache.outputs.cache-hit != 'true'
         run: make api-install
 
       - name: Run packdiff

@@ -194,7 +194,7 @@ passes, while still showing the diff in the summary.
 To run the same diff locally:
 
 ```console
-$ make api-install                               # once; installs packdiff from the pinned commit
+$ make api-install                               # once; installs the pinned version of packdiff
 $ make api-diff                                  # all library packages, against origin/master
 $ make api-diff PKG=Cabal-syntax API_BASE=3.14   # one package, against a branch/tag
 ```
