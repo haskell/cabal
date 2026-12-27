@@ -314,7 +314,7 @@ parseProjectSkeleton cacheDir httpTransport verbosity projectDir source (Project
         let condNode =
               (\c pcs e -> CondNode mempty [CondBranch c pcs e])
                 <$>
-                -- we rewrap as as a section so the readFields lexer of the conditional parser doesn't get confused
+                -- we rewrap as a section so the readFields lexer of the conditional parser doesn't get confused
                 ( let s = "if(" <> p <> ")"
                    in projectParse (Just s) normSource (adaptParseError l (parseConditionConfVarFromClause $ BS.pack s))
                 )
