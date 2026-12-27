@@ -1,0 +1,10 @@
+cabal-version: 3.0
+name: app
+version: 0.1.0.0
+build-type: Simple
+
+library
+  exposed-modules: App
+  hs-source-dirs: src
+  build-depends: base, dep
+  default-language: Haskell2010

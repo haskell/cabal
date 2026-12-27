@@ -276,6 +276,30 @@ There is no command line variant of this stanza.
         tag: e76fdc753e660dfa615af6c8b6a2ad9ddf6afe70
         post-checkout-command: autoreconf -i
 
+.. _source-repository-package-forks:
+
+A package from a source repository takes the place of the package of the same
+name from Hackage in the whole build plan, so this is also the way to build
+with a fork of a package. For instance, MicroHs cannot compile ``random``
+from Hackage, and has a fork of it that it can, ``random-mhs``. ``cabal`` does
+not replace a package by its fork on its own. A project that builds with
+``mhs`` names the fork, and gives it the name of the original with a
+``post-checkout-command``, since packages are matched by name:
+
+.. code-block:: cabal
+
+    if impl(mhs)
+      source-repository-package
+        type: git
+        location: https://github.com/augustss/random-mhs
+        tag: 783e2720de3f94b60deb0b7701bb7f493bb77202
+        post-checkout-command: sh -c "sed 's/^name:.*/name: random/' random-mhs.cabal > random.cabal && rm random-mhs.cabal"
+
+The bounds that other packages put on ``random`` then apply to the version of
+the fork, and a build of the same project with GHC still takes ``random`` from
+Hackage. The command needs ``sh`` and ``sed``: on Windows, run ``cabal`` from
+a shell that provides them, such as that of MSYS2 or of Git.
+
 .. _source-repository-package-fields:
 
 The :ref:`VCS fields<vcs-fields>` of ``source-repository-package`` are:
@@ -1194,6 +1218,13 @@ feature was added.
 
     It's not possible to set :cfg-field:`compiler` on a
     per-package basis.
+
+    With ``mhs``, ``cabal`` builds every package with the dependencies that
+    the package declares. The packages that MicroHs cannot compile have to be
+    taken from their forks, see :ref:`building with a fork of a
+    package<source-repository-package-forks>`. Packages that import modules
+    which are part of ``base`` in GHC, such as ``GHC.Stack`` or ``GHC.Exts``,
+    need a MicroHs newer than 0.18.5.0, where they are part of ``base`` too.
 
 .. cfg-field:: tests: boolean
                --enable-tests

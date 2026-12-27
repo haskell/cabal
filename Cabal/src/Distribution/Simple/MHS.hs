@@ -122,6 +122,23 @@ package file, at the version of mhs, which packages from Hackage do not
 accept, so Cabal warns about it.
 -}
 
+{- Note [MicroHs packages are not rewritten]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+MicroCabal rewrites the dependencies of the packages it builds with mhs: it
+replaces random, which mhs cannot compile, by a fork that it can, random-mhs.
+
+Cabal does not: which packages a package is built with is for the package and
+the project to say, where one can read it. A project that needs a fork names
+it as a source-repository-package, under the name of the original; see the
+user guide on source-repository-package.
+
+Up to mhs 0.18.5.0 there is more to rewrite. Modules that are part of base in
+GHC, such as GHC.Stack and GHC.Exts, are in a package of their own there,
+ghc-compat, which MicroCabal adds to every package: with Cabal, a package that
+imports them has to depend on it under @impl(mhs)@. And before 0.18.5.0, array
+is a fork as well, array-mhs.
+-}
+
 {- Note [MicroHs C files of libraries]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 mhs compiles no C when it builds a library: the C sources of a library are
