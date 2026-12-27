@@ -179,6 +179,9 @@ import Distribution.System
   , Platform
   , buildOS
   )
+import Distribution.Types.ComponentName
+  ( showComponentName
+  )
 import Distribution.Types.InstalledPackageInfo
   ( InstalledPackageInfo (..)
   )
@@ -1332,7 +1335,29 @@ selectComponentTarget
 selectComponentTarget = selectComponentTargetBasic
 
 reportBuildTargetProblems :: Verbosity -> [TargetProblem'] -> IO a
-reportBuildTargetProblems verbosity problems = reportTargetProblems verbosity "build" problems
+reportBuildTargetProblems verbosity =
+  dieWithException verbosity . CmdErrorMessages . map renderInstallTargetProblem
+
+-- | @install@ disables test suites and benchmarks itself (see
+-- 'disableTestsBenchsByDefault'), so don't report them as disabled by the
+-- user's configuration.
+renderInstallTargetProblem :: TargetProblem' -> String
+renderInstallTargetProblem = \case
+  TargetOptionalStanzaDisabledByUser _ cname _ ->
+    cannotInstall ("the " ++ showComponentName cname) [componentKind cname]
+  TargetProblemNoneEnabled targetSelector targets
+    | all ((== TargetDisabledByUser) . availableTargetStatus) targets ->
+        cannotInstall
+          (renderTargetSelector targetSelector)
+          (map (componentKind . availableTargetComponentName) targets)
+  problem -> renderTargetProblem "build" absurd problem
+  where
+    cannotInstall target kinds =
+      "Cannot install "
+        ++ target
+        ++ " because 'cabal install' does not install "
+        ++ intercalate " or " (map (renderComponentKind Plural) (ordNub kinds))
+        ++ "."
 
 reportCannotPruneDependencies :: Verbosity -> CannotPruneDependencies -> IO a
 reportCannotPruneDependencies verbosity =

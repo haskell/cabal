@@ -1,0 +1,25 @@
+# cabal v2-install
+Error: [Cabal-7127]
+Cannot install the test suite 't' because 'cabal install' does not install test suites.
+# cabal v2-install
+Error: [Cabal-7127]
+Cannot install the benchmark 'b' because 'cabal install' does not install benchmarks.
+# cabal v2-install
+Error: [Cabal-7127]
+Cannot install the test suites in the package fx-0.1.0.0 because 'cabal install' does not install test suites.
+# cabal v2-install
+Error: [Cabal-7127]
+Cannot install all the benchmarks in the project because 'cabal install' does not install benchmarks.
+# cabal v2-install
+Error: [Cabal-7127]
+Cannot install the test suite 't' because 'cabal install' does not install test suites.
+# cabal v2-install
+Error: [Cabal-7146]
+--enable-tests was specified, but 'cabal install' does not install test suites
+# cabal v2-install
+Error: [Cabal-7147]
+--enable-benchmarks was specified, but 'cabal install' does not install benchmarks
+# cabal v2-build
+Resolving dependencies...
+Error: [Cabal-7127]
+Cannot build the test suite 't' because building test suites has been explicitly disabled in the configuration. You can adjust this configuration in the cabal.project{.local} file either for all packages in the project or on a per-package basis. Note that if you do not explicitly disable test suites then the solver will merely try to make a plan with them available, so you may wish to explicitly enable them which will require the solver to find a plan with them available or to fail with an explanation.
