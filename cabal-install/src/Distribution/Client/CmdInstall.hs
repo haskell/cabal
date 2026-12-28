@@ -1100,7 +1100,14 @@ installCheckUnitExes
     symlinkables :: [Bool] <- traverse (symlinkableBinary . symlink overwritePolicy installExe unit) exes
     case installCheck of
       InstallCheckOnly -> traverse_ warnAbout (zip symlinkables exes)
-      InstallCheckInstall ->
+      InstallCheckInstall -> do
+        missingExes <-
+          filterM
+            (\exe -> not <$> doesFileExist (mkSourceBinDir unit </> mkExeName exe))
+            exes
+        unless (null missingExes) $
+          dieWithException verbosity $
+            InstallExeMissingInStore (mkSourceBinDir unit) (map prettyShow missingExes)
         if and symlinkables
           then traverse_ installAndWarn exes
           else traverse_ warnAbout (zip symlinkables exes)

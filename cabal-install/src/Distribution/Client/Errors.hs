@@ -186,6 +186,7 @@ data CabalInstallException
   | CabalFileParseFailure CabalFileParseError
   | ProjectConfigParseFailure ProjectConfigParseError
   | ProjectConfigNoPackages FilePath
+  | InstallExeMissingInStore FilePath [String]
   deriving (Show)
 
 exceptionCodeCabalInstall :: CabalInstallException -> Int
@@ -343,6 +344,7 @@ exceptionCodeCabalInstall e = case e of
   CabalFileParseFailure{} -> 7166
   ProjectConfigParseFailure{} -> 7167
   ProjectConfigNoPackages{} -> 7168
+  InstallExeMissingInStore{} -> 7169
 
 exceptionMessageCabalInstall :: CabalInstallException -> String
 exceptionMessageCabalInstall e = case e of
@@ -883,6 +885,17 @@ exceptionMessageCabalInstall e = case e of
       , configPath
       , "' requires at least one of the fields 'packages' "
       , "or 'optional-packages', but neither was specified."
+      ]
+  InstallExeMissingInStore binDir exes ->
+    concat
+      [ "The executable(s) "
+      , intercalate ", " (map show exes)
+      , " are missing from the install store directory '"
+      , binDir
+      , "'. The store unit was previously installed without building them, "
+      , "so it is considered up to date and they cannot be linked. "
+      , "Remove the stale store unit and reinstall the package to build "
+      , "all of its executables."
       ]
 
 instance Exception (VerboseException CabalInstallException) where
