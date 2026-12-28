@@ -254,7 +254,7 @@ buildTree idx (IndependentGoals ind) igs =
           , rdeps = M.fromList (L.map (, []) qpns)
           , open  = L.map topLevelGoal qpns
           , next  = Goals
-          , qualifyOptions = defaultQualifyOptions idx
+          , qualifyOptions = defaultQualifyOptions
           }
       , linkingState = M.empty
       }

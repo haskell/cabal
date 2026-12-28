@@ -126,7 +126,7 @@ validateLinking index = (`runReader` initVS) . go
       , vsLinks   = M.empty
       , vsFlags   = M.empty
       , vsStanzas = M.empty
-      , vsQualifyOptions = defaultQualifyOptions index
+      , vsQualifyOptions = defaultQualifyOptions
       , vsSaved   = M.empty
       }
 
