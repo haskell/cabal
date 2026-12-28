@@ -21,6 +21,7 @@ module Distribution.Solver.Modular.Dependency (
   , showDependencyReason
   , flattenFlaggedDeps
   , QualifyOptions(..)
+  , defaultQualifyOptions
   , qualifyDeps
   , unqualifyDeps
     -- * Reverse dependency map
@@ -155,13 +156,15 @@ showDependencyReason (DependencyReason qpn flags stanzas) =
 --
 -- See also 'defaultQualifyOptions'
 data QualifyOptions = QO {
-    -- | Do we have a version of base relying on another version of base?
-    qoBaseShim :: Bool
-
-    -- Should dependencies of the setup script be treated as independent?
-  , qoSetupIndependent :: Bool
+    -- | Should dependencies of the setup script be treated as independent?
+    qoSetupIndependent :: Bool
   }
   deriving Show
+
+defaultQualifyOptions :: QualifyOptions
+defaultQualifyOptions = QO {
+      qoSetupIndependent = True
+    }
 
 -- | Apply built-in rules for package qualifiers
 --
@@ -174,7 +177,7 @@ data QualifyOptions = QO {
 -- NOTE: It's the _dependencies_ of a package that may or may not be independent
 -- from the package itself. Package flag choices must of course be consistent.
 qualifyDeps :: QualifyOptions -> QPN -> FlaggedDeps PN -> FlaggedDeps QPN
-qualifyDeps QO{..} (Q pp@(PackagePath ns q) pn) = go
+qualifyDeps QO{..} (Q pp@(PackagePath ns _) pn) = go
   where
     go :: FlaggedDeps PN -> FlaggedDeps QPN
     go = map go1
@@ -201,28 +204,16 @@ qualifyDeps QO{..} (Q pp@(PackagePath ns q) pn) = go
     goD (Pkg pkn vr)  _    = Pkg pkn vr
     goD (Dep dep@(PkgComponent qpn (ExposedExe _)) ci) _ =
         Dep (Q (PackagePath ns (QualExe pn qpn)) <$> dep) ci
-    goD (Dep dep@(PkgComponent qpn (ExposedLib _)) ci) comp
-      | qBase qpn   = Dep (Q (PackagePath ns (QualBase  pn)) <$> dep) ci
-      | qSetup comp = Dep (Q (PackagePath ns (QualSetup pn)) <$> dep) ci
-      | otherwise   = Dep (Q (PackagePath ns inheritedQ    ) <$> dep) ci
-
     -- If P has a setup dependency on Q, and Q has a regular dependency on R, then
     -- we say that the 'Setup' qualifier is inherited: P has an (indirect) setup
-    -- dependency on R. We do not do this for the base qualifier however.
+    -- dependency on R.
     --
     -- The inherited qualifier is only used for regular dependencies; for setup
-    -- and base dependencies we override the existing qualifier. See #3160 for
-    -- a detailed discussion.
-    inheritedQ :: Qualifier
-    inheritedQ = case q of
-                   QualSetup _  -> q
-                   QualExe _ _  -> q
-                   QualToplevel -> q
-                   QualBase _   -> QualToplevel
-
-    -- Should we qualify this goal with the 'Base' package path?
-    qBase :: PN -> Bool
-    qBase dep = qoBaseShim && unPackageName dep == "base"
+    -- dependencies we override the existing qualifier. See #3160 for a detailed
+    -- discussion.
+    goD (Dep dep@(PkgComponent _ (ExposedLib _)) ci) comp
+      | qSetup comp = Dep (Q (PackagePath ns (QualSetup pn)) <$> dep) ci
+      | otherwise   = Dep (Q pp                              <$> dep) ci
 
     -- Should we qualify this goal with the 'Setup' package path?
     qSetup :: Component -> Bool

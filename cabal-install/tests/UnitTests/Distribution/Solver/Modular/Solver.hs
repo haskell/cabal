@@ -188,20 +188,9 @@ tests =
       , runTest $ mkTest db9 "setupDeps7" ["F", "G"] (solverSuccess [("A", 1), ("B", 1), ("B", 2), ("C", 1), ("D", 1), ("E", 1), ("E", 2), ("F", 1), ("G", 1)])
       , runTest $ mkTest db10 "setupDeps8" ["C"] (solverSuccess [("C", 1)])
       , runTest $ indep $ mkTest dbSetupDeps "setupDeps9" ["A", "B"] (solverSuccess [("A", 1), ("B", 1), ("C", 1), ("D", 1), ("D", 2)])
+      , runTest $ mkTest dbSetupDepsBase "setupDeps10" ["A"] (solverSuccess [("A", 1)])
       , runTest setupStanzaTest1
       , runTest setupStanzaTest2
-      ]
-  , testGroup
-      "Base shim"
-      [ runTest $ mkTest db11 "baseShim1" ["A"] (solverSuccess [("A", 1)])
-      , runTest $ mkTest db12 "baseShim2" ["A"] (solverSuccess [("A", 1)])
-      , runTest $ mkTest db12 "baseShim3" ["B"] (solverSuccess [("B", 1)])
-      , runTest $ mkTest db12 "baseShim4" ["C"] (solverSuccess [("A", 1), ("B", 1), ("C", 1)])
-      , runTest $ mkTest db12 "baseShim5" ["D"] anySolverFailure
-      , runTest $ mkTest db12 "baseShim6" ["E"] (solverSuccess [("E", 1), ("syb", 2)])
-      , expectFailBecause "#9467" $ runTest $ mkTest db12s "baseShim7" ["A"] (solverSuccess [("A", 1)])
-      , expectFailBecause "#9467" $ runTest $ mkTest db11s "baseShim7-simple" ["A"] (solverSuccess [("A", 1)])
-      , runTest $ mkTest db11s2 "baseShim8" ["A"] (solverSuccess [("A", 1)])
       ]
   , testGroup
       "Non-reinstallable base, template-haskell and ghc (GHC without wiredInUnitIds)"
@@ -320,10 +309,10 @@ tests =
                     isInfixOf
                       "Could not resolve dependencies:\n\
                       \[__0] trying: E-1 (user goal)\n\
-                      \[__1] next goal: E.base (dependency of E)\n\
+                      \[__1] next goal: base (dependency of E)\n\
                       \[__1] fail (not a user-provided goal nor mentioned as a constraint when reject-unconstrained-dependencies=all)\n\
-                      \[__1] fail (backjumping, conflict set: E, E.base)\n\
-                      \After searching the rest of the dependency tree exhaustively, these were the goals I've had most trouble fulfilling: E, E.base"
+                      \[__1] fail (backjumping, conflict set: E, base)\n\
+                      \After searching the rest of the dependency tree exhaustively, these were the goals I've had most trouble fulfilling: E, base"
           , runTest $
               onlyConstrained $
                 mkTest db12 "reject non-goal 'syb' unconstrained" ["base", "E"] $
@@ -343,10 +332,10 @@ tests =
                       isInfixOf
                         "Could not resolve dependencies:\n\
                         \[__0] trying: E-1 (user goal)\n\
-                        \[__1] next goal: E.base (dependency of E)\n\
+                        \[__1] next goal: base (dependency of E)\n\
                         \[__1] fail (not a user-provided goal nor mentioned as a constraint when reject-unconstrained-dependencies=all)\n\
-                        \[__1] fail (backjumping, conflict set: E, E.base)\n\
-                        \After searching the rest of the dependency tree exhaustively, these were the goals I've had most trouble fulfilling: E, E.base"
+                        \[__1] fail (backjumping, conflict set: E, base)\n\
+                        \After searching the rest of the dependency tree exhaustively, these were the goals I've had most trouble fulfilling: E, base"
           , runTest $
               constraints [ExStanzaConstraint (ScopeAnyQualifier "base") [TestStanzas]] $
                 onlyConstrained $
@@ -355,10 +344,10 @@ tests =
                       isInfixOf
                         "Could not resolve dependencies:\n\
                         \[__0] trying: E-1 (user goal)\n\
-                        \[__1] next goal: E.base (dependency of E)\n\
+                        \[__1] next goal: base (dependency of E)\n\
                         \[__1] fail (not a user-provided goal nor mentioned as a constraint when reject-unconstrained-dependencies=all)\n\
-                        \[__1] fail (backjumping, conflict set: E, E.base)\n\
-                        \After searching the rest of the dependency tree exhaustively, these were the goals I've had most trouble fulfilling: E, E.base"
+                        \[__1] fail (backjumping, conflict set: E, base)\n\
+                        \After searching the rest of the dependency tree exhaustively, these were the goals I've had most trouble fulfilling: E, base"
           ]
       ]
   , testGroup
@@ -1423,88 +1412,25 @@ dbSetupDeps =
   , Right $ exAv "D" 2 []
   ]
 
--- | Tests for dealing with base shims
-db11 :: ExampleDb
-db11 =
-  let base3 = exInst "base" 3 "base-3-inst" [base4]
-      base4 = exInst "base" 4 "base-4-inst" []
-   in [ Left base3
-      , Left base4
-      , Right $ exAv "A" 1 [ExFix "base" 3]
-      ]
-
--- | Slightly more realistic version of db11 where base-3 depends on syb
--- This means that if a package depends on base-3 and on syb, then they MUST
--- share the version of syb
---
--- * Package A relies on base-3 (which relies on base-4)
--- * Package B relies on base-4
--- * Package C relies on both A and B
--- * Package D relies on base-3 and on syb-2, which is not possible because
---     base-3 has a dependency on syb-1 (non-inheritance of the Base qualifier)
--- * Package E relies on base-4 and on syb-2, which is fine.
+-- | Installed @base@ and @syb@, a newer @syb@ available from source, and a
+-- package E that depends on both.
 db12 :: ExampleDb
 db12 =
-  let base3 = exInst "base" 3 "base-3-inst" [base4, syb1]
+  let base3 = exInst "base" 3 "base-3-inst" []
       base4 = exInst "base" 4 "base-4-inst" []
       syb1 = exInst "syb" 1 "syb-1-inst" [base4]
    in [ Left base3
       , Left base4
       , Left syb1
       , Right $ exAv "syb" 2 [ExFix "base" 4]
-      , Right $ exAv "A" 1 [ExFix "base" 3, ExAny "syb"]
-      , Right $ exAv "B" 1 [ExFix "base" 4, ExAny "syb"]
-      , Right $ exAv "C" 1 [ExAny "A", ExAny "B"]
-      , Right $ exAv "D" 1 [ExFix "base" 3, ExFix "syb" 2]
       , Right $ exAv "E" 1 [ExFix "base" 4, ExFix "syb" 2]
       ]
 
--- | A version of db12 where the dependency on base happens via a setup dependency
---
--- * The setup dependency is solved in it's own qualified scope, so should be solved
--- independently of the rest of the build plan.
---
--- * The setup dependency depends on `base-3` and hence `syb1`
---
--- * A depends on `base-4` and `syb-2`, should be fine as the setup stanza should
--- be solved independently.
-db12s :: ExampleDb
-db12s =
-  let base3 = exInst "base" 3 "base-3-inst" [base4, syb1]
-      base4 = exInst "base" 4 "base-4-inst" []
-      syb1 = exInst "syb" 1 "syb-1-inst" [base4]
-   in [ Left base3
-      , Left base4
-      , Left syb1
-      , Right $ exAv "syb" 2 [ExFix "base" 4]
-      , Right $
-          exAv "A" 1 [ExFix "base" 4, ExFix "syb" 2]
-            `withSetupDeps` [ExFix "base" 3]
-      ]
-
--- | A version of db11 where the dependency on base happens via a setup dependency
---
--- * The setup dependency is solved in it's own qualified scope, so should be solved
--- independently of the rest of the build plan.
---
--- * The setup dependency depends on `base-3`
---
--- * A depends on `base-4`, should be fine as the setup stanza should
--- be solved independently.
-db11s :: ExampleDb
-db11s =
-  let base3 = exInst "base" 3 "base-3-inst" [base4]
-      base4 = exInst "base" 4 "base-4-inst" []
-   in [ Left base3
-      , Left base4
-      , Right $
-          exAv "A" 1 [ExFix "base" 4]
-            `withSetupDeps` [ExFix "base" 3]
-      ]
-
--- Works without the base-shimness, choosing different versions of base
-db11s2 :: ExampleDb
-db11s2 =
+-- | A package whose library and setup script depend on different installed
+-- versions of @base@. The setup script is solved in its own scope, so both
+-- can be chosen.
+dbSetupDepsBase :: ExampleDb
+dbSetupDepsBase =
   let base3 = exInst "base" 3 "base-3-inst" []
       base4 = exInst "base" 4 "base-4-inst" []
    in [ Left base3
