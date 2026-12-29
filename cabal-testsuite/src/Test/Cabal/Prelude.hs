@@ -1023,6 +1023,26 @@ assertOutputDoesNotContain =
       , txHaystack = TxFwdBwd{txBwd = delimitLines, txFwd = encodeLf}
       }
 
+-- | Asserts that the output contains the expected text verbatim. The text can
+-- be many lines, such as the contents of a file read with 'readFileVerbatim'.
+-- Its lines have to be found together and in order, with nothing between them.
+--
+-- Carriage returns are dropped from the expected text and from the output
+-- before they are compared, so a line break matches whether it is LF or CRLF.
+-- Nothing else is changed. Spaces and line breaks have to match exactly.
+--
+-- When the text is not found, the failure message shows it with each line
+-- between @^@ and @$@ markers, so that leading and trailing spaces can be seen.
+--
+-- > readFileVerbatim "msg.expect.txt" >>= (`assertOutputContainsVerbatim` res)
+--
+-- For expected text with file paths in it, apply 'normalizePathSeparators' to
+-- it first so that the test also passes on Windows.
+assertOutputContainsVerbatim :: MonadIO m => WithCallStack (String -> Result -> m ())
+assertOutputContainsVerbatim =
+  -- See Note [Multiline Needles]
+  assertOn isInfixOf multilineNeedleHaystack
+
 -- See Note [Multiline Needles]
 assertOn :: MonadIO m => WithCallStack (NeedleHaystackCompare -> NeedleHaystack -> String -> Result -> m ())
 assertOn isIn NeedleHaystack{..} (txFwd txNeedle -> needle) (txFwd txHaystack . resultOutput -> output) =
