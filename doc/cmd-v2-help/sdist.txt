@@ -16,7 +16,7 @@ Flags for sdist:
  -v[n], --verbose[=n]         # Control verbosity (n is 0--3, default
                                 verbosity level is 1)
  --builddir=DIR               # The directory where Cabal puts generated build
-                                files (default dist)
+                                files (default dist-newstyle)
  -l, --list-only              # Just list the sources, do not make a tarball
  --null-sep                   # Separate the source files with NUL bytes
                                 rather than newlines.

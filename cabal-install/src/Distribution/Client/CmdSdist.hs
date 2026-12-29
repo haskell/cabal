@@ -25,6 +25,7 @@ import Distribution.Client.DistDirLayout
 import Distribution.Client.NixStyleOptions
   ( NixStyleFlags (..)
   , defaultNixStyleFlags
+  , describeBuilddirOption
   , updNixStyleCommonSetupFlags
   )
 import Distribution.Client.ProjectConfig
@@ -166,7 +167,7 @@ sdistCommand =
     , commandDefaultFlags = (defaultProjectFlags, defaultSdistFlags)
     , commandOptions = \showOrParseArgs ->
         map (liftOptionL _1) (projectFlagsOptions showOrParseArgs)
-          ++ map (liftOptionL _2) (sdistOptions showOrParseArgs)
+          ++ map (liftOptionL _2) (describeBuilddirOption (sdistOptions showOrParseArgs))
     }
 
 -------------------------------------------------------------------------------
