@@ -14,7 +14,13 @@ module Distribution.Client.ProjectConfig.Parsec
 import Distribution.CabalSpecVersion
 import Distribution.Client.HttpUtils
 import Distribution.Client.ProjectConfig.FieldGrammar (packageConfigFieldGrammar, projectConfigFieldGrammar)
-import Distribution.Client.ProjectConfig.Import (ProjectConfigSkeleton, cyclicalImportMsg, fetchImport, untrimmedUriImportMsg)
+import Distribution.Client.ProjectConfig.Import
+  ( ProjectConfigSkeleton (..)
+  , SkeletonChunk (..)
+  , cyclicalImportMsg
+  , fetchImport
+  , untrimmedUriImportMsg
+  )
 import qualified Distribution.Client.ProjectConfig.Lens as L
 import Distribution.Client.ProjectConfig.Types
 import Distribution.Client.Types.Repo hiding (repoName)
@@ -39,8 +45,6 @@ import Distribution.Simple.Program.Types (programName)
 import Distribution.Simple.Setup
 import Distribution.Simple.Utils (debug, noticeDoc)
 import Distribution.Solver.Types.ProjectConfigPath
-import Distribution.Types.CondTree (CondBranch (..), CondTree (..))
-import Distribution.Types.ConfVar (ConfVar (..))
 import Distribution.Types.PackageName (PackageName)
 import Distribution.Utils.Generic (fromUTF8BS, toUTF8BS, validateUTF8)
 import Distribution.Utils.NubList (toNubList)
@@ -53,7 +57,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Distribution.Client.Errors.Parser (ProjectFileSource (..))
 import qualified Distribution.Compat.CharParsing as P
-import Network.URI (URI, uriFragment, uriPath, uriScheme)
+import Network.URI (uriFragment, uriPath, uriScheme)
 import System.Directory (makeAbsolute)
 import System.FilePath (splitFileName)
 import qualified Text.Parsec
@@ -61,7 +65,7 @@ import Text.PrettyPrint (render)
 import qualified Text.PrettyPrint as Disp
 
 singletonProjectConfigSkeleton :: ProjectConfig -> ProjectConfigSkeleton
-singletonProjectConfigSkeleton x = CondNode (mempty, x) mempty
+singletonProjectConfigSkeleton x = ProjectConfigSkeleton [SkeletonChunkConfig [] x]
 
 readPreprocessFields :: BS.ByteString -> ParseResult src [Field Position]
 readPreprocessFields bs = do
@@ -134,7 +138,7 @@ parseProjectSkeleton cacheDir httpTransport verbosity projectDir source (Project
                   let parser = parseProjectSkeleton cacheDir httpTransport verbosity projectDir importLocPath
                   (mbUri, importParseResult) <- fetchImport parser cacheDir httpTransport verbosity projectDir normLocPath
                   rest <- go [] xs
-                  let fs = (\z -> CondNode ([(mbUri, normLocPath)], z) mempty) <$> fieldsToConfig normSource (reverse acc)
+                  let fs = (\z -> ProjectConfigSkeleton [SkeletonChunkConfig [(mbUri, normLocPath)] z]) <$> fieldsToConfig normSource (reverse acc)
                   pure . fmap mconcat . sequence $ [fs, importParseResult, rest]
           )
           (parseImport pos importLines)
@@ -143,7 +147,7 @@ parseProjectSkeleton cacheDir httpTransport verbosity projectDir source (Project
         let fs = singletonProjectConfigSkeleton <$> fieldsToConfig source (reverse acc)
         (elseClauses, rest) <- parseElseClauses xs
         let condNode =
-              (\c pcs e -> CondNode mempty [CondBranch c pcs e])
+              (\c pcs e -> ProjectConfigSkeleton [SkeletonChunkIf c pcs e])
                 <$> parseConditionConfVar (startOfSection (incPos 2 pos) args) args
                 <*> subpcs
                 <*> elseClauses
@@ -163,7 +167,7 @@ parseProjectSkeleton cacheDir httpTransport verbosity projectDir source (Project
         subpcs <- go [] xs'
         (elseClauses, rest) <- parseElseClauses xs
         let condNode =
-              (\c pcs e -> CondNode mempty [CondBranch c pcs e])
+              (\c pcs e -> ProjectConfigSkeleton [SkeletonChunkIf c pcs e])
                 <$> parseConditionConfVar (startOfSection (incPos 4 pos) args) args
                 <*> subpcs
                 <*> elseClauses
@@ -191,12 +195,16 @@ parseProjectSkeleton cacheDir httpTransport verbosity projectDir source (Project
         isSet f = f (projectConfigShared pc) /= NoFlag
 
     sanityWalkPCS :: Bool -> ProjectConfigSkeleton -> ParseResult ProjectFileSource ProjectConfigSkeleton
-    sanityWalkPCS underConditional t@(CondNode (_c, d) comps)
-      | underConditional && modifiesCompiler d = parseFatalFailure zeroPos "Cannot set compiler in a conditional clause of a cabal project file"
-      | otherwise = mapM_ sanityWalkBranch comps >> pure t
+    sanityWalkPCS underConditional skel@(ProjectConfigSkeleton chunks)
+      | underConditional && any chunkSetsCompiler chunks =
+          parseFatalFailure zeroPos "Cannot set compiler in a conditional clause of a cabal project file"
+      | otherwise = traverse_ sanityWalkChunk chunks >> pure skel
+      where
+        chunkSetsCompiler (SkeletonChunkConfig _ cfg) = modifiesCompiler cfg
+        chunkSetsCompiler _ = False
 
-    sanityWalkBranch :: CondBranch ConfVar ([(Maybe URI, ProjectConfigPath)], ProjectConfig) -> ParseResult ProjectFileSource ()
-    sanityWalkBranch (CondBranch _c t f) = traverse_ (sanityWalkPCS True) f >> sanityWalkPCS True t >> pure ()
+        sanityWalkChunk (SkeletonChunkConfig _ _) = pure ()
+        sanityWalkChunk (SkeletonChunkIf _ t mf) = traverse_ (sanityWalkPCS True) mf >> sanityWalkPCS True t >> pure ()
 
     programDb = defaultProgramDb
 

@@ -1,3 +1,4 @@
+{-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE RecordWildCards #-}
@@ -7,8 +8,12 @@
 -- | Project configuration imports.
 module Distribution.Client.ProjectConfig.Import
   ( -- * Parsing skeleton
-    ProjectConfigSkeleton
+    ProjectConfigSkeleton (..)
+  , SkeletonChunk (..)
   , projectSkeletonImports
+  , projectSkeletonHasConditionals
+  , projectSkeletonHasVariables
+  , ignoreConditions
   , fetchImport
 
     -- * Messages
@@ -27,28 +32,85 @@ import Data.Function ((&))
 import Data.Functor ((<&>))
 import Data.List ((\\))
 import qualified Data.Map as Map
+import Data.Monoid (Any (..))
 import Distribution.Client.Compat.Prelude hiding (empty, (<>))
 import qualified Distribution.Client.Compat.Prelude as Prelude ((<>))
 import Distribution.Client.HttpUtils
 import Distribution.Client.ProjectConfig.Types
-import Distribution.Compat.Lens (view)
-import Distribution.PackageDescription (ConfVar (..))
+import Distribution.PackageDescription (Condition (..), ConfVar (..))
 import Distribution.Simple.Utils (debug, noticeDoc, ordNub)
 import Distribution.Solver.Types.ProjectConfigPath
-import Distribution.Types.CondTree (CondTree (..), traverseCondTreeA)
 import Distribution.Utils.String (trim)
 import Network.URI (URI (..), parseURI)
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (isAbsolute, isPathSeparator, makeValid, (</>))
 import Text.PrettyPrint (Doc, empty, int, nest, semi, text, vcat, (<>))
 
--- | ProjectConfigSkeleton is a tree of conditional blocks and imports wrapping
--- a config. It can be finalized by providing the conditional resolution info
--- and then resolving and downloading the imports
-type ProjectConfigSkeleton = CondTree ConfVar ([(Maybe URI, ProjectConfigPath)], ProjectConfig)
+-- | @ProjectConfigSkeleton@ is the parsed shape of a project configuration
+-- file (such as @cabal.project@, possibly pulling in imported files): an
+-- ordered sequence of 'SkeletonChunk's, each either a plain configuration
+-- stanza or an @if@\/@else@ block wrapping the chunks of its branches. The
+-- chunks are kept in the order in which they occur, and the skeleton can be
+-- finalized by providing the conditional resolution info ('ignoreConditions'
+-- and the @instantiateProjectConfigSkeleton*@ functions) and then resolving
+-- and downloading the imports.
+newtype ProjectConfigSkeleton = ProjectConfigSkeleton
+  { getProjectConfigSkeleton :: [SkeletonChunk]
+  }
+  deriving stock (Eq, Show)
+  deriving (Semigroup, Monoid) via [SkeletonChunk]
 
+-- | One top-level chunk of a 'ProjectConfigSkeleton', in file order. Later
+-- chunks take precedence over earlier ones, mirroring the way a later
+-- configuration source (such as @cabal.project.local@) takes precedence over
+-- an earlier one.
+data SkeletonChunk
+  = -- | A stanza of fields, together with the provenance of the file it came
+    -- from; for @import:@ stanzas, this is the imported file.
+    SkeletonChunkConfig [(Maybe URI, ProjectConfigPath)] ProjectConfig
+  | -- | An @if@\/@elif@\/@else@ block; the sub-skeletons hold the chunks of
+    -- the respective branches, again in file order.
+    SkeletonChunkIf (Condition ConfVar) ProjectConfigSkeleton (Maybe ProjectConfigSkeleton)
+  deriving (Eq, Show)
+
+-- | The imports mentioned anywhere in the skeleton, in file order.
 projectSkeletonImports :: ProjectConfigSkeleton -> [(Maybe URI, ProjectConfigPath)]
-projectSkeletonImports = fst . view traverseCondTreeA
+projectSkeletonImports = foldMap goChunk . getProjectConfigSkeleton
+  where
+    goChunk (SkeletonChunkConfig imps _) = imps
+    goChunk (SkeletonChunkIf _ t mf) = projectSkeletonImports t Prelude.<> foldMap projectSkeletonImports mf
+
+-- | Does the skeleton contain any conditional blocks?
+projectSkeletonHasConditionals :: ProjectConfigSkeleton -> Bool
+projectSkeletonHasConditionals = getAny . foldMap isConditional . getProjectConfigSkeleton
+  where
+    isConditional SkeletonChunkConfig{} = Any False
+    isConditional SkeletonChunkIf{} = Any True
+
+-- | Do any of the skeleton's conditions mention a variable (@os@, @arch@,
+-- @impl@ or @flag@) that has to be resolved before the conditionals can be
+-- decided? A skeleton without variables resolves statically and does not
+-- require a compiler to instantiate.
+projectSkeletonHasVariables :: ProjectConfigSkeleton -> Bool
+projectSkeletonHasVariables = getAny . foldMap goChunk . getProjectConfigSkeleton
+  where
+    goChunk SkeletonChunkConfig{} = Any False
+    goChunk (SkeletonChunkIf cnd t mf) =
+      Any (not . null $ toList cnd)
+        Prelude.<> Any (projectSkeletonHasVariables t)
+        Prelude.<> foldMap (Any . projectSkeletonHasVariables) mf
+
+-- | Flatten the skeleton into a single configuration by keeping /both/
+-- branches of every conditional, and combining all the chunks in file order:
+-- later chunks take precedence over earlier ones. This is used where the
+-- conditionals cannot be resolved yet but the result only matters for
+-- settings that are not allowed to occur in a conditional clause anyway
+-- (such as the compiler selection).
+ignoreConditions :: ProjectConfigSkeleton -> ProjectConfig
+ignoreConditions (ProjectConfigSkeleton chunks) = foldl (Prelude.<>) mempty (map goChunk chunks)
+  where
+    goChunk (SkeletonChunkConfig _ cfg) = cfg
+    goChunk (SkeletonChunkIf _ t mf) = ignoreConditions t Prelude.<> foldMap ignoreConditions mf
 
 -- | Fetch a local file import or remote URL import and parse it.
 fetchImport

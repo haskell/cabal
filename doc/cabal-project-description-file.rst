@@ -84,14 +84,21 @@ cabal.project files or v1-style cabal.config freeze files. As a usage example:
 
 .. warning::
 
-    Conditionals are resolved *last*, irrespective of their lexical position.
+    Project file settings are combined in file order: a stanza that appears
+    later in the file takes precedence over an earlier one. Conditional
+    blocks count as stanzas too, at the position where they appear.
 
     ::
 
         if true-condition
             optimization: True
         optimization: False
-        -- Enables optimization since conditionals are resolved last.
+        -- Disables optimization: the later stanza overrides the block above.
+
+        optimization: True
+        if true-condition
+            optimization: False
+        -- Disables optimization: the conditional block overrides the default.
 
 Using conditionals will force cabal to find a ghc to derive
 architecture and version information from, which will force some

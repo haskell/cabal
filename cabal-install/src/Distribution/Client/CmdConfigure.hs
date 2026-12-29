@@ -15,7 +15,10 @@ import System.Directory
 import System.FilePath
 
 import Distribution.Client.ProjectConfig
-  ( readProjectLocalExtraConfig
+  ( ignoreConditions
+  , projectSkeletonHasConditionals
+  , projectSkeletonImports
+  , readProjectLocalExtraConfig
   , writeProjectLocalExtraConfig
   )
 import Distribution.Client.ProjectFlags
@@ -56,9 +59,6 @@ import Distribution.Client.Errors
 import Distribution.Client.HttpUtils
 import Distribution.Client.ProjectConfig.Types
 import Distribution.Client.RebuildMonad (runRebuild)
-import Distribution.Types.CondTree
-  ( CondTree (..)
-  )
 import Distribution.Utils.NubList
   ( fromNubList
   )
@@ -159,15 +159,17 @@ configureAction' flags@NixStyleFlags{..} _extraArgs globalFlags = do
               v
               (fromNubList . projectConfigProgPathExtra $ projectConfigShared cliConfig)
               (fmap Text.unpack . flagToMaybe . projectConfigHttpTransport $ projectConfigBuildOnly cliConfig)
-          (CondNode (imps, conf) bs) <-
+          skeleton <-
             runRebuild (distProjectRootDirectory . distDirLayout $ baseCtx) $
               readProjectLocalExtraConfig
                 v
                 (fromFlagOrDefault defaultProjectFileParser $ projectConfigProjectFileParser $ projectConfigShared cliConfig)
                 httpTransport
                 (distDirLayout baseCtx)
-          unless (null imps && null bs) $ dieWithException v UnableToPerformInplaceUpdate
-          return (baseCtx, conf <> cliConfig)
+          unless
+            (null (projectSkeletonImports skeleton) && not (projectSkeletonHasConditionals skeleton))
+            $ dieWithException v UnableToPerformInplaceUpdate
+          return (baseCtx, ignoreConditions skeleton <> cliConfig)
         else return (baseCtx, cliConfig)
   where
     v = cfgVerbosity normal flags

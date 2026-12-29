@@ -53,6 +53,9 @@ module Distribution.Client.ProjectConfig
   , readProjectFileSkeletonParsec
   , readProjectFileSkeletonFallback
   , readProjectFileSkeletonCompare
+  , ignoreConditions
+  , projectSkeletonImports
+  , projectSkeletonHasConditionals
 
     -- * Packages within projects
   , ProjectPackageLocation (..)

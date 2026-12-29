@@ -36,7 +36,7 @@ module Distribution.Client.ProjectConfig.Legacy
 
 import Distribution.Client.Compat.Prelude
 
-import Distribution.Types.Flag (FlagName, parsecFlagAssignment)
+import Distribution.Types.Flag (parsecFlagAssignment)
 
 import Distribution.Client.ProjectConfig.Types
 import Distribution.Client.Types.AllowNewer (AllowNewer (..), AllowOlder (..))
@@ -56,13 +56,19 @@ import Distribution.Client.CmdInstall.ClientInstallFlags
   , defaultClientInstallFlags
   )
 
-import Distribution.Compat.Lens (toListOf)
-
 import Distribution.Solver.Types.ConstraintSource
 import Distribution.Solver.Types.ProjectConfigPath
 
 import Distribution.Client.NixStyleOptions (NixStyleFlags (..))
-import Distribution.Client.ProjectConfig.Import (ProjectConfigSkeleton, cyclicalImportMsg, fetchImport, untrimmedUriImportMsg)
+import Distribution.Client.ProjectConfig.Import
+  ( ProjectConfigSkeleton (..)
+  , SkeletonChunk (..)
+  , cyclicalImportMsg
+  , fetchImport
+  , ignoreConditions
+  , projectSkeletonHasVariables
+  , untrimmedUriImportMsg
+  )
 import Distribution.Client.ProjectFlags (ProjectFlags (..), defaultProjectFlags, projectFlagsOptions)
 import Distribution.Client.Setup
   ( ConfigExFlags (..)
@@ -78,7 +84,6 @@ import Distribution.FieldGrammar
 import Distribution.Package
 import Distribution.PackageDescription
   ( Condition (..)
-  , ConfVar (..)
   , FlagAssignment
   , dispFlagAssignment
   )
@@ -133,14 +138,6 @@ import Distribution.Simple.Utils
   ( debug
   , lowercase
   , noticeDoc
-  )
-import Distribution.Types.CondTree
-  ( CondBranch (..)
-  , CondTree (..)
-  , ignoreConditions
-  , mapTreeConds
-  , mapTreeData
-  , traverseCondTreeV
   )
 import Distribution.Types.SourceRepo (RepoType)
 import Distribution.Utils.NubList
@@ -214,7 +211,7 @@ import qualified Text.PrettyPrint as Disp
 --
 
 singletonProjectConfigSkeleton :: ProjectConfig -> ProjectConfigSkeleton
-singletonProjectConfigSkeleton x = CondNode (mempty, x) mempty
+singletonProjectConfigSkeleton x = ProjectConfigSkeleton [SkeletonChunkConfig [] x]
 
 -- | Instantiate the configuration of each configuration source of a project,
 -- given in order of increasing precedence. The compiler is only fetched if
@@ -226,8 +223,8 @@ instantiateProjectConfigSkeletonsFetchingCompiler
   -> NonEmpty ProjectConfigSkeleton
   -> m (ProjectConfigs, Maybe Compiler)
 instantiateProjectConfigSkeletonsFetchingCompiler fetch flags skels
-  | all (null . toListOf traverseCondTreeV) skels =
-      pure (ProjectConfigs (fmap (ignoreConditions . mapTreeData snd) skels), Nothing)
+  | all (not . projectSkeletonHasVariables) skels =
+      pure (ProjectConfigs (fmap ignoreConditions skels), Nothing)
   | otherwise = do
       (os, arch, comp) <- fetch
       let confs = fmap (instantiateProjectConfigSkeletonWithCompiler os arch (compilerInfo comp) flags) skels
@@ -236,19 +233,23 @@ instantiateProjectConfigSkeletonsFetchingCompiler fetch flags skels
 -- | The configuration of the sources of a project, given in order of
 -- increasing precedence, ignoring conditionals.
 projectConfigSkeletonsIgnoringConditions :: NonEmpty ProjectConfigSkeleton -> ProjectConfigs
-projectConfigSkeletonsIgnoringConditions = ProjectConfigs . fmap (snd . ignoreConditions)
+projectConfigSkeletonsIgnoringConditions = ProjectConfigs . fmap ignoreConditions
 
+-- | Resolve the conditionals of a skeleton with the given system parameters,
+-- and combine the resulting configuration chunks in file order: a chunk (or a
+-- taken conditional branch) that occurs later in the file takes precedence
+-- over an earlier one, like a later configuration source does.
 instantiateProjectConfigSkeletonWithCompiler :: OS -> Arch -> CompilerInfo -> FlagAssignment -> ProjectConfigSkeleton -> ProjectConfig
-instantiateProjectConfigSkeletonWithCompiler os arch impl _flags skel = go $ mapTreeConds (fst . simplifyWithSysParams os arch impl) skel
+instantiateProjectConfigSkeletonWithCompiler os arch impl _flags = go
   where
-    go :: CondTree FlagName ([(Maybe URI, ProjectConfigPath)], ProjectConfig) -> ProjectConfig
-    go (CondNode (_, l) ts) =
-      let branches = concatMap processBranch ts
-       in l <> mconcat branches
-    processBranch (CondBranch cnd t mf) = case cnd of
-      (Lit True) -> [go t]
-      (Lit False) -> maybe [] ((: []) . go) mf
-      _ -> error $ "unable to process condition: " ++ show cnd -- TODO it would be nice if there were a pretty printer
+    go :: ProjectConfigSkeleton -> ProjectConfig
+    go (ProjectConfigSkeleton chunks) = foldl (<>) mempty (map goChunk chunks)
+    goChunk :: SkeletonChunk -> ProjectConfig
+    goChunk (SkeletonChunkConfig _ cfg) = cfg
+    goChunk (SkeletonChunkIf cnd t mf) = case fst (simplifyWithSysParams os arch impl cnd) of
+      Lit True -> go t
+      Lit False -> maybe mempty go mf
+      cnd' -> error $ "unable to process condition: " ++ show cnd' -- TODO it would be nice if there were a pretty printer
 
 -- | Parses a project from its root config file, typically cabal.project.
 parseProject
@@ -304,7 +305,7 @@ parseProjectSkeleton cacheDir httpTransport verbosity projectDir source (Project
             let parser = parseProjectSkeleton cacheDir httpTransport verbosity projectDir importLocPath
             (mbUri, res) <- fetchImport parser cacheDir httpTransport verbosity projectDir normLocPath
             rest <- go [] xs
-            let fs = (\z -> CondNode ([(mbUri, normLocPath)], z) mempty) <$> fieldsToConfig normSource (reverse acc)
+            let fs = (\z -> ProjectConfigSkeleton [SkeletonChunkConfig [(mbUri, normLocPath)] z]) <$> fieldsToConfig normSource (reverse acc)
             pure . fmap mconcat . sequence $ [projectParse Nothing normSource fs, res, rest]
       (ParseUtils.Section l "if" p xs') -> do
         normSource <- canonicalizeConfigPath projectDir source
@@ -312,7 +313,7 @@ parseProjectSkeleton cacheDir httpTransport verbosity projectDir source (Project
         let fs = singletonProjectConfigSkeleton <$> fieldsToConfig source (reverse acc)
         (elseClauses, rest) <- parseElseClauses xs
         let condNode =
-              (\c pcs e -> CondNode mempty [CondBranch c pcs e])
+              (\c pcs e -> ProjectConfigSkeleton [SkeletonChunkIf c pcs e])
                 <$>
                 -- we rewrap as a section so the readFields lexer of the conditional parser doesn't get confused
                 ( let s = "if(" <> p <> ")"
@@ -337,7 +338,7 @@ parseProjectSkeleton cacheDir httpTransport verbosity projectDir source (Project
         subpcs <- go [] xs'
         (elseClauses, rest) <- parseElseClauses xs
         let condNode =
-              (\c pcs e -> CondNode mempty [CondBranch c pcs e])
+              (\c pcs e -> ProjectConfigSkeleton [SkeletonChunkIf c pcs e])
                 <$> ( let s = "elif(" <> p <> ")"
                        in projectParse (Just s) normSource (adaptParseError l (parseConditionConfVarFromClause $ BS.pack s))
                     )
@@ -375,14 +376,21 @@ parseProjectSkeleton cacheDir httpTransport verbosity projectDir source (Project
         isSet f = f (projectConfigShared pc) /= NoFlag
 
     sanityWalkPCS :: Bool -> ProjectConfigSkeleton -> ProjectParseResult ProjectConfigSkeleton
-    sanityWalkPCS underConditional t@(CondNode (fmap snd . listToMaybe -> c, d) comps)
-      | underConditional && modifiesCompiler d =
-          projectParseFail Nothing c $ ParseUtils.FromString "Cannot set compiler in a conditional clause of a cabal project file" Nothing
+    sanityWalkPCS underConditional skel@(ProjectConfigSkeleton chunks)
+      | underConditional
+      , any chunkSetsCompiler chunks =
+          projectParseFail Nothing (listToMaybe (mapMaybe chunkProvenance chunks)) $ ParseUtils.FromString "Cannot set compiler in a conditional clause of a cabal project file" Nothing
       | otherwise =
-          mapM_ sanityWalkBranch comps >> pure t
+          traverse_ sanityWalkChunk chunks >> pure skel
+      where
+        chunkSetsCompiler (SkeletonChunkConfig _ cfg) = modifiesCompiler cfg
+        chunkSetsCompiler _ = False
 
-    sanityWalkBranch :: CondBranch ConfVar ([(Maybe URI, ProjectConfigPath)], ProjectConfig) -> ProjectParseResult ()
-    sanityWalkBranch (CondBranch _c t f) = traverse_ (sanityWalkPCS True) f >> sanityWalkPCS True t >> pure ()
+        chunkProvenance (SkeletonChunkConfig imps _) = fmap snd (listToMaybe imps)
+        chunkProvenance _ = Nothing
+
+        sanityWalkChunk (SkeletonChunkConfig _ _) = pure ()
+        sanityWalkChunk (SkeletonChunkIf _ t mf) = traverse_ (sanityWalkPCS True) mf >> sanityWalkPCS True t >> pure ()
 
 ------------------------------------------------------------------
 -- Representing the project config file in terms of legacy types
