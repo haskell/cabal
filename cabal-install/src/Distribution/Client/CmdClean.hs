@@ -15,6 +15,7 @@ import Distribution.Client.DistDirLayout
   , defaultDistDirLayout
   )
 import Distribution.Client.Errors
+import Distribution.Client.NixStyleOptions (describeBuilddirOption)
 import Distribution.Client.ProjectConfig
   ( findProjectRoot
   )
@@ -128,7 +129,7 @@ cleanCommand =
         map
           (liftOptionL _1)
           (removeIgnoreProjectOption (projectFlagsOptions showOrParseArgs))
-          ++ map (liftOptionL _2) (cleanOptions showOrParseArgs)
+          ++ map (liftOptionL _2) (describeBuilddirOption (cleanOptions showOrParseArgs))
     }
 
 cleanOptions :: ShowOrParseArgs -> [OptionField CleanFlags]
