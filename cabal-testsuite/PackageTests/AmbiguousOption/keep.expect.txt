@@ -1,0 +1,4 @@
+option `--keep' is ambiguous; could be one of:
+ --keep-temp-files            # Keep temporary files.
+ --keep-going                 # After a build failure, continue to build other
+                                unaffected packages.
