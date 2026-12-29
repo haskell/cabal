@@ -10,5 +10,7 @@ main = cabalTest $ do
     let lib = testCurrentDir env </> "lib"
     recordMode DoNotRecord $ do
         liftIO $ createDirectory lib
+        version <- resultOutput <$> runProgramM mhsProgram ["--numeric-version"] Nothing
+        liftIO $ appendFile (testCurrentDir env </> "db" </> "dep-1.0.conf") $ "depends: base-" ++ version
         _ <- runProgramM mhsProgram ["-Pdep-1.0", "-idep", "-o" ++ lib </> "dep-1.0.pkg", "Dep"] Nothing
         cabal' "v2-run" ["mhs-pkgroot"] >>= assertOutputContains "from a relative registration"

@@ -611,7 +611,7 @@ dependencyClosure verbosity lbi clbi =
   -- build, has the dependencies, unless they were registered since the package
   -- was configured: then the package databases are read again.
   case PackageIndex.dependencyClosure (installedPkgs lbi) deps of
-    Left closure -> return (PackageIndex.allPackages closure)
+    Left closure -> return (PackageIndex.reverseTopologicalOrder closure)
     Right _ -> do
       index <-
         getInstalledPackages verbosity (compiler lbi) (mbWorkDirLBI lbi) (withPackageDB lbi) (withPrograms lbi)
@@ -619,11 +619,12 @@ dependencyClosure verbosity lbi clbi =
   where
     deps = map fst (componentPackageDeps clbi)
 
--- | Units of a package index, with the units they depend on.
+-- | Units of a package index, with the units they depend on. Dependencies come
+-- first, as mhs needs them loaded before the packages that use them.
 closureIn :: Verbosity -> InstalledPackageIndex -> [UnitId] -> IO [InstalledPackageInfo]
 closureIn verbosity index unitIds =
   case PackageIndex.dependencyClosure index unitIds of
-    Left closure -> return (PackageIndex.allPackages closure)
+    Left closure -> return (PackageIndex.reverseTopologicalOrder closure)
     Right broken ->
       dieWithException verbosity $
         MhsMissingDependencies $
