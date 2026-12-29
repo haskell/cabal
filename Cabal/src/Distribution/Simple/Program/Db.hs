@@ -42,6 +42,7 @@ module Distribution.Simple.Program.Db
   , userSpecifyArgs
   , userSpecifyArgss
   , userSpecifiedPath
+  , prependProgramArgs
   , userSpecifiedArgs
   , lookupProgram
   , lookupProgramByName
@@ -328,6 +329,22 @@ userSpecifyArgs name args' =
                       ++ args'
                 }
       )
+
+-- | Prepend invocation-only defaults to a program's default arguments.
+-- Unlike 'userSpecifyArgss', these must not override any explicit options:
+-- 'programInvocation' places the default arguments before the arguments of
+-- the invocation, such as a component's @ghc-options@, and before the
+-- configured override arguments. A program that is not configured yet gets
+-- them in front of its user-specified arguments instead. Process from the
+-- right to preserve the order of repeated options.
+prependProgramArgs :: [(String, [ProgArg])] -> ProgramDb -> ProgramDb
+prependProgramArgs argss db = foldr prepend db argss
+  where
+    prepend (name, args') =
+      updateUnconfiguredProgs
+        (Map.adjust (\(prog, path, args) -> (prog, path, args' ++ args)) name)
+        . updateConfiguredProgs
+          (Map.adjust (\prog -> prog{programDefaultArgs = args' ++ programDefaultArgs prog}) name)
 
 -- | Like 'userSpecifyPath' but for a list of progs and their paths.
 userSpecifyPaths

@@ -1,7 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE GADTs #-}
 {-# LANGUAGE LambdaCase #-}
-{-# LANGUAGE RecordWildCards #-}
 {-# OPTIONS_GHC -Wno-redundant-constraints #-}
 
 -- | This module exposes functions to build and register unpacked packages.
@@ -67,7 +66,6 @@ import Distribution.Client.Utils
   , progressMessage
   )
 
-import Distribution.Compat.Lens
 import Distribution.InstalledPackageInfo (InstalledPackageInfo)
 import qualified Distribution.InstalledPackageInfo as Installed
 import Distribution.Package
@@ -80,10 +78,6 @@ import Distribution.Simple.Compiler
   )
 import qualified Distribution.Simple.Configure as Cabal
 import qualified Distribution.Simple.InstallDirs as InstallDirs
-import Distribution.Simple.LocalBuildInfo
-  ( ComponentName (..)
-  , LibraryName (..)
-  )
 import qualified Distribution.Simple.LocalBuildInfo as Cabal
 import Distribution.Simple.PackageIndex (InstalledPackageIndex)
 import qualified Distribution.Simple.PackageIndex as PackageIndex
@@ -91,7 +85,6 @@ import Distribution.Simple.Program
 import qualified Distribution.Simple.Register as Cabal
 import qualified Distribution.Simple.Setup as Cabal
 import Distribution.Types.BuildType
-import Distribution.Types.PackageDescription.Lens (componentModules)
 
 import Distribution.Client.Errors
 import Distribution.Simple.Utils
@@ -577,9 +570,19 @@ buildInplaceUnpackedPackage
           PBBuildPhase{runBuild} ->
             whenRebuild $ withFileMonitor runBuild
           PBReplPhase{runRepl} ->
-            withFileMonitor runRepl
+            -- A multi-repl session only writes the GHC arguments here, and
+            -- 'CmdRepl' checks the artifacts around the session itself.
+            withReplArtifactsCheck pkgshared distDirLayout [pkg] $
+              void runRepl
+                `onException` invalidatePackageRegFileMonitor packageFileMonitor
           PBHaddockPhase{runHaddock} -> do
-            withFileMonitor runHaddock
+            -- Haddock does not complete a build, but the files it reports are
+            -- monitored to decide when to run it again.
+            timestamp <- beginUpdateFileMonitor
+            monitors <-
+              runHaddock
+                `onException` invalidatePackageRegFileMonitor packageFileMonitor
+            updatePackageDocsFileMonitor packageFileMonitor (getSymbolicPath srcdir) timestamp pkg monitors
             let haddockTarget = elabHaddockForHackage pkg
             when (haddockTarget == Cabal.ForHackage) $ do
               let dest = distDirectory </> name <.> "tar.gz"
@@ -1053,31 +1056,6 @@ buildPhaseName PBReplPhase{} = "repl"
 buildPhaseName PBInstallPhase{} = "install"
 buildPhaseName PBTestPhase{} = "test"
 buildPhaseName PBBenchPhase{} = "bench"
-
-hasValidHaddockTargets :: ElaboratedConfiguredPackage -> Bool
-hasValidHaddockTargets ElaboratedConfiguredPackage{..}
-  | not elabBuildHaddocks = False
-  | otherwise = any componentHasHaddocks components
-  where
-    components :: [ComponentTarget]
-    components =
-      elabBuildTargets
-        ++ elabTestTargets
-        ++ elabBenchTargets
-        ++ elabReplTarget
-        ++ elabHaddockTargets
-
-    componentHasHaddocks :: ComponentTarget -> Bool
-    componentHasHaddocks (ComponentTarget name _) =
-      case name of
-        CLibName LMainLibName -> hasHaddocks
-        CLibName (LSubLibName _) -> elabHaddockInternal && hasHaddocks
-        CFLibName _ -> elabHaddockForeignLibs && hasHaddocks
-        CExeName _ -> elabHaddockExecutables && hasHaddocks
-        CTestName _ -> elabHaddockTestSuites && hasHaddocks
-        CBenchName _ -> elabHaddockBenchmarks && hasHaddocks
-      where
-        hasHaddocks = not (null (elabPkgDescription ^. componentModules name))
 
 withTempInstalledPackageInfoFile
   :: Verbosity
