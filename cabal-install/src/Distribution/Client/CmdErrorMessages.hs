@@ -496,16 +496,21 @@ renderTargetProblemMatchesMultiple verb purpose targetSelector targets =
           ++ renderTargetSelector targetSelector
           ++ ", with several candidates"
     candidates =
-      sortNub
-        [ prettyShow (packageName pkgid)
-          ++ ":"
-          ++ showComponentTarget pkgid (ComponentTarget cname WholeComponent)
-        | AvailableTarget
-            { availableTargetPackageId = pkgid
-            , availableTargetComponentName = cname
-            } <-
-            targets
-        ]
+      [ candidate
+      | (_, candidate) <-
+          sortNub
+            [ ((packageName pkgid, cname), candidate)
+            | AvailableTarget
+                { availableTargetPackageId = pkgid
+                , availableTargetComponentName = cname
+                } <-
+                targets
+            , let candidate =
+                    prettyShow (packageName pkgid)
+                      ++ ":"
+                      ++ showComponentTarget pkgid (ComponentTarget cname WholeComponent)
+            ]
+      ]
 
 -- | Several commands have a @TargetProblemNoTargets@ problem constructor.
 -- This renders an error message for those cases.
