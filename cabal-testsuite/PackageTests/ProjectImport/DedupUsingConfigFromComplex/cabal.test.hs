@@ -1,6 +1,4 @@
 import Test.Cabal.Prelude
-import Data.Function ((&))
-import Data.List (isInfixOf)
 
 main = cabalTest . flakyIfCI 10927. recordMode RecordMarked $ do
   let log = recordHeader . pure
@@ -12,6 +10,6 @@ main = cabalTest . flakyIfCI 10927. recordMode RecordMarked $ do
   log "check package directories and locations are reported in order"
 
   readFileVerbatim "errors.expect.txt"
-    >>= flip (assertOn isInfixOf multilineNeedleHaystack) out . normalizePathSeparators
+    >>= (`assertOutputContainsVerbatim` out) . normalizePathSeparators
 
   return ()
