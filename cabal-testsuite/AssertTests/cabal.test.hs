@@ -18,6 +18,7 @@ main = cabalTest . recordMode RecordMarked $ do
   log "Multiline string marking:"
   mapM_ log (lines . delimitLines $ encodeLf msg)
   assertOn isInfixOf multilineNeedleHaystack msg out
+  assertOutputContainsVerbatim msg out
   assertOutputContains msg out
 
   assertOutputMatches "^When.*from:$" out
@@ -42,5 +43,9 @@ main = cabalTest . recordMode RecordMarked $ do
   mapM_ log (lines . delimitLines $ encodeLf msgSingle)
   assertOn isInfixOf multilineNeedleHaystack{expectNeedleInHaystack = False} msgSingle out
   assertOutputDoesNotContain msgSingle out
+
+  -- With spaces for its line breaks, the text is not in the output verbatim.
+  notVerbatim <- liftIO (try (assertOutputContainsVerbatim msgSingle out) :: IO (Either ErrorCall ()))
+  assertBool "assertOutputContainsVerbatim should fail when the line breaks differ" (isLeft notVerbatim)
 
   return ()
