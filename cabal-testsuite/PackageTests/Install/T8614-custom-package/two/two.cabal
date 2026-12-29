@@ -1,0 +1,15 @@
+cabal-version: 3.4
+name: two
+version: 1.0
+build-type: Custom
+
+custom-setup
+  setup-depends: base, Cabal
+
+executable two
+  main-is: two.hs
+  build-depends: base
+
+executable other
+  main-is: other.hs
+  build-depends: base

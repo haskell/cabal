@@ -88,6 +88,8 @@ import Distribution.Client.ProjectPlanning
   )
 import Distribution.Client.ProjectPlanning.Types
   ( ElaboratedInstallPlan
+  , ElaboratedPackageOrComponent (..)
+  , elabPkgOrComp
   )
 import Distribution.Client.RebuildMonad
   ( runRebuild
@@ -726,17 +728,39 @@ getSpecsAndTargetSelectors verbosity reducedVerbosity sourcePkgDb targetSelector
 
       localTargets =
         ordNub
-          [ gatherTarget pkgName ts
+          [ gatherTarget node ts
           | (unitId, components) <- Map.toList targetsMap
-          , let pkgName = packageName (planMap Map.! unitId)
+          , let node = planMap Map.! unitId
           , (_, selectors) <- components
           , ts <- NE.toList selectors
           ]
 
-      gatherTarget pkgName ts = case ts of
-        TargetComponent{} -> ts
-        TargetComponentUnknown{} -> ts
-        _ -> TargetPackageNamed pkgName targetFilter
+      -- Whole-package builds (e.g. `build-type: Custom` or the legacy
+      -- fallback for cabal-version < 1.8) collapse component targets into
+      -- package targets: all of the package's executables are installed.
+      gatherTarget node ts
+        | Just ecp <- elabEcp node
+        , isWholePackageBuild ecp
+        , isComponentTarget ts =
+            packageTarget (packageName (packageId ecp))
+        | otherwise = case ts of
+            TargetComponent{} -> ts
+            TargetComponentUnknown{} -> ts
+            _ -> packageTarget (packageName (packageId node))
+        where
+          isComponentTarget TargetComponent{} = True
+          isComponentTarget TargetComponentUnknown{} = True
+          isComponentTarget _ = False
+
+      elabEcp (InstallPlan.Configured ecp) = Just ecp
+      elabEcp (InstallPlan.Installed ecp) = Just ecp
+      elabEcp (InstallPlan.PreExisting _) = Nothing
+
+      isWholePackageBuild ecp = case elabPkgOrComp ecp of
+        ElabPackage{} -> True
+        ElabComponent{} -> False
+
+      packageTarget pn = TargetPackageNamed pn targetFilter
 
       hackagePkgs :: [PackageSpecifier UnresolvedSourcePackage]
       hackagePkgs = [NamedPackage pn [] | pn <- hackageNames]
