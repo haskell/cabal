@@ -1219,12 +1219,10 @@ feature was added.
     It's not possible to set :cfg-field:`compiler` on a
     per-package basis.
 
-    With ``mhs``, ``cabal`` builds every package with the dependencies that
-    the package declares. The packages that MicroHs cannot compile have to be
-    taken from their forks, see :ref:`building with a fork of a
-    package<source-repository-package-forks>`. Packages that import modules
-    which are part of ``base`` in GHC, such as ``GHC.Stack`` or ``GHC.Exts``,
-    need a MicroHs newer than 0.18.5.0, where they are part of ``base`` too.
+    ``mhs`` has to be version 0.18.8.0 or later. With it, ``cabal`` builds
+    every package with the dependencies that the package declares. The packages
+    that MicroHs cannot compile have to be taken from their forks, see
+    :ref:`building with a fork of a package<source-repository-package-forks>`.
 
 .. cfg-field:: tests: boolean
                --enable-tests

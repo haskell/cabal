@@ -60,7 +60,7 @@ import qualified Distribution.Simple.PackageIndex as PackageIndex
 import Distribution.Simple.Program
 import Distribution.Simple.Program.HcPkg (mungePackagePaths)
 import Distribution.Simple.Utils
-import Distribution.System (Platform)
+import Distribution.System (Platform, platformFromTriple)
 import Distribution.Types.MungedPackageId (computeCompatPackageId)
 import Distribution.Types.MungedPackageName (MungedPackageName (..), decodeCompatPackageName)
 import Distribution.Utils.Path
@@ -96,7 +96,7 @@ is cleared, so that the component sees exactly the packages it depends on, as
 it would with GHC. A library rebuilt in place is thus picked up by its
 dependents without being registered again.
 
-GlobalPackageDB is the default search path of mhs, as 'mhs -L' reports it; it
+GlobalPackageDB is the default search path of mhs, as 'mhs --info' reports it; it
 holds the packages that come with mhs, such as base. UserPackageDB is
 ~/.mcabal/mhs-<version>, or $CABALDIR/mhs-<version>, where MicroCabal, the
 package manager of MicroHs, installs packages for the user, and where 'cabal
@@ -110,16 +110,13 @@ id. A directory given as SpecificPackageDB may hold such packages too.
 The base of mhs is versioned like mhs itself (base-0.17.1.0, say), and it
 bundles the modules of packages that are separate on Hackage: bytestring,
 text, deepseq, stm, directory, process, hashable and integer-logarithms.
-Packages from Hackage depend on base-4.x and on those packages by name. Since
-0.17.1.0, the installer of mhs says so in registration files next to the
-packages it installs: base at a GHC-era version, with the modules it does not
+Packages from Hackage depend on base-4.x and on those packages by name. The
+installer of mhs says so in registration files next to the packages it
+installs: base at a GHC-era version, with the modules it does not
 bundle, and the bundled packages as packages of their own that depend on base
 and have no package file, so that base.pkg is what gets loaded. Cabal reads
 them like any other registration. The unit id and the key of base stay
 <name>-<version> as mhs knows it, which is also the name of its package file.
-An older mhs has no such registrations: its base is described from its
-package file, at the version of mhs, which packages from Hackage do not
-accept, so Cabal warns about it.
 -}
 
 {- Note [MicroHs packages are not rewritten]
@@ -131,12 +128,6 @@ Cabal does not: which packages a package is built with is for the package and
 the project to say, where one can read it. A project that needs a fork names
 it as a source-repository-package, under the name of the original; see the
 user guide on source-repository-package.
-
-Up to mhs 0.18.5.0 there is more to rewrite. Modules that are part of base in
-GHC, such as GHC.Stack and GHC.Exts, are in a package of their own there,
-ghc-compat, which MicroCabal adds to every package: with Cabal, a package that
-imports them has to depend on it under @impl(mhs)@. And before 0.18.5.0, array
-is a fork as well, array-mhs.
 -}
 
 {- Note [MicroHs C files of libraries]
@@ -178,8 +169,10 @@ configure verbosity hcPath progdb = do
     requireProgramVersion
       verbosity
       mhsProgram
-      (orLaterVersion (mkVersion [0, 15]))
+      (orLaterVersion (mkVersion [0, 18, 8, 0]))
       (userMaybeSpecifyPath "mhs" hcPath progdb)
+
+  mhsProperties <- mhsInfo verbosity progdb'
 
   let comp =
         Compiler
@@ -191,8 +184,13 @@ configure verbosity hcPath progdb = do
           , compilerProperties = mempty
           , compilerWiredInUnitIds = Nothing
           }
-      compPlatform = Nothing
+      compPlatform = platformFromTriple =<< lookup "Host platform" mhsProperties
   return (comp, compPlatform, progdb')
+
+mhsInfo :: Verbosity -> ProgramDb -> IO [(String, String)]
+mhsInfo verbosity progdb = do
+  output <- getDbProgramOutput verbosity mhsProgram progdb ["--info"]
+  maybe (dieWithException verbosity MhsCannotParseInfo) return (readMaybe output)
 
 -- | Only @mhs@: it finds the C compiler by itself.
 toolchainProgramNames :: ToolchainProgramNames
@@ -270,21 +268,11 @@ packageDbDirs verbosity comp progdb mbWorkDir packagedbs =
     dirsOf UserPackageDB = (: []) <$> userPackageDbDir comp
     dirsOf (SpecificPackageDB dir) = return [interpretSymbolicPath mbWorkDir dir]
 
--- | The default package search path of mhs, as @mhs -L@ lists it:
---
--- > /path/to/mhs-0.16.9.0/packages:
--- >   MicroHs-0.16.9.0
--- >   base-0.16.9.0
+-- | The default package search path of mhs.
 globalPackageDbDirs :: Verbosity -> ProgramDb -> IO [FilePath]
 globalPackageDbDirs verbosity progdb = do
-  output <- getDbProgramOutput verbosity mhsProgram progdb ["-L"]
-  -- The listing shows the packages subdirectories.
-  return
-    [ takeDirectory (dropWhileEnd (== ':') line)
-    | line@(c : _) <- lines output
-    , not (isSpace c)
-    , ":" `isSuffixOf` line
-    ]
+  mhsProperties <- mhsInfo verbosity progdb
+  return [dir | ("Package directory", dir) <- mhsProperties]
 
 -- | Where MicroCabal installs packages for the user: ~/.mcabal/mhs-<version>,
 -- or $CABALDIR/mhs-<version>.
@@ -342,9 +330,6 @@ readRegistrationFile verbosity file = do
 -- >   ...
 -- > other-modules:
 -- >   ...
---
--- A base without a registration is that of an mhs older than 0.17.1.0, see
--- Note [MicroHs package databases].
 describePackageFile :: Verbosity -> ProgramDb -> FilePath -> IO [InstalledPackageInfo]
 describePackageFile verbosity progdb pkgFile = do
   output <- getDbProgramOutput verbosity mhsProgram progdb ["-L" ++ pkgFile]
@@ -371,12 +356,6 @@ describePackageFile verbosity progdb pkgFile = do
                   , IPI.libraryDirs = [takeDirectory pkgFile]
                   , IPI.ldOptions = map Text.pack (field "linker opts")
                   }
-          when (pname == mkPackageName "base" && libname == LMainLibName) $
-            warn verbosity $
-              "The base of mhs in "
-                ++ pkgFile
-                ++ " has no registration, so packages that depend on base-4.x, or on the packages"
-                ++ " that base bundles, will not be found. mhs writes one since 0.17.1.0."
           return [pkg]
     _ -> do
       warn verbosity $
@@ -745,8 +724,7 @@ installInPackageDirectory verbosity comp progdb packageDbs unitIds mbDir = do
   dir <- maybe (userPackageDbDir comp) makeAbsolute mbDir
   -- mhs lists the directories of its search path as it reaches them, such as
   -- /path/to/bin/../mhs-0.16.9.0, so directories are compared canonicalized.
-  let searchedDirs = traverse canonicalizePath =<< globalPackageDbDirs verbosity progdb
-  searched <- searchedDirs
+  searched <- traverse canonicalizePath =<< globalPackageDbDirs verbosity progdb
   canonicalDir <- canonicalizePath dir
   closure <- closureIn verbosity index unitIds
   installed <- fmap catMaybes $ for closure $ \ipi -> do
@@ -761,9 +739,6 @@ installInPackageDirectory verbosity comp progdb packageDbs unitIds mbDir = do
             -- Named as mhs knows it, whatever version it is registered at.
             return (Just (dropExtension (takeFileName pkgFile)))
       Nothing -> return Nothing
-  -- mhs lists the directories of its search path that hold packages, as the
-  -- directory does now.
-  searchedNow <- searchedDirs
   notice verbosity $
     if null installed
       then "The libraries are where mhs finds them already."
@@ -772,7 +747,7 @@ installInPackageDirectory verbosity comp progdb packageDbs unitIds mbDir = do
           ++ intercalate ", " installed
           ++ " in "
           ++ dir
-          ++ if any (equalFilePath canonicalDir) searchedNow
+          ++ if any (equalFilePath canonicalDir) searched
             then ", where mhs finds them."
             else ", where mhs finds them when given -a" ++ dir ++ "."
 
@@ -844,6 +819,7 @@ registerPackage verbosity mbWorkDir comp progdb packageDbs installedPkgInfo = do
 -- | The errors of building with MicroHs.
 data MhsException
   = MhsNoGlobalPackageDb
+  | MhsCannotParseInfo
   | MhsPackageFileNotFound UnitId [FilePath]
   | MhsRegistrationFileParseError FilePath [String]
   | MhsMissingDependencies [UnitId]
@@ -864,11 +840,14 @@ mhsExceptionCode err = case err of
   MhsMissingDependencies{} -> 3204
   MhsRenamedReexports{} -> 3205
   MhsCSourceNameClash{} -> 3206
+  MhsCannotParseInfo{} -> 3207
 
 mhsExceptionMessage :: MhsException -> String
 mhsExceptionMessage err = case err of
   MhsNoGlobalPackageDb ->
-    "mhs does not report a package directory to register the package in (see 'mhs -L')."
+    "mhs does not report a package directory to register the package in (see 'mhs --info')."
+  MhsCannotParseInfo ->
+    "Can't parse the output of 'mhs --info'"
   MhsPackageFileNotFound unitId dirs ->
     "Cannot find the MicroHs package file of " ++ prettyShow unitId ++ " in " ++ intercalate ", " dirs
   MhsRegistrationFileParseError file errs ->
