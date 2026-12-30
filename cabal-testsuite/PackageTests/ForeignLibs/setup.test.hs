@@ -55,6 +55,16 @@ main = setupAndCabalTest . recordMode DoNotRecord $ do
             assertOutputContains "5678" result
             assertOutputContains "189" result
 
+        -- On Windows, GHC writes a COFF import library (<name>.dll.a) next
+        -- to every DLL it links. It must be installed next to the DLL.
+        case hostPlatform lbi of
+            Platform _ Windows -> do
+                shouldExist (flibdir installDirs </> "myforeignlib.dll")
+                shouldExist (flibdir installDirs </> "myforeignlib.dll.a")
+                shouldExist (flibdir installDirs </> "includeslib.dll")
+                shouldExist (flibdir installDirs </> "includeslib.dll.a")
+            _ -> return ()
+
         -- If we're on Linux, we should have built a library with a
         -- version. We will now check that it was installed correctly.
 #ifndef mingw32_HOST_OS
