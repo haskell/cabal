@@ -98,7 +98,6 @@ import Distribution.Simple.Program.Types
 import Distribution.Simple.Register
 import Distribution.Simple.Setup.Build
 import Distribution.Simple.Setup.Common
-import Distribution.Simple.Setup.Config
 import Distribution.Simple.Setup.Haddock (HaddockTarget (ForDevelopment))
 import Distribution.Simple.Setup.Repl
 import Distribution.Simple.SetupHooks.Internal
@@ -110,7 +109,6 @@ import qualified Distribution.Simple.SetupHooks.Rule as SetupHooks
 import Distribution.Simple.ShowBuildInfo
 import Distribution.Simple.Test.LibV09
 import Distribution.Simple.Utils
-import Distribution.Utils.Json
 
 import Distribution.Pretty
 import Distribution.System
@@ -192,7 +190,7 @@ build_setupHooks
     -- Before the actual building, dump out build-information.
     -- This way, if the actual compilation failed, the options have still been
     -- dumped.
-    dumpBuildInfo verbosity distPref (configDumpBuildInfo (configFlags lbi)) pkg_descr lbi flags
+    writeBuildInfo verbosity distPref pkg_descr lbi
 
     curDir <- absoluteWorkingDirLBI lbi
 
@@ -250,67 +248,6 @@ checkSemaphoreSupport
 checkSemaphoreSupport verbosity comp flags = do
   unless (jsemSupported comp || isNothing (flagToMaybe (buildUseSemaphore flags))) $
     dieWithException verbosity CheckSemaphoreSupport
-
--- | Write available build information for 'LocalBuildInfo' to disk.
---
--- Dumps detailed build information 'build-info.json' to the given directory.
--- Build information contains basics such as compiler details, but also
--- lists what modules a component contains and how to compile the component, assuming
--- lib:Cabal made sure that dependencies are up-to-date.
-dumpBuildInfo
-  :: Verbosity
-  -> SymbolicPath Pkg (Dir Dist)
-  -- ^ To which directory should the build-info be dumped?
-  -> Flag DumpBuildInfo
-  -- ^ Should we dump detailed build information for this component?
-  -> PackageDescription
-  -- ^ Mostly information from the .cabal file
-  -> LocalBuildInfo
-  -- ^ Configuration information
-  -> BuildFlags
-  -- ^ Flags that the user passed to build
-  -> IO ()
-dumpBuildInfo verbosity distPref dumpBuildInfoFlag pkg_descr lbi flags = do
-  when shouldDumpBuildInfo $ do
-    -- Changing this line might break consumers of the dumped build info.
-    -- Announce changes on mailing lists!
-    let activeTargets = allTargetsInBuildOrder' pkg_descr lbi
-    info verbosity $
-      "Dump build information for: "
-        ++ intercalate
-          ", "
-          ( map
-              (showComponentName . componentLocalName . targetCLBI)
-              activeTargets
-          )
-
-    (compilerProg, _) <- case flavorToProgram (compilerFlavor (compiler lbi)) of
-      Nothing ->
-        dieWithException verbosity $ UnknownCompilerFlavor (compilerFlavor (compiler lbi))
-      Just program -> requireProgram verbosity program (withPrograms lbi)
-
-    wdir <- absoluteWorkingDirLBI lbi
-    let (warns, json) = mkBuildInfo wdir pkg_descr lbi flags (compilerProg, compiler lbi) activeTargets
-        buildInfoText = renderJson json
-    unless (null warns) $
-      warn verbosity $
-        "Encountered warnings while dumping build-info:\n"
-          ++ unlines (map Text.unpack warns)
-    LBS.writeFile buildInfoFile buildInfoText
-
-  unless shouldDumpBuildInfo $
-    -- Remove existing build-info.json as it might be outdated now.
-    removeFileForcibly buildInfoFile
-  where
-    buildInfoFile = interpretSymbolicPathLBI lbi $ buildInfoPref distPref
-    shouldDumpBuildInfo = fromFlagOrDefault NoDumpBuildInfo dumpBuildInfoFlag == DumpBuildInfo
-
-    -- \| Given the flavor of the compiler, try to find out
-    -- which program we need.
-    flavorToProgram :: CompilerFlavor -> Maybe Program
-    flavorToProgram GHC = Just ghcProgram
-    flavorToProgram JHC = Just jhcProgram
-    flavorToProgram _ = Nothing
 
 repl
   :: PackageDescription

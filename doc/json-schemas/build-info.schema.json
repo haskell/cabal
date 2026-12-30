@@ -64,6 +64,82 @@
           },
           "cabal-file": {
             "type": "string"
+          },
+          "exposed-modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Of a library: the modules that it exposes."
+          },
+          "other-modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The modules of the component that it doesn't expose."
+          },
+          "autogen-modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The modules that Cabal or the package's Setup generates."
+          },
+          "signatures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Of a library: its Backpack signatures."
+          },
+          "reexported-modules": {
+            "type": "array",
+            "description": "Of a library: the modules that it re-exports from other libraries.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "unit-id": {
+                  "type": "string"
+                },
+                "module": {
+                  "type": "string"
+                }
+              },
+              "required": ["name", "unit-id", "module"]
+            }
+          },
+          "depends": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The unit ids of the libraries that the component depends on."
+          },
+          "exe-depends": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The unit ids of the executables that the component needs to be built."
+          },
+          "build-info": {
+            "type": "object",
+            "description": "The build info of the component after configure. Each field is named after the field of the .cabal file.",
+            "properties": {
+              "default-language": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         },
         "required": [
@@ -78,6 +154,44 @@
           "cabal-file"
         ]
       }
+    },
+    "package": {
+      "type": "object",
+      "description": "The fields of the package that don't belong to any one component.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "build-type": {
+          "type": "string"
+        },
+        "data-dir": {
+          "type": "string"
+        },
+        "data-files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "extra-source-files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "build-type",
+        "data-dir",
+        "data-files",
+        "extra-source-files"
+      ]
     }
   },
   "required": ["cabal-lib-version", "compiler", "components"]

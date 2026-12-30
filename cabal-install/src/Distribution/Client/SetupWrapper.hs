@@ -157,6 +157,7 @@ import Distribution.Utils.Generic (toUTF8BS)
 import Distribution.Compat.Stack
 import Distribution.ReadE
 import Distribution.Simple.Setup
+import Distribution.Simple.ShowBuildInfo (writeBuildInfo)
 import Distribution.Compat.Process (proc)
 import Distribution.System (Platform (..), buildPlatform)
 import Distribution.Utils.NubList
@@ -816,6 +817,7 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
       -- skip re-configuring; we retrieve the LocalBuildInfo stored on disk from
       -- the previous invocation of 'configure' and pass it to 'build'.
       writePersistBuildConfig mbWorkDir distPref lbi
+      writeBuildInfo verbosity distPref (LBI.localPkgDescr lbi) lbi
       return (Just lbi)
     LibraryMethod (InLibraryPostConfigureArgs sPhase lbi) ->
       case sPhase of
