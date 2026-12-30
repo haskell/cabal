@@ -926,43 +926,38 @@ installFLib
   -> PackageDescription
   -> ForeignLib
   -> IO ()
-installFLib verbosity lbi targetDir builtDir _pkg flib =
-  install
-    (foreignLibIsShared flib)
-    builtDir
-    targetDir
-    (flibTargetName lbi flib)
-  where
-    install isShared srcDir dstDir name = do
-      let src = srcDir </> name
-          dst = dstDir </> name
-      createDirectoryIfMissingVerbose verbosity True targetDir
-      -- TODO: Should we strip? (stripLibs lbi)
-      if isShared
-        then installExecutableFile verbosity src dst
-        else installOrdinaryFile verbosity src dst
-      -- Now install appropriate symlinks if library is versioned
-      let (Platform _ os) = hostPlatform lbi
-      unless (null (foreignLibVersion flib os)) $ do
-        when (os /= Linux) $ dieWithException verbosity CantInstallForeignLib
+installFLib verbosity lbi targetDir builtDir _pkg flib = do
+  let isShared = (foreignLibIsShared flib)
+      name = (flibTargetName lbi flib)
+      src = builtDir </> name
+      dst = targetDir </> name
+  createDirectoryIfMissingVerbose verbosity True targetDir
+
+  -- TODO: Should we strip? (stripLibs lbi)
+  if isShared
+    then installExecutableFile verbosity src dst
+    else installOrdinaryFile verbosity src dst
+
+  -- Now install appropriate symlinks if library is versioned
+  let (Platform _ os) = hostPlatform lbi
+  unless (null (foreignLibVersion flib os)) $ do
+    when (os /= Linux) $ dieWithException verbosity CantInstallForeignLib
 #ifndef mingw32_HOST_OS
-        -- 'createSymbolicLink file1 file2' creates a symbolic link
-        -- named 'file2' which points to the file 'file1'.
-        -- Note that we do want a symlink to 'name' rather than
-        -- 'dst', because the symlink will be relative to the
-        -- directory it's created in.
-        -- Finally, we first create the symlinks in a temporary
-        -- directory and then rename to simulate 'ln --force'.
-        withTempDirectory dstDir nm $ \tmpDir -> do
-            let link1 = flibBuildName lbi flib
-                link2 = "lib" ++ nm <.> "so"
-            createSymbolicLink name (tmpDir </> link1)
-            renameFile (tmpDir </> link1) (dstDir </> link1)
-            createSymbolicLink name (tmpDir </> link2)
-            renameFile (tmpDir </> link2) (dstDir </> link2)
-      where
-        nm :: String
-        nm = unUnqualComponentName $ foreignLibName flib
+    -- 'createSymbolicLink file1 file2' creates a symbolic link
+    -- named 'file2' which points to the file 'file1'.
+    -- Note that we do want a symlink to 'name' rather than
+    -- 'dst', because the symlink will be relative to the
+    -- directory it's created in.
+    -- Finally, we first create the symlinks in a temporary
+    -- directory and then rename to simulate 'ln --force'.
+    let nm = unUnqualComponentName $ foreignLibName flib
+    withTempDirectory targetDir nm $ \tmpDir -> do
+        let link1 = flibBuildName lbi flib
+            link2 = "lib" ++ nm <.> "so"
+        createSymbolicLink name (tmpDir </> link1)
+        renameFile (tmpDir </> link1) (targetDir </> link1)
+        createSymbolicLink name (tmpDir </> link2)
+        renameFile (tmpDir </> link2) (targetDir </> link2)
 #endif /* mingw32_HOST_OS */
 
 -- | Install for ghc, .hi, .a, .so, .bytecodelib and, if --with-ghci given, .o
@@ -1031,45 +1026,36 @@ installLib verbosity lbi targetDir dynlibTargetDir bytecodeTargetDir _builtDir p
             -- The behavior for "extra-bundled-libraries" changed in version 2.5.0.
             -- See ghc issue #15837 and Cabal PR #5855.
             | specVersion pkg < CabalSpecV3_0 -> do
-                sequence_
-                  [ installShared
-                    builtDir
-                    dynlibTargetDir
-                    (mkGenericSharedLibName platform compiler_id (Text.unpack $ l <> f))
-                  | l <- Text.pack (getHSLibraryName uid) : extraBundledLibs (libBuildInfo lib)
-                  , f <- mempty : extraDynLibFlavours (libBuildInfo lib)
-                  ]
+                forM_ (Text.pack (getHSLibraryName uid) : extraBundledLibs (libBuildInfo lib)) $ \l -> do
+                  forM_ (mempty : extraDynLibFlavours (libBuildInfo lib)) $ \f -> do
+                    installShared
+                      builtDir
+                      dynlibTargetDir
+                      (mkGenericSharedLibName platform compiler_id (Text.unpack $ l <> f))
             | otherwise -> do
-                sequence_
-                  [ installShared
+                forM_ (mempty : extraDynLibFlavours (libBuildInfo lib)) $ \f -> do
+                  let dynlibName =
+                        mkGenericSharedLibName
+                          platform
+                          compiler_id
+                          (getHSLibraryName uid ++ Text.unpack f)
+                  installShared
                     builtDir
                     dynlibTargetDir
-                    ( mkGenericSharedLibName
-                        platform
-                        compiler_id
-                        (getHSLibraryName uid ++ Text.unpack f)
-                    )
-                  | f <- mempty : extraDynLibFlavours (libBuildInfo lib)
-                  ]
-                sequence_
-                  [ do
-                    files <- listDirectory (i builtDir)
+                    dynlibName
+
+                  builtDirFiles <- listDirectory (i builtDir)
+                  forM_ (extraBundledLibs (libBuildInfo lib)) $ \l -> do
                     let l' =
                           mkGenericSharedBundledLibName
                             platform
                             compiler_id
                             (Text.unpack $ l <> f)
-                    forM_ files $ \file ->
+                    forM_ builtDirFiles $ \file ->
                       when (l' `isPrefixOf` file) $ do
                         isFile <- doesFileExist (i $ builtDir </> makeRelativePathEx file)
-                        when isFile $ do
-                          installShared
-                            builtDir
-                            dynlibTargetDir
-                            file
-                  | l <- extraBundledLibs (libBuildInfo lib)
-                  , f <- mempty : extraDynLibFlavours (libBuildInfo lib)
-                  ]
+                        when isFile $
+                          installShared builtDir dynlibTargetDir file
   where
     -- See Note [Symbolic paths] in Distribution.Utils.Path
     i = interpretSymbolicPathLBI lbi
@@ -1111,7 +1097,7 @@ installLib verbosity lbi targetDir dynlibTargetDir bytecodeTargetDir _builtDir p
       when dirExists $ copyDirectoryRecursive verbosity src dst
 
     compiler_id = compilerId (compiler lbi)
-    platform = hostPlatform lbi
+    platform@(Platform _ platform_os) = hostPlatform lbi
     uid = componentUnitId clbi
     profileLibName = mkProfLibName uid
     bytecodeLibName = mkBytecodeLibName compiler_id uid
