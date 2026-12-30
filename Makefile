@@ -237,6 +237,52 @@ cabal-install-test-accept:
 	rm -rf .ghc.environment.*
 	cd cabal-testsuite && `cabal list-bin cabal-tests` --with-cabal=`cabal list-bin cabal` --hide-successes -j3 --accept ${TEST}
 
+# API diff (packdiff)
+##############################################################################
+
+# https://github.com/composewell/packdiff
+# Bump the version and the checksum of the Linux binary together.
+PACKDIFF_VERSION := 0.1.0
+PACKDIFF_SHA256 := 82a4deed88b9a573287a5db35d479f1d360c219675cde2b5684cae2bfaf4447b
+PACKDIFF_URL := https://github.com/composewell/packdiff
+
+API_PACKAGES := Cabal-syntax Cabal cabal-install cabal-install-solver Cabal-hooks
+API_BASE ?= origin/master
+
+.PHONY: api-install
+api-install: ## Install the packdiff tool used for API diffing.
+	rm -rf "$${TMPDIR:-/tmp}/packdiff-install"
+	mkdir -p "$${TMPDIR:-/tmp}/packdiff-install" "$(HOME)/.local/bin"
+ifeq ($(shell uname -sm), Linux x86_64)
+	cd "$${TMPDIR:-/tmp}/packdiff-install" && \
+		curl -sSfLO $(PACKDIFF_URL)/releases/download/v$(PACKDIFF_VERSION)/packdiff-linux-x86_64.tar.gz && \
+		echo "$(PACKDIFF_SHA256)  packdiff-linux-x86_64.tar.gz" | sha256sum -c && \
+		tar -xzf packdiff-linux-x86_64.tar.gz -C "$(HOME)/.local/bin" packdiff
+else
+	curl -sSfL $(PACKDIFF_URL)/archive/refs/tags/v$(PACKDIFF_VERSION).tar.gz | tar -xz -C "$${TMPDIR:-/tmp}/packdiff-install"
+	cd "$${TMPDIR:-/tmp}/packdiff-install/packdiff-$(PACKDIFF_VERSION)" && \
+		cabal install exe:packdiff --install-method=copy --installdir=$(HOME)/.local/bin --overwrite-policy=always
+endif
+
+.PHONY: api-diff
+api-diff: ## API diff of PKG (default: all library packages) between API_BASE (default: origin/master) and HEAD.
+	@command -v packdiff >/dev/null || { echo "packdiff not found; run 'make api-install'"; exit 1; }
+	@# NB: packdiff literally runs 'git checkout' on the given revisions, so:
+	@#  * revisions are resolved to SHAs *before* running (a literal "HEAD"
+	@#    would be re-resolved after switching to the base revision);
+	@#  * the worktree must be clean (commit or stash first);
+	@#  * the base revision must be buildable with the local GHC;
+	@#  * the base is resolved to its merge base with HEAD, so a branch that
+	@#    is behind API_BASE does not report API_BASE's own API changes;
+	@#  * on success the worktree is left at HEAD, on failure at the base.
+	@set -eu; \
+	base=$$(git merge-base $(API_BASE) HEAD); \
+	head=$$(git rev-parse HEAD); \
+	for pkg in $(if $(PKG),$(PKG),$(API_PACKAGES)); do \
+		echo "== packdiff $$pkg: $$base -> $$head =="; \
+		packdiff diff $$pkg $$base $$pkg $$head; \
+	done
+
 # Docker validation
 
 # Use this carefully, on big machine you can say
