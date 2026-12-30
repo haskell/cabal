@@ -26,13 +26,15 @@ import Distribution.Client.NixStyleOptions
   )
 import Distribution.Client.ProjectConfig.Types
   ( PackageConfig (..)
+  , PackageOptionTarget (..)
   , ProjectConfig (..)
   , ProjectConfigs (..)
+  , resolvePackageOption
+  , singletonProjectConfigs
   )
 import Distribution.Client.ProjectOrchestration
 import Distribution.Client.Setup
   ( GlobalFlags
-  , InstallFlags (..)
   )
 import Distribution.Client.TargetProblem
   ( TargetProblem (..)
@@ -45,7 +47,7 @@ import Distribution.Simple.Command
   , option
   , usageAlternatives
   )
-import Distribution.Simple.Flag (Flag, pattern Flag)
+import Distribution.Simple.Flag (Flag, pattern Flag, pattern NoFlag)
 import Distribution.Simple.Setup
   ( HaddockFlags (..)
   , fromFlagOrDefault
@@ -124,6 +126,17 @@ mkConfigAbsolute (ProjectConfigs relSources) =
                 }
           }
 
+-- | @cabal haddock@ implies @--enable-documentation@, with the lowest
+-- precedence, unless documentation is disabled for the local packages.
+impliedDocumentation :: ProjectConfigs -> ProjectConfigs
+impliedDocumentation config =
+  singletonProjectConfigs
+    mempty{projectConfigAllPackages = mempty{packageConfigDocumentation = implied}}
+  where
+    implied = case resolvePackageOption config AnyLocalPackage packageConfigDocumentation of
+      Flag False -> NoFlag
+      _ -> Flag True
+
 mkFlagsAbsolute :: NixStyleFlags ClientHaddockFlags -> IO (NixStyleFlags ClientHaddockFlags)
 mkFlagsAbsolute relFlags = do
   let relHaddockFlags = haddockFlags relFlags
@@ -142,9 +155,7 @@ haddockAction relFlags targetStrings globalFlags = do
 
   let
     verbosity = cfgVerbosity normal flags
-    installDoc = fromFlagOrDefault True (installDocumentation installFlags)
-    flags' = flags{installFlags = installFlags{installDocumentation = Flag installDoc}}
-    cliConfig = commandLineFlagsToProjectConfig globalFlags flags' mempty -- ClientInstallFlags, not needed here
+    cliConfig = commandLineFlagsToProjectConfig globalFlags flags mempty -- ClientInstallFlags, not needed here
   projCtx <- establishProjectBaseContext verbosity cliConfig HaddockCommand
 
   let relBaseCtx@ProjectBaseContext{projectConfig = relProjectConfig} =
@@ -157,7 +168,7 @@ haddockAction relFlags targetStrings globalFlags = do
                 }
           }
   absProjectConfig <- mkConfigAbsolute relProjectConfig
-  let baseCtx = relBaseCtx{projectConfig = absProjectConfig}
+  let baseCtx = relBaseCtx{projectConfig = impliedDocumentation absProjectConfig <> absProjectConfig}
 
   targetSelectors <-
     either (reportTargetSelectorProblems verbosity) return

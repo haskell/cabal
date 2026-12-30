@@ -1075,6 +1075,9 @@ cabal haddock
 ``cabal haddock [FLAGS] [TARGET]`` builds Haddock documentation for
 the specified packages within the project.
 
+The documentation of their dependencies is built too, see
+:cfg-field:`documentation` for how to turn that off.
+
 If a target is not a library :cfg-field:`haddock-benchmarks`,
 :cfg-field:`haddock-executables`, :cfg-field:`haddock-internal`,
 :cfg-field:`haddock-tests` will be implied as necessary.
