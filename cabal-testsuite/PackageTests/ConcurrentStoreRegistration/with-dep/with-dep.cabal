@@ -1,0 +1,8 @@
+cabal-version: 2.4
+name: with-dep
+version: 1.0
+
+library
+  exposed-modules: WithDep
+  build-depends: base, dep
+  default-language: Haskell2010
