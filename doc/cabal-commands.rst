@@ -864,6 +864,32 @@ and fully-qualified.
     example, if the set of ``cabal target all:exes`` has one item then ``cabal
     list-bin all:exes`` will work too.
 
+.. option:: --output-format=text|json
+
+    The format of the output. The default is ``text``.
+
+    With ``json``, each target comes with its ``unit-id``, which is the ``id``
+    of the unit in ``plan.json`` that the target is in. The components of a
+    package that is built as a whole, such as one with ``build-type: Custom``,
+    are all in the same unit.
+
+    .. code-block:: console
+
+        $ cabal target pkg:foo --output-format=json | jq
+        {
+          "cabal-version": "3.19.0.0",
+          "targets": [
+            {
+              "target": "foo:exe:foo-exe",
+              "unit-id": "foo-1.0-inplace-foo-exe"
+            },
+            {
+              "target": "foo:lib:foo",
+              "unit-id": "foo-1.0-inplace"
+            }
+          ]
+        }
+
 .. _command-group-build:
 
 Build action phase control
