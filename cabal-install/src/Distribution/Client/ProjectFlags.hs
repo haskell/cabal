@@ -63,6 +63,15 @@ defaultProjectFlags =
     , flagProjectFileParser = mempty
     }
 
+-- | @--ignore-project@ is itself ignored when @--project-dir@ or
+-- @--project-file@ is also given. The @--ignore-project@ option checks for
+-- those that came before it, and this undoes it for those that come after
+-- it, so that the order of the options doesn't matter (#12651).
+unignoreProject :: Flag a -> ProjectFlags -> ProjectFlags
+unignoreProject (Flag _) flags
+  | flagIgnoreProject flags == Flag True = flags{flagIgnoreProject = toFlag False}
+unignoreProject _ flags = flags
+
 projectFlagsOptions :: ShowOrParseArgs -> [OptionField ProjectFlags]
 projectFlagsOptions showOrParseArgs =
   [ option
@@ -70,14 +79,14 @@ projectFlagsOptions showOrParseArgs =
       ["project-dir"]
       "Set the path of the project directory"
       flagProjectDir
-      (\path flags -> flags{flagProjectDir = path})
+      (\path flags -> unignoreProject path flags{flagProjectDir = path})
       (reqArg "DIR" (succeedReadE Flag) flagToList)
   , option
       []
       ["project-file"]
       "Set the path of the cabal.project file (relative to the project directory when relative)"
       flagProjectFile
-      (\pf flags -> flags{flagProjectFile = pf})
+      (\pf flags -> unignoreProject pf flags{flagProjectFile = pf})
       (reqArg "FILE" (succeedReadE Flag) flagToList)
   , option
       ['z']

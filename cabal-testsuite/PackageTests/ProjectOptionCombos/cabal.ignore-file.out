@@ -1,4 +1,3 @@
-# --ignore-project --project-file* (* = ignored)
-# BUG: the users guide says --ignore-project is the one ignored
+# --ignore-project* --project-file (* = ignored)
 # cabal v2-sdist
-./no-project.cabal
+other-project/other-project.cabal
