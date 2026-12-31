@@ -35,7 +35,7 @@ module Distribution.Client.JobControl
 import Distribution.Client.Compat.Prelude
 import Prelude ()
 
-import Control.Concurrent (forkIO, forkIOWithUnmask, threadDelay)
+import Control.Concurrent (forkIO, forkIOWithUnmask)
 import Control.Concurrent.MVar
 import Control.Concurrent.STM (STM, TVar, atomically, modifyTVar', newTVarIO, readTVar)
 import Control.Concurrent.STM.TChan
@@ -48,6 +48,7 @@ import Distribution.Simple.Compiler
 import Distribution.Simple.Utils
 import Distribution.Types.ParStrat
 import System.Semaphore
+import System.Timeout (timeout)
 
 -- | A simple concurrency abstraction. Jobs can be spawned and can complete
 -- in any order. This allows both serial and parallel implementations.
@@ -213,12 +214,14 @@ newSemaphoreJobControl verbosity maxJobLimit = do
     worker sem inqVar outqVar =
       forever $ do
         job <- atomically $ readTChan inqVar
+        finished <- newEmptyMVar
         -- mask so that the fork happens atomically with the acquire.
         mask_ $ do
           -- waitOnSemaphore is interruptible under mask_
           tok <- waitOnSemaphore sem
           void $ forkIOWithUnmask $ \unmask -> do
             res <- try (unmask job) `finally` releaseSemaphoreToken tok
+            putMVar finished ()
             atomically $ writeTChan outqVar res
         -- Try to give GHC enough time to compute the module graph and then
         -- request some additional capabilities if it can make use of them. The
@@ -227,7 +230,7 @@ newSemaphoreJobControl verbosity maxJobLimit = do
         --
         -- 0.25s is chosen by discussion between MP and SD on Mar 17th 2023 as a number
         -- which isn't too big and not too small but also, not scientifically.
-        threadDelay 250000
+        void $ timeout 250000 (takeMVar finished)
 
     spawn :: TChan (IO a) -> TVar Int -> IO a -> IO ()
     spawn inqVar countVar job =
