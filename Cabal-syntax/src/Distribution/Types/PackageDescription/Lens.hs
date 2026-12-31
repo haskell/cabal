@@ -5,19 +5,14 @@ module Distribution.Types.PackageDescription.Lens
   , module Distribution.Types.PackageDescription.Lens
   ) where
 
-import Data.Bifunctor
 import Distribution.Compat.Lens
 import Distribution.Compat.Prelude
 import Prelude ()
 
-import Distribution.CabalSpecVersion (CabalSpecVersion)
-import Distribution.Compiler (CompilerFlavor)
-import Distribution.License (License)
 import Distribution.ModuleName (ModuleName)
 import Distribution.Types.Benchmark (Benchmark, benchmarkModules)
 import Distribution.Types.Benchmark.Lens (benchmarkBuildInfo, benchmarkName)
 import Distribution.Types.BuildInfo (BuildInfo)
-import Distribution.Types.BuildType (BuildType)
 import Distribution.Types.ComponentName (ComponentName (..))
 import Distribution.Types.Executable (Executable, exeModules)
 import Distribution.Types.Executable.Lens (exeBuildInfo, exeName)
@@ -26,101 +21,10 @@ import Distribution.Types.ForeignLib.Lens (foreignLibBuildInfo, foreignLibName)
 import Distribution.Types.Library (Library, explicitLibModules)
 import Distribution.Types.Library.Lens (libBuildInfo, libName)
 import Distribution.Types.PackageDescription (PackageDescription)
-import Distribution.Types.PackageId (PackageIdentifier)
-import Distribution.Types.SetupBuildInfo (SetupBuildInfo)
-import Distribution.Types.SourceRepo (SourceRepo)
 import Distribution.Types.TestSuite (TestSuite, testModules)
 import Distribution.Types.TestSuite.Lens (testBuildInfo, testName)
-import Distribution.Utils.Path
-import Distribution.Version (VersionRange)
 
-import Data.Text (Text)
-import qualified Data.Text as T
-import qualified Distribution.SPDX as SPDX
 import qualified Distribution.Types.PackageDescription as T
-
-package :: Lens' PackageDescription PackageIdentifier
-package f s = fmap (\x -> s{T.package = x}) (f (T.package s))
-{-# INLINE package #-}
-
-licenseRaw :: Lens' PackageDescription (Either SPDX.License License)
-licenseRaw f s = fmap (\x -> s{T.licenseRaw = x}) (f (T.licenseRaw s))
-{-# INLINE licenseRaw #-}
-
-licenseFiles :: Lens' PackageDescription [RelativePath Pkg File]
-licenseFiles f s = fmap (\x -> s{T.licenseFiles = x}) (f (T.licenseFiles s))
-{-# INLINE licenseFiles #-}
-
-copyright :: Lens' PackageDescription Text
-copyright f s = fmap (\x -> s{T.copyright = x}) (f (T.copyright s))
-{-# INLINE copyright #-}
-
-maintainer :: Lens' PackageDescription Text
-maintainer f s = fmap (\x -> s{T.maintainer = x}) (f (T.maintainer s))
-{-# INLINE maintainer #-}
-
-author :: Lens' PackageDescription Text
-author f s = fmap (\x -> s{T.author = x}) (f (T.author s))
-{-# INLINE author #-}
-
-stability :: Lens' PackageDescription Text
-stability f s = fmap (\x -> s{T.stability = x}) (f (T.stability s))
-{-# INLINE stability #-}
-
-testedWith :: Lens' PackageDescription [(CompilerFlavor, VersionRange)]
-testedWith f s = fmap (\x -> s{T.testedWith = x}) (f (T.testedWith s))
-{-# INLINE testedWith #-}
-
-homepage :: Lens' PackageDescription Text
-homepage f s = fmap (\x -> s{T.homepage = x}) (f (T.homepage s))
-{-# INLINE homepage #-}
-
-pkgUrl :: Lens' PackageDescription Text
-pkgUrl f s = fmap (\x -> s{T.pkgUrl = x}) (f (T.pkgUrl s))
-{-# INLINE pkgUrl #-}
-
-bugReports :: Lens' PackageDescription Text
-bugReports f s = fmap (\x -> s{T.bugReports = x}) (f (T.bugReports s))
-{-# INLINE bugReports #-}
-
-sourceRepos :: Lens' PackageDescription [SourceRepo]
-sourceRepos f s = fmap (\x -> s{T.sourceRepos = x}) (f (T.sourceRepos s))
-{-# INLINE sourceRepos #-}
-
-synopsis :: Lens' PackageDescription Text
-synopsis f s = fmap (\x -> s{T.synopsis = x}) (f (T.synopsis s))
-{-# INLINE synopsis #-}
-
-description :: Lens' PackageDescription Text
-description f s = fmap (\x -> s{T.description = x}) (f (T.description s))
-{-# INLINE description #-}
-
-category :: Lens' PackageDescription Text
-category f s = fmap (\x -> s{T.category = x}) (f (T.category s))
-{-# INLINE category #-}
-
-customFieldsPD :: Lens' PackageDescription [(String, String)]
-customFieldsPD f s = fmap (\x -> s{T.customFieldsPD = x}) (f (T.customFieldsPD s))
-{-# INLINE customFieldsPD #-}
-
-customFieldsPDText :: Lens' PackageDescription [(T.Text, T.Text)]
-customFieldsPDText = customFieldsPD . textLens
-  where
-    textLens :: Lens' [(String, String)] [(T.Text, T.Text)]
-    textLens f = fmap (map (bimap T.unpack T.unpack)) . f . map (bimap T.pack T.pack)
-{-# INLINE customFieldsPDText #-}
-
-specVersion :: Lens' PackageDescription CabalSpecVersion
-specVersion f s = fmap (\x -> s{T.specVersion = x}) (f (T.specVersion s))
-{-# INLINE specVersion #-}
-
-buildTypeRaw :: Lens' PackageDescription (Maybe BuildType)
-buildTypeRaw f s = fmap (\x -> s{T.buildTypeRaw = x}) (f (T.buildTypeRaw s))
-{-# INLINE buildTypeRaw #-}
-
-setupBuildInfo :: Lens' PackageDescription (Maybe SetupBuildInfo)
-setupBuildInfo f s = fmap (\x -> s{T.setupBuildInfo = x}) (f (T.setupBuildInfo s))
-{-# INLINE setupBuildInfo #-}
 
 library :: Lens' PackageDescription (Maybe Library)
 library f s = fmap (\x -> s{T.library = x}) (f (T.library s))
@@ -145,30 +49,6 @@ testSuites f s = fmap (\x -> s{T.testSuites = x}) (f (T.testSuites s))
 benchmarks :: Lens' PackageDescription [Benchmark]
 benchmarks f s = fmap (\x -> s{T.benchmarks = x}) (f (T.benchmarks s))
 {-# INLINE benchmarks #-}
-
-dataFiles :: Lens' PackageDescription [RelativePath DataDir File]
-dataFiles f s = fmap (\x -> s{T.dataFiles = x}) (f (T.dataFiles s))
-{-# INLINE dataFiles #-}
-
-dataDir :: Lens' PackageDescription (SymbolicPath Pkg (Dir DataDir))
-dataDir f s = fmap (\x -> s{T.dataDir = x}) (f (T.dataDir s))
-{-# INLINE dataDir #-}
-
-extraSrcFiles :: Lens' PackageDescription [RelativePath Pkg File]
-extraSrcFiles f s = fmap (\x -> s{T.extraSrcFiles = x}) (f (T.extraSrcFiles s))
-{-# INLINE extraSrcFiles #-}
-
-extraTmpFiles :: Lens' PackageDescription [RelativePath Pkg File]
-extraTmpFiles f s = fmap (\x -> s{T.extraTmpFiles = x}) (f (T.extraTmpFiles s))
-{-# INLINE extraTmpFiles #-}
-
-extraDocFiles :: Lens' PackageDescription [RelativePath Pkg File]
-extraDocFiles f s = fmap (\x -> s{T.extraDocFiles = x}) (f (T.extraDocFiles s))
-{-# INLINE extraDocFiles #-}
-
-extraFiles :: Lens' PackageDescription [RelativePath Pkg File]
-extraFiles f s = fmap (\x -> s{T.extraFiles = x}) (f (T.extraFiles s))
-{-# INLINE extraFiles #-}
 
 -- | @since 3.0.0.0
 allLibraries :: Traversal' PackageDescription Library

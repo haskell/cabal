@@ -438,8 +438,8 @@ exAvSrcPkg ex =
           , srcpkgDescrOverride = Nothing
           , srcpkgDescription =
               C.GenericPackageDescription
-                { C.packageDescription =
-                    C.emptyPackageDescription
+                { C.gpdPackageHeader =
+                    C.emptyPackageHeader
                       { C.package = pkgId
                       , C.setupBuildInfo = setup
                       , C.licenseRaw = Right BSD3

@@ -977,7 +977,7 @@ installLib
   -- ^ install location for bytecode libraries
   -> FilePath
   -- ^ Build location
-  -> PackageDescription
+  -> PackageHeader
   -> Library
   -> ComponentLocalBuildInfo
   -> IO ()

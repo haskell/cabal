@@ -130,7 +130,7 @@ markupPackage
   -> LocalBuildInfo
   -> SymbolicPath Pkg (Dir Dist)
   -- ^ Testsuite \"dist/\" prefix
-  -> PD.PackageDescription
+  -> PD.PackageHeader
   -> [TestSuite]
   -> IO ()
 markupPackage verbosity HPCMarkupInfo{pathsToLibsArtifacts, libsModulesToInclude} lbi testDistPref pkg_descr suites = do

@@ -103,7 +103,7 @@ import Distribution.Simple.Utils
   , warn
   )
 import Distribution.Types.InstalledPackageInfo (InstalledPackageInfo (..))
-import Distribution.Types.PackageDescription (PackageDescription (benchmarks, subLibraries, testSuites))
+import Distribution.Types.PackageDescription (PackageDescription (benchmarks, packageHeader, subLibraries, testSuites))
 import Distribution.Types.PackageId (pkgName)
 import Distribution.Types.PackageName (unPackageName)
 import Distribution.Types.UnitId (unUnitId)
@@ -253,7 +253,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                       unitId = elabUnitId package
                       packageDir = haddockDirName ForDevelopment pkg_descr
                       destDir = outputDir </> packageDir
-                      interfacePath = destDir </> haddockPath pkg_descr
+                      interfacePath = destDir </> haddockPath (packageHeader pkg_descr)
 
                       buildDir = distBuildDirectory distLayout distDirParams
                       docDir =
@@ -275,7 +275,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                                       sublibInterfacePath =
                                         outputDir
                                           </> sublibDirPath
-                                          </> haddockLibraryPath pkg_descr lib
+                                          </> haddockLibraryPath (packageHeader pkg_descr) lib
                                 ]
                               ++ [ (testPath, testInterfacePath, Visible)
                                  | test <- testSuites pkg_descr
@@ -283,7 +283,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                                        testInterfacePath =
                                         outputDir
                                           </> testPath
-                                          </> haddockPath pkg_descr
+                                          </> haddockPath (packageHeader pkg_descr)
                                  ]
                               ++ [ (benchPath, benchInterfacePath, Visible)
                                  | bench <- benchmarks pkg_descr
@@ -291,7 +291,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                                        benchInterfacePath =
                                         outputDir
                                           </> benchPath
-                                          </> haddockPath pkg_descr
+                                          </> haddockPath (packageHeader pkg_descr)
                                  ]
                       infos' <-
                         mapM
@@ -326,7 +326,7 @@ haddockProjectAction flags _extraArgs globalFlags = do
                       -- TODO: use `InstallDirTemplates`
                       docDir = packageDir </> "share" </> "doc" </> "html"
                       destDir = outputDir </> haddockDirName ForDevelopment pkg_descr
-                      interfacePath = destDir </> haddockPath pkg_descr
+                      interfacePath = destDir </> haddockPath (packageHeader pkg_descr)
                   a <- doesDirectoryExist docDir
                   case a of
                     True -> do

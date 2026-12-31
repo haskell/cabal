@@ -27,9 +27,6 @@ import Distribution.Package
   )
 import Distribution.PackageDescription (PackageFlag (..), repoKind, repoLocation, sourceRepos, unFlagName)
 import qualified Distribution.PackageDescription as Source
-import Distribution.PackageDescription.Configuration
-  ( flattenPackageDescription
-  )
 import Distribution.Types.Dependency
 import Distribution.Types.UnqualComponentName
 
@@ -561,7 +558,7 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
       { pkgName =
           combine
             packageName
-            source
+            sourceHeader
             packageName
             installed
       , selectedVersion =
@@ -575,42 +572,42 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
       , license =
           combine
             Source.licenseRaw
-            source
+            sourceHeader
             Installed.license
             installed
       , maintainer =
           combine
             Source.maintainer
-            source
+            sourceHeader
             Installed.maintainer
             installed
       , author =
           combine
             Source.author
-            source
+            sourceHeader
             Installed.author
             installed
       , homepage =
           combine
             Source.homepage
-            source
+            sourceHeader
             Installed.homepage
             installed
-      , bugReports = maybe mempty Source.bugReports source
+      , bugReports = maybe mempty Source.bugReports sourceHeader
       , sourceRepo =
-          fromMaybe mempty $ (uncons Nothing (fmap Text.unpack . repoLocation) . sortBy (comparing repoKind) . sourceRepos) =<< source
+          fromMaybe mempty $ (uncons Nothing (fmap Text.unpack . repoLocation) . sortBy (comparing repoKind) . sourceRepos) =<< sourceHeader
       , -- TODO: installed package info is missing synopsis
-        synopsis = maybe mempty Source.synopsis source
+        synopsis = maybe mempty Source.synopsis sourceHeader
       , description =
           combine
             Source.description
-            source
+            sourceHeader
             Installed.description
             installed
       , category =
           combine
             Source.category
-            source
+            sourceHeader
             Installed.category
             installed
       , flags = maybe [] Source.genPackageFlags sourceGeneric
@@ -624,14 +621,14 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
             (map Installed.exposedName . Installed.exposedModules)
             installed
             -- NB: only for the PUBLIC library
-            (concatMap getListOfExposedModules . maybeToList . Source.library)
-            source
+            (foldMap (foldMap getListOfExposedModules) . Source.condLibrary)
+            sourceGeneric
       , dependencies =
           combine
             ( map (SourceDependency . simplifyDependency)
                 . Source.allBuildDepends
             )
-            source
+            sourceGeneric
             (map InstalledDependency . Installed.depends)
             installed
       , haddockHtml = fromMaybe "" $ (listToMaybe . Installed.haddockHTMLs) =<< installed
@@ -652,7 +649,7 @@ mergePackageInfo versionPref installedPkgs sourcePkgs selectedPkg showVer =
       | isJust selectedPkg = selectedPkg
       | otherwise = latestWithPref versionPref sourcePkgs
     sourceGeneric = fmap srcpkgDescription sourceSelected
-    source = fmap flattenPackageDescription sourceGeneric
+    sourceHeader = fmap Source.gpdPackageHeader sourceGeneric
 
     uncons :: b -> (a -> b) -> [a] -> b
     uncons z _ [] = z

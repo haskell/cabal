@@ -3,7 +3,12 @@
 -- This modules provides functions for working with both the legacy
 -- "build-tools" field, and its replacement, "build-tool-depends". Prefer using
 -- the functions contained to access those fields directly.
-module Distribution.Simple.BuildToolDepends where
+module Distribution.Simple.BuildToolDepends
+  ( desugarBuildTool
+  , getAllToolDependencies
+  , isInternal
+  , getAllInternalToolDependencies
+  ) where
 
 import Distribution.Compat.Prelude
 import Prelude ()
@@ -14,6 +19,9 @@ import Distribution.Package
 import Distribution.PackageDescription
 import Distribution.Types.ComponentRequestedSpec
 
+import Distribution.Compat.Lens (toListOf)
+import qualified Distribution.Types.Executable.Lens as L
+
 -- | Same as 'desugarBuildTool', but requires atomic information (package
 -- name, executable names) instead of a whole 'PackageDescription'.
 desugarBuildToolSimple
@@ -21,12 +29,12 @@ desugarBuildToolSimple
   -> [UnqualComponentName]
   -> LegacyExeDependency
   -> Maybe ExeDependency
-desugarBuildToolSimple pname exeNames (LegacyExeDependency name reqVer)
+desugarBuildToolSimple pname exes (LegacyExeDependency name reqVer)
   | foundLocal = Just $ ExeDependency pname toolName reqVer
   | otherwise = Map.lookup name allowMap
   where
     toolName = mkUnqualComponentName name
-    foundLocal = toolName `elem` exeNames
+    foundLocal = toolName `elem` exes
     allowlist =
       [ "hscolour"
       , "haddock"
@@ -54,14 +62,14 @@ desugarBuildToolSimple pname exeNames (LegacyExeDependency name reqVer)
 --
 -- The first cases matches first.
 desugarBuildTool
-  :: PackageDescription
+  :: (Package pkg, L.HasExecutables pkg)
+  => pkg
   -> LegacyExeDependency
   -> Maybe ExeDependency
-desugarBuildTool pkg led =
+desugarBuildTool pkg =
   desugarBuildToolSimple
     (packageName pkg)
-    (map exeName $ executables pkg)
-    led
+    (exeNames pkg)
 
 -- | Get everything from "build-tool-depends", along with entries from
 -- "build-tools" that we know how to desugar.
@@ -69,11 +77,29 @@ desugarBuildTool pkg led =
 -- This should almost always be used instead of just accessing the
 -- `buildToolDepends` field directly.
 getAllToolDependencies
-  :: PackageDescription
+  :: (Package pkg, L.HasExecutables pkg)
+  => pkg
   -> BuildInfo
   -> [ExeDependency]
-getAllToolDependencies pkg bi =
-  buildToolDepends bi ++ mapMaybe (desugarBuildTool pkg) (buildTools bi)
+getAllToolDependencies pkg =
+  getAllToolDependenciesSimple
+    (packageName pkg)
+    (exeNames pkg)
+
+-- | The names of the package's executables.
+exeNames :: L.HasExecutables pkg => pkg -> [UnqualComponentName]
+exeNames = map exeName . toListOf L.traverseExecutables
+
+-- | Same as 'getAllToolDependencies', but requires atomic information
+-- (package name, executable names) instead of a whole 'PackageDescription',
+-- like 'desugarBuildToolSimple'.
+getAllToolDependenciesSimple
+  :: PackageName
+  -> [UnqualComponentName]
+  -> BuildInfo
+  -> [ExeDependency]
+getAllToolDependenciesSimple pname exes bi =
+  buildToolDepends bi ++ mapMaybe (desugarBuildToolSimple pname exes) (buildTools bi)
 
 -- | Does the given executable dependency map to this current package?
 --
@@ -96,7 +122,7 @@ getAllToolDependencies pkg bi =
 -- version bounds and components of the package are unchecked. This is because
 -- we sanitize exe deps so that the matching name implies these other
 -- conditions.
-isInternal :: PackageDescription -> ExeDependency -> Bool
+isInternal :: Package pkg => pkg -> ExeDependency -> Bool
 isInternal pkg (ExeDependency n _ _) = n == packageName pkg
 
 -- | Get internal "build-tool-depends", along with internal "build-tools"
@@ -104,7 +130,8 @@ isInternal pkg (ExeDependency n _ _) = n == packageName pkg
 -- This is a tiny function, but used in a number of places. The same
 -- restrictions that apply to `isInternal` also apply to this function.
 getAllInternalToolDependencies
-  :: PackageDescription
+  :: (Package pkg, L.HasExecutables pkg)
+  => pkg
   -> BuildInfo
   -> [UnqualComponentName]
 getAllInternalToolDependencies pkg bi =

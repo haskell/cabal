@@ -890,7 +890,7 @@ getBuildConfig globalFlags hooks verbosity distPref = do
 -- --------------------------------------------------------------------------
 -- Cleaning
 
-clean :: VerbosityHandles -> PackageDescription -> CleanFlags -> IO ()
+clean :: VerbosityHandles -> PackageHeader -> CleanFlags -> IO ()
 clean verbHandles pkg_descr flags = do
   let common = cleanCommonFlags flags
       verbosity = mkVerbosity verbHandles (fromFlag (setupVerbosity common))
@@ -937,16 +937,16 @@ simpleUserHooksWithHandles verbHandles =
       instHook = defaultInstallHook verbHandles
     , testHook = defaultTestHook verbHandles
     , benchHook = defaultBenchHook verbHandles
-    , cleanHook = \p _ _ f -> clean verbHandles p f
+    , cleanHook = \p _ _ f -> clean verbHandles (packageHeader p) f
     , hscolourHook = \p l h f -> void $ hscolour_setupHooks noBuildHooks verbHandles p l (allSuffixHandlers h) f
     , haddockHook = \p l h f -> void $ haddock_setupHooks noBuildHooks verbHandles p l (allSuffixHandlers h) f
     , regHook = defaultRegHook verbHandles
-    , unregHook = \p l _ f -> unregisterWithHandles verbHandles p l f
+    , unregHook = \p l _ f -> unregisterWithHandles verbHandles (packageHeader p) l f
     }
   where
     noBuildHooks pbci@(SetupHooks.PreBuildComponentInputs{SetupHooks.localBuildInfo = lbi}) =
       builtinPreBuildHooks
-        (buildType (localPkgDescr lbi))
+        (buildType (packageHeader (localPkgDescr lbi)))
         pbci
     finalChecks _args flags pkg_descr lbi =
       checkForeignDeps pkg_descr lbi (modifyVerbosityFlags lessVerbose verbosity)
@@ -1171,7 +1171,7 @@ defaultBuildHook
 defaultBuildHook verbHandles pkg_descr localbuildinfo hooks flags =
   void $
     build_setupHooks
-      (builtinPreBuildHooks (buildType pkg_descr), const $ pure ())
+      (builtinPreBuildHooks (buildType (packageHeader pkg_descr)), const $ pure ())
       verbHandles
       pkg_descr
       localbuildinfo
@@ -1189,7 +1189,7 @@ defaultReplHook
 defaultReplHook verbHandles pkg_descr localbuildinfo hooks flags args =
   void $
     repl_setupHooks
-      (builtinPreBuildHooks (buildType pkg_descr))
+      (builtinPreBuildHooks (buildType (packageHeader pkg_descr)))
       verbHandles
       pkg_descr
       localbuildinfo

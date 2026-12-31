@@ -80,7 +80,7 @@ bench args verbHandles pkg_descr lbi flags = do
           PD.BenchmarkExeV10 _ _ -> do
             let cmd = i $ LBI.buildDir lbiForBench </> makeRelativePathEx (name </> name <.> exeExtension (LBI.hostPlatform lbi))
                 options =
-                  map (benchOption pkg_descr lbiForBench bm) $
+                  map (benchOption (PD.packageHeader pkg_descr) lbiForBench bm) $
                     benchmarkOptions flags
             -- Check that the benchmark executable exists.
             exists <- doesFileExist cmd
@@ -161,7 +161,7 @@ bench args verbHandles pkg_descr lbi flags = do
 -- TODO: This is abusing the notion of a 'PathTemplate'.  The result isn't
 -- necessarily a path.
 benchOption
-  :: PD.PackageDescription
+  :: PD.PackageHeader
   -> LBI.LocalBuildInfo
   -> PD.Benchmark
   -> PathTemplate

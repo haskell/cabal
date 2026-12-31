@@ -96,7 +96,7 @@ dispConfiguredComponent cc =
 -- and library/executable dependencies are known.  The primary
 -- work this does is handling implicit @backpack-include@ fields.
 mkConfiguredComponent
-  :: PackageDescription
+  :: PackageHeader
   -> ComponentId
   -> [AnnotatedId ComponentId] -- lib deps
   -> [AnnotatedId ComponentId] -- exe deps
@@ -139,7 +139,7 @@ mkConfiguredComponent pkg_descr this_cid lib_deps exe_deps component = do
       { cc_ann_id =
           AnnotatedId
             { ann_id = this_cid
-            , ann_pid = package pkg_descr
+            , ann_pid = packageId pkg_descr
             , ann_cname = componentName component
             }
       , cc_component = component
@@ -176,7 +176,7 @@ toConfiguredComponent
   -> LogProgress ConfiguredComponent
 toConfiguredComponent pkg_descr this_cid lib_dep_map exe_dep_map component = do
   lib_deps <-
-    if newPackageDepsBehaviour pkg_descr
+    if newPackageDepsBehaviour (packageHeader pkg_descr)
       then fmap concat $
         forM (targetBuildDepends bi) $
           \(Dependency name _ sublibs) -> do
@@ -200,7 +200,7 @@ toConfiguredComponent pkg_descr this_cid lib_dep_map exe_dep_map component = do
                         Just v -> return v
       else return old_style_lib_deps
   mkConfiguredComponent
-    pkg_descr
+    (packageHeader pkg_descr)
     this_cid
     lib_deps
     exe_deps
@@ -276,7 +276,7 @@ toConfiguredComponent'
           deterministic
           ipid_flag
           cid_flag
-          (package pkg_descr)
+          (packageId pkg_descr)
           (componentName component)
           (Just (deps, flags))
       deps =
@@ -344,6 +344,6 @@ newPackageDepsBehaviourMinVersion = CabalSpecV1_8
 -- target, but we only enable this behaviour if the minimum cabal version
 -- specified is >= a certain minimum. Otherwise, for compatibility we use the
 -- old behaviour.
-newPackageDepsBehaviour :: PackageDescription -> Bool
+newPackageDepsBehaviour :: PackageHeader -> Bool
 newPackageDepsBehaviour pkg =
   specVersion pkg >= newPackageDepsBehaviourMinVersion

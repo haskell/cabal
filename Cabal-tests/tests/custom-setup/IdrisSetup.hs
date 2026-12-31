@@ -264,7 +264,7 @@ idrisConfigure _ flags pkgdesc local = do
                   generateToolchainModule verbosity libAutogenDir Nothing
     where
       verbosity = mkVerbosity $ S.configVerbosity flags
-      version   = pkgVersion . package $ localPkgDescr local
+      version   = pkgVersion . package . packageHeader $ localPkgDescr local
 
       -- This is a hack. I don't know how to tell cabal that a data file needs
       -- installing but shouldn't be in the distribution. And it won't make the
@@ -390,7 +390,7 @@ idrisInstall verbosity copy pkg local
 -- When fetching modules, idris uses the second path (in the pkg record),
 -- which by default is the root folder of the project.
 -- We want it to be the install directory where we put the idris libraries.
-fixPkg pkg target = pkg { dataDir = target }
+fixPkg pkg target = pkg { packageHeader = (packageHeader pkg) { dataDir = target } }
 
 {- FOURMOLU_DISABLE -}
 idrisTestHook args pkg local hooks flags = do

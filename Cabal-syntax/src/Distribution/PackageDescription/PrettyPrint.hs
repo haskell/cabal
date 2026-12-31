@@ -46,7 +46,7 @@ import Distribution.PackageDescription.FieldGrammar
   , flagFieldGrammar
   , foreignLibFieldGrammar
   , libraryFieldGrammar
-  , packageDescriptionFieldGrammar
+  , packageHeaderFieldGrammar
   , setupBInfoFieldGrammar
   , sourceRepoFieldGrammar
   , testSuiteFieldGrammar
@@ -71,14 +71,14 @@ writeGenericPackageDescription fpath pkg = writeUTF8File fpath (showGenericPacka
 showGenericPackageDescription :: GenericPackageDescription -> String
 showGenericPackageDescription gpd = showFields (const NoComment) $ ppGenericPackageDescription v gpd
   where
-    v = specVersion $ packageDescription gpd
+    v = specVersion $ gpdPackageHeader gpd
 
 -- | Convert a generic package description to 'PrettyField's.
 ppGenericPackageDescription :: CabalSpecVersion -> GenericPackageDescription -> [PrettyField ()]
 ppGenericPackageDescription v gpd0 =
   concat
-    [ ppPackageDescription v (packageDescription gpd)
-    , ppSetupBInfo v (setupBuildInfo (packageDescription gpd))
+    [ ppPackageHeader v (gpdPackageHeader gpd)
+    , ppSetupBInfo v (setupBuildInfo (gpdPackageHeader gpd))
     , ppGenPackageFlags v (genPackageFlags gpd)
     , ppCondLibrary v (condLibrary gpd)
     , ppCondSubLibraries v (condSubLibraries gpd)
@@ -88,11 +88,11 @@ ppGenericPackageDescription v gpd0 =
     , ppCondBenchmarks v (condBenchmarks gpd)
     ]
   where
-    gpd = preProcessInternalDeps (specVersion (packageDescription gpd0)) gpd0
+    gpd = preProcessInternalDeps (specVersion (gpdPackageHeader gpd0)) gpd0
 
-ppPackageDescription :: CabalSpecVersion -> PackageDescription -> [PrettyField ()]
-ppPackageDescription v pd =
-  prettyFieldGrammar v packageDescriptionFieldGrammar pd
+ppPackageHeader :: CabalSpecVersion -> PackageHeader -> [PrettyField ()]
+ppPackageHeader v pd =
+  prettyFieldGrammar v packageHeaderFieldGrammar pd
     ++ ppSourceRepos v (sourceRepos pd)
 
 ppSourceRepos :: CabalSpecVersion -> [SourceRepo] -> [PrettyField ()]
@@ -229,7 +229,7 @@ showPackageDescription = showGenericPackageDescription . pdToGpd
 pdToGpd :: PackageDescription -> GenericPackageDescription
 pdToGpd pd =
   GenericPackageDescription
-    { packageDescription = pd
+    { gpdPackageHeader = packageHeader pd
     , gpdScannedVersion = Nothing
     , genPackageFlags = []
     , condLibrary = mkCondTree <$> library pd
@@ -293,7 +293,7 @@ preProcessInternalDeps specVer gpd
     transformM m = m
 
     thisPn :: PackageName
-    thisPn = pkgName (package (packageDescription gpd))
+    thisPn = pkgName (package (gpdPackageHeader gpd))
 
 -------------------------------------------------------------------------------
 -- HookedBuildInfo

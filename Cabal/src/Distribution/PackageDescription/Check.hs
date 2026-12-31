@@ -181,7 +181,7 @@ checkPackageFilesGPD verbosity gpd root =
 
     checkPreIO =
       CheckPreDistributionOps
-        { runDirFileGlobM = \fp g -> runDirFileGlob verbosity (Just . specVersion $ packageDescription gpd) (root </> fp) g
+        { runDirFileGlobM = \fp g -> runDirFileGlob verbosity (Just . specVersion $ gpdPackageHeader gpd) (root </> fp) g
         , listDirectoryM = System.Directory.listDirectory . relative
         }
 
@@ -227,7 +227,7 @@ checkGenericPackageDescription
   -> CheckM m ()
 checkGenericPackageDescription
   gpd@( GenericPackageDescription
-          packageDescription_
+          packageHeader_
           _gpdScannedVersion_
           genPackageFlags_
           condLibrary_
@@ -239,7 +239,7 @@ checkGenericPackageDescription
         ) =
     do
       -- § Description and names.
-      checkPackageDescription packageDescription_
+      checkPackageHeader packageHeader_
       -- Targets should be present...
       let condAllLibraries =
             maybeToList condLibrary_
@@ -390,9 +390,9 @@ checkGenericPackageDescription
           , toSetOf (L.condBenchmarks . traverse . _2 . traverseCondTreeV . L._PackageFlag) gpd
           ]
 
-checkPackageDescription :: Monad m => PackageDescription -> CheckM m ()
-checkPackageDescription
-  pkg@( PackageDescription
+checkPackageHeader :: Monad m => PackageHeader -> CheckM m ()
+checkPackageHeader
+  pkg@( PackageHeader
           specVersion_
           package_
           licenseRaw_
@@ -412,12 +412,6 @@ checkPackageDescription
           customFieldsPD_
           buildTypeRaw_
           setupBuildInfo_
-          _library_
-          _subLibraries_
-          _executables_
-          _foreignLibs_
-          _testSuites_
-          _benchmarks_
           dataFiles_
           dataDir_
           extraSrcFiles_
@@ -1000,7 +994,7 @@ pd2gpd pd = gpd
     gpd :: GenericPackageDescription
     gpd =
       emptyGenericPackageDescription
-        { packageDescription = pd
+        { gpdPackageHeader = packageHeader pd
         , condLibrary = fmap t2c (library pd)
         , condSubLibraries = map (t2cName ln id) (subLibraries pd)
         , condForeignLibs =
