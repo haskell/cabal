@@ -254,6 +254,7 @@ import Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
 import qualified Data.Version as DV
 import Distribution.Compat.Process (proc)
 import Foreign.C.Error (Errno (..), ePIPE)
+import GHC.IO.Encoding (getLocaleEncoding, mkTextEncoding, textEncodingName)
 import qualified GHC.IO.Exception as GHC
 import GHC.IO.Handle.Lock (LockMode (..), hLock, hTryLock, hUnlock)
 import GHC.Stack (HasCallStack)
@@ -296,6 +297,7 @@ import System.IO
   , hPutStrLn
   , hSetBinaryMode
   , hSetBuffering
+  , hSetEncoding
   , openFile
   , stderr
   , stdin
@@ -1228,6 +1230,9 @@ rawSystemStdInOut verbosity path args mcwd menv input _ = withFrozenCallStack $ 
       -- output mode depends on what the caller wants
       -- but the errors are always assumed to be text (in the current locale)
       hSetBinaryMode errh False
+      locale <- getLocaleEncoding
+      lenientEncoding <- mkTextEncoding (textEncodingName locale ++ "//TRANSLIT")
+      hSetEncoding errh lenientEncoding
 
       -- fork off a couple threads to pull on the stderr and stdout
       -- so if the process writes to stderr we do not block.

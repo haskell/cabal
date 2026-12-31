@@ -1,0 +1,7 @@
+synopsis: Decode subprocess stderr leniently in rawSystemStdInOut
+packages: Cabal
+prs: #12764
+
+description: {
+Decode subprocess `stderr` using `//TRANSLIT` on top of the locale encoding in `rawSystemStdInOut`, so non-UTF-8 bytes (such as Windows console/OEM code-page diagnostics) are replaced instead of raising a decoding exception.
+}
