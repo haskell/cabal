@@ -486,7 +486,7 @@ vcsGit =
         branchArgs = case srpBranch repo of
           Just b -> ["--branch", Text.unpack b]
           Nothing -> []
-        checkoutArgs tag = "checkout" : verboseArg ++ ["--detach", tag]
+        checkoutArgs tag = "checkout" : verboseArg ++ ["--detach", tag, "--"]
         verboseArg = ["--quiet" | verbosityLevel verbosity < Verbosity.Normal]
 
     -- Note: No --depth=1 for vcsCloneRepo since that is used for `cabal get -s`,
