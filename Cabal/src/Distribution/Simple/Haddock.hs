@@ -1080,7 +1080,9 @@ reusingGHCCompilationArtifacts verbosity tmpFileOpts mbWorkDir lbi bi clbi versi
               -- Don't try to copy artifacts if they don't exist, e.g. if
               -- we have not yet run the 'build' command.
               when ghcDirExists $
-                copyDirectoryRecursive verbosity ghcDir (i tmpDir)
+                -- Keep timestamps, or the copied .hi files would be newer than
+                -- the .hie files, and GHC would treat the .hie files as stale.
+                copyDirectoryRecursiveWithMetadata verbosity ghcDir (i tmpDir)
           copyDir ghcOptObjDir tmpObjDir
           copyDir ghcOptHiDir tmpHiDir
           -- copyDir ghcOptStubDir tmpStubDir -- (see W.1 in Note [Hi Haddock Recompilation Avoidance])

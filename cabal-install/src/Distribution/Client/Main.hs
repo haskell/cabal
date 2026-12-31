@@ -47,7 +47,8 @@ import Distribution.Client.Setup
   , defaultConfigExFlags
   , defaultInstallFlags
   , fetchCommand
-  , filterCommonFlags
+  , filterHaddockFlags
+  , filterReplFlags
   , formatCommand
   , freezeCommand
   , genBoundsCommand
@@ -109,6 +110,7 @@ import qualified Distribution.Client.List as List
   ( info
   , list
   )
+import qualified Distribution.Client.Setup as Client (filterBuildFlags)
 import Distribution.Client.SetupWrapper
   ( SetupRunnerArgs (NotInLibrary)
   , SetupScriptOptions (..)
@@ -725,11 +727,7 @@ build verbosity config distPref buildFlags extraArgs =
 -- old versions of Cabal.
 filterBuildFlags :: Version -> SavedConfig -> BuildFlags -> BuildFlags
 filterBuildFlags version config buildFlags =
-  let flags' = filterBuildFlags' version config buildFlags
-   in flags'
-        { buildCommonFlags =
-            filterCommonFlags (buildCommonFlags flags') version
-        }
+  Client.filterBuildFlags (filterBuildFlags' version config buildFlags) version
 
 filterBuildFlags' :: Version -> SavedConfig -> BuildFlags -> BuildFlags
 filterBuildFlags' version config buildFlags
@@ -798,7 +796,7 @@ replAction replFlags extraArgs globalFlags = do
         setupOptions
         Nothing
         (Cabal.replCommand progDb)
-        (const (return replFlags'))
+        (return . filterReplFlags replFlags')
         (const extraArgs)
         NotInLibrary
 
@@ -1187,7 +1185,7 @@ haddockAction haddockFlags extraArgs globalFlags = do
     setupScriptOptions
     Nothing
     haddockCommand
-    (const (return haddockFlags'))
+    (return . filterHaddockFlags haddockFlags')
     (const extraArgs)
     NotInLibrary
 
