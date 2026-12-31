@@ -1,0 +1,9 @@
+cabal-version: 2.2
+name: top
+version: 1.0
+build-type: Simple
+
+library
+  exposed-modules: Top
+  build-depends: base, leaf, middle
+  default-language: Haskell2010

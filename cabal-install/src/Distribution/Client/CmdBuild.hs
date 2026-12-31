@@ -25,7 +25,6 @@ import Distribution.Client.TargetProblem
   )
 
 import qualified Data.Map as Map
-import Distribution.Client.Errors
 import Distribution.Client.NixStyleOptions
   ( NixStyleFlags (..)
   , cfgVerbosity
@@ -49,8 +48,7 @@ import Distribution.Simple.Command
   )
 import Distribution.Simple.Flag (Flag, fromFlag, toFlag)
 import Distribution.Simple.Utils
-  ( dieWithException
-  , wrapText
+  ( wrapText
   )
 import Distribution.Verbosity
   ( normal
@@ -166,14 +164,10 @@ buildAction flags@NixStyleFlags{extraFlags = buildFlags} targetStrings globalFla
                 targetAction
                 targets
                 elaboratedPlan
-        elaboratedPlan'' <-
-          if buildSettingOnlyDeps (buildSettings baseCtx)
-            then
-              either (reportCannotPruneDependencies verbosity) return $
-                pruneInstallPlanToDependencies
-                  (Map.keysSet targets)
-                  elaboratedPlan'
-            else return elaboratedPlan'
+        let elaboratedPlan''
+              | buildSettingOnlyDeps (buildSettings baseCtx) =
+                  pruneInstallPlanToDependencies (Map.keysSet targets) elaboratedPlan'
+              | otherwise = elaboratedPlan'
 
         return (elaboratedPlan'', targets)
 
@@ -232,7 +226,3 @@ selectComponentTarget = selectComponentTargetBasic
 reportBuildTargetProblems :: Verbosity -> [TargetProblem'] -> IO a
 reportBuildTargetProblems verbosity problems =
   reportTargetProblems verbosity "build" problems
-
-reportCannotPruneDependencies :: Verbosity -> CannotPruneDependencies -> IO a
-reportCannotPruneDependencies verbosity =
-  dieWithException verbosity . ReportCannotPruneDependencies . renderCannotPruneDependencies
