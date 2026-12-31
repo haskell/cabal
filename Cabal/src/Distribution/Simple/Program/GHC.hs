@@ -49,9 +49,11 @@ import Distribution.Utils.Path
 import Distribution.Verbosity
 import Distribution.Version
 
-import GHC.IO.Encoding (TextEncoding)
+import GHC.Foreign (charIsRepresentable)
+import GHC.IO.Encoding (TextEncoding, getLocaleEncoding, textEncodingName)
 import Language.Haskell.Extension
 
+import Data.Char (isAscii)
 import Data.List (stripPrefix)
 import qualified Data.Map as Map
 import Data.Monoid (All (..), Any (..), Endo (..))
@@ -708,11 +710,20 @@ runGHCWithResponseFile fileNameTemplate encoding tempFileOptions verbosity ghcPr
 
       args = progInvokeArgs invocation
 
-  if not compilerSupportsResponseFiles
+  -- GHC reads response files with readFile, so forcing UTF-8 here can
+  -- corrupt paths on Windows. Use the Unicode command line when the
+  -- response file encoding cannot represent an argument (#12769).
+  enc <- maybe getLocaleEncoding pure encoding
+  let (rtsArgs, otherArgs) = splitRTSArgs args
+      nonAscii = Set.fromList [c | arg <- otherArgs, c <- arg, not (isAscii c)]
+  encodable <-
+    if textEncodingName enc == "UTF-8"
+      then pure True
+      else and <$> traverse (charIsRepresentable enc) (Set.toList nonAscii)
+
+  if not (compilerSupportsResponseFiles && encodable)
     then runProgramInvocation verbosity invocation
     else do
-      let (rtsArgs, otherArgs) = splitRTSArgs args
-
       withResponseFile
         verbosity
         tempFileOptions
