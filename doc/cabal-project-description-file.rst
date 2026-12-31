@@ -401,6 +401,51 @@ Job and concurrency options
 
     The command line variant of this field is ``--semaphore``.
 
+.. cfg-field::  skip-unchanged-dependents: boolean
+                --skip-unchanged-dependents
+                --no-skip-unchanged-dependents
+    :synopsis: Build a package again only when its dependencies expose something else.
+
+    :default: False
+    :since: 3.20
+
+    Say package ``q`` of the project depends on package ``p`` of the project,
+    and you change a comment in ``p``. Normally cabal builds ``p`` and then
+    ``q``. With this option cabal builds ``p``, sees that it exposes the same
+    as before, and leaves ``q`` alone.
+
+    What a library exposes is the interface of its modules (what
+    ``ghc --abi-hash`` reports), its registration and the headers it declares.
+    For an executable, a test suite, a benchmark, or a library that runs the
+    code of its dependencies in Template Haskell splices, the compiled code of
+    the dependencies counts as well.
+
+    Some packages are built every time a dependency is built, like without
+    the option:
+
+    * packages with a ``build-type`` other than ``Simple``;
+    * packages built with documentation;
+    * packages with a module that is not listed in the ``.cabal`` file, or
+      with ``-i`` among their GHC options;
+    * packages with a module that includes a header from the
+      ``include-dirs`` of another package of the project;
+    * everything that depends on an executable of the project.
+
+    With the option cabal builds a package only when something it knows of
+    has changed. GHC also notes files that cabal does not know of, such as a
+    header or a file that a Template Haskell splice reads, when it is in no
+    field of the ``.cabal`` file. Without the option a change in such a file
+    is picked up whenever a dependency is built. With the option it is picked
+    up only when the package itself is built.
+
+    The option costs one more run of GHC, about 0.1 seconds, after each build
+    of a library. After you switch the option on or off, each package of the
+    project is built once more.
+
+    The option has an effect only with GHC.
+
+    The command line variant of this field is ``--skip-unchanged-dependents``.
+
 .. cfg-field::  keep-going: boolean
                 --keep-going
     :synopsis: Try to continue building on failure.

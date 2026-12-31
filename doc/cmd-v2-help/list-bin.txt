@@ -230,6 +230,9 @@ Flags for list-bin:
  --run-tests                  # Run package test suites during installation.
  --semaphore                  # Use a semaphore so GHC can compile components
                                 in parallel
+ --skip-unchanged-dependents  # Do not build a package again when the packages
+                                it depends on were built again but expose the
+                                same as before.
  -j[NUM], --jobs[=NUM]        # Run NUM jobs simultaneously (or '$ncpus' if no
                                 NUM is given).
  --keep-going                 # After a build failure, continue to build other
