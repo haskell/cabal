@@ -1,0 +1,18 @@
+# The footprints of the options that only the install command has, for the
+# names that are theirs alone. A name that is also a project field, a global
+# option or a shared option is not listed.
+#
+# A footprint is a part of the project configuration, ProjectConfig, that
+# a field or an option sets. A "(none)" is for an option that sets no
+# part of it. PROG stands for the name of a program, such as ghc.
+#
+# The other commands with options of their own read them from the flags
+# and do not convert them to the project configuration, so those options
+# are not covered. A command can still change the configuration as it
+# runs, as repl does for --multi-repl, and that is not covered either.
+#
+# This file is generated. If a test fails and the footprints it found are
+# as intended, update this file with:
+#
+#   cabal test cabal-install:test:unit-tests --test-options='-p OptionFootprints --accept'
+
