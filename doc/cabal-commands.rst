@@ -916,8 +916,18 @@ In component targets, ``package:`` and ``ctype:`` (valid component types
 are ``lib``, ``flib``, ``exe``, ``test`` and ``bench``) can be used to
 disambiguate when multiple packages define the same component, or the
 same component name is used in a package (e.g., a package ``foo``
-defines both an executable and library named ``foo``). We always prefer
-interpreting a target as a package name rather than as a component name.
+defines both an executable and library named ``foo``).
+
+When a bare target name matches both a package and a component, the
+current working directory decides which one is meant:
+
+::
+
+    $ cd foo && cabal build foo    # inside the package: builds only the executable foo
+    $ cd .. && cabal build foo     # anywhere else: builds the whole package
+
+Qualified target syntax like ``foo:exe:foo`` selects the executable
+regardless of the working directory.
 
 Some example targets:
 

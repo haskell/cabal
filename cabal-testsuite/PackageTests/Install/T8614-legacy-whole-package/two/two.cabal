@@ -1,0 +1,12 @@
+name: two
+version: 1.0
+build-type: Simple
+cabal-version: >= 1.2
+
+executable two
+  main-is: two.hs
+  build-depends: base
+
+executable other
+  main-is: other.hs
+  build-depends: base
