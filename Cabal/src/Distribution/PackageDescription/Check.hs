@@ -40,6 +40,8 @@ module Distribution.PackageDescription.Check
   , checkPackageFilesGPD
   , checkPackageContent
   , CheckPackageContentOps (..)
+  , checkPackageForBuild
+  , checkPackageFilesForBuild
   ) where
 
 import Distribution.Compat.Prelude
@@ -127,11 +129,17 @@ checkPackagePrim
   -> Maybe (CheckPreDistributionOps m) -- Predist checks interface.
   -> GenericPackageDescription -- GPD to check.
   -> m [PackageCheck]
-checkPackagePrim b mco mpdo gpd = do
-  let cm = checkGenericPackageDescription gpd
-      ci = CheckInterface b mco mpdo
-      ctx = pristineCheckCtx ci gpd
-  execCheckM cm ctx
+checkPackagePrim b mco mpdo gpd =
+  checkPackageWith (CheckInterface b mco mpdo True) gpd
+
+-- | Run the checks that the given 'CheckInterface' asks for.
+checkPackageWith
+  :: Monad m
+  => CheckInterface m
+  -> GenericPackageDescription
+  -> m [PackageCheck]
+checkPackageWith ci gpd =
+  execCheckM (checkGenericPackageDescription gpd) (pristineCheckCtx ci gpd)
 
 -- | Check for common mistakes and problems in package descriptions.
 --
@@ -169,16 +177,8 @@ checkPackageFilesGPD
   -> FilePath -- Package root.
   -> IO [PackageCheck]
 checkPackageFilesGPD verbosity gpd root =
-  checkPackagePrim False (Just checkFilesIO) (Just checkPreIO) gpd
+  checkPackagePrim False (Just (packageContentOpsIO root)) (Just checkPreIO) gpd
   where
-    checkFilesIO =
-      CheckPackageContentOps
-        { doesFileExist = System.doesFileExist . relative
-        , doesDirectoryExist = System.doesDirectoryExist . relative
-        , listDirectory = System.Directory.listDirectory . relative
-        , getFileContents = BS.readFile . relative
-        }
-
     checkPreIO =
       CheckPreDistributionOps
         { runDirFileGlobM = \fp g -> runDirFileGlob verbosity (Just . specVersion $ packageDescription gpd) (root </> fp) g
@@ -199,6 +199,44 @@ checkPackageFiles
   -> IO [PackageCheck]
 checkPackageFiles verbosity pd oot =
   checkPackageFilesGPD verbosity (pd2gpd pd) oot
+
+-- | The checks of 'checkPackage' that matter for building the package, i.e.
+-- those that give 'PackageBuildImpossible' or 'PackageBuildWarning'. This is
+-- what configure needs. The checks that only matter for distributing the
+-- package are not run at all.
+--
+-- @since 3.20.0.0
+checkPackageForBuild :: GenericPackageDescription -> [PackageCheck]
+checkPackageForBuild gpd =
+  runIdentity $ checkPackageWith (CheckInterface True Nothing Nothing False) gpd
+
+-- | The checks of 'checkPackageFiles' that matter for building the package,
+-- like 'checkPackageForBuild'. The checks of the work tree (glob matches,
+-- missing documentation files) are not run, as they only matter for
+-- distributing the package.
+--
+-- @since 3.20.0.0
+checkPackageFilesForBuild
+  :: PackageDescription
+  -> FilePath -- Package root.
+  -> IO [PackageCheck]
+checkPackageFilesForBuild pd root =
+  checkPackageWith
+    (CheckInterface False (Just (packageContentOpsIO root)) Nothing False)
+    (pd2gpd pd)
+
+-- | 'CheckPackageContentOps' that look at the files under the given root.
+packageContentOpsIO :: FilePath -> CheckPackageContentOps IO
+packageContentOpsIO root =
+  CheckPackageContentOps
+    { doesFileExist = System.doesFileExist . relative
+    , doesDirectoryExist = System.doesDirectoryExist . relative
+    , listDirectory = System.Directory.listDirectory . relative
+    , getFileContents = BS.readFile . relative
+    }
+  where
+    relative :: FilePath -> FilePath
+    relative path = root </> path
 
 -- ------------------------------------------------------------
 -- Package description

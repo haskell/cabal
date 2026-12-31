@@ -80,8 +80,12 @@ data CheckInterface m = CheckInterface
   , -- If you want to perform package contents
     -- checks, provide an interface.
     ciPreDistOps :: Maybe (CheckPreDistributionOps m)
-    -- If you want to work-tree checks, provide
+  , -- If you want to work-tree checks, provide
     -- an interface.
+    ciDistChecks :: Bool
+    -- Perform the checks that only matter for
+    -- distributing the package? Configure only
+    -- needs the ones that matter for building it.
   }
 
 -- | A record of operations needed to check the contents of packages.
@@ -279,8 +283,18 @@ check
   => Bool -- Is there something to warn about?
   -> PackageCheck -- Warn message.
   -> CheckM m ()
-check True ck = tellCM ck
-check False _ = return ()
+check b ck = do
+  dist <- asksCM (ciDistChecks . ccInterface)
+  -- The kind of check is looked at before the condition, so the condition of
+  -- a check that is skipped is never evaluated.
+  when ((dist || not (isDistCheck ck)) && b) (tellCM ck)
+  where
+    isDistCheck :: PackageCheck -> Bool
+    isDistCheck (PackageBuildImpossible _) = False
+    isDistCheck (PackageBuildWarning _) = False
+    isDistCheck (PackageDistSuspicious _) = True
+    isDistCheck (PackageDistSuspiciousWarn _) = True
+    isDistCheck (PackageDistInexcusable _) = True
 
 -- | Pure check not requiring IO or other interfaces.
 checkP
