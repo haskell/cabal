@@ -96,6 +96,8 @@ import qualified Data.Map as Map
 import Distribution.Client.Errors
 import qualified Distribution.Client.GZipUtils as GZipUtils
 import qualified Distribution.Compat.CharParsing as P
+import Distribution.Parsec (runParsecParser)
+import Distribution.Parsec.FieldLineStream (fieldLineStreamFromString)
 import Distribution.Utils.Path (makeSymbolicPath)
 import Network.URI
   ( URI (..)
@@ -651,14 +653,27 @@ userToPackageConstraint (UserConstraint scope prop) =
 
 readUserConstraint :: String -> Either String UserConstraint
 readUserConstraint str =
-  case explicitEitherParsec parsec str of
-    Left err -> Left $ msgCannotParse ++ err
+  -- We do not use 'explicitEitherParsec' here. It names the source of the
+  -- text "<eitherParsec>", and the user would see this name in the error.
+  -- An empty source name leaves it out of the message.
+  case runParsecParser (parsec <* P.spaces) "" (fieldLineStreamFromString str) of
+    Left err -> Left $ "cannot parse constraint " ++ show str ++ " " ++ show err ++ "\n\n" ++ msgSyntax
     Right c -> Right c
   where
-    msgCannotParse =
-      "expected a (possibly qualified) package name followed by a "
-        ++ "constraint, which is either a version range, 'installed', "
-        ++ "'source', 'test', 'bench', or flags. "
+    msgSyntax =
+      unlines'
+        [ "A constraint is a package name, a space, and then one of these: "
+            ++ "a version range, 'installed', 'source', 'test', 'bench' or flags."
+        , "Examples:"
+        , -- One example on each line. Cabal wraps long lines of an error
+          -- message, and a wrapped example is hard to read.
+          "- foo >=1.2 && <2"
+        , "- foo installed"
+        , "- foo test"
+        , "- foo +flag -other"
+        , "A package name can have a qualifier: 'any.foo', 'setup.foo' or 'bar:setup.foo'."
+        ]
+    unlines' = intercalate "\n"
 
 instance Pretty UserConstraint where
   pretty (UserConstraint scope prop) =
@@ -672,10 +687,12 @@ instance Parsec UserConstraint where
       P.choice
         [ PackagePropertyFlags <$> parsecFlagAssignmentNonEmpty -- headed by "+-"
         , PackagePropertyVersion <$> parsec -- headed by "<=>" (will be)
-        , PackagePropertyInstalled <$ P.string "installed"
-        , PackagePropertySource <$ P.string "source"
-        , PackagePropertyStanzas [TestStanzas] <$ P.string "test"
-        , PackagePropertyStanzas [BenchStanzas] <$ P.string "bench"
+        , -- 'P.try' makes a failed word leave the input as it was.
+          -- Then the error message lists all the words, not only the last one.
+          PackagePropertyInstalled <$ P.try (P.string "installed")
+        , PackagePropertySource <$ P.try (P.string "source")
+        , PackagePropertyStanzas [TestStanzas] <$ P.try (P.string "test")
+        , PackagePropertyStanzas [BenchStanzas] <$ P.try (P.string "bench")
         ]
     return (UserConstraint scope prop)
     where

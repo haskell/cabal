@@ -10,7 +10,14 @@ import Distribution.Client.Targets
   )
 import Distribution.Package (mkPackageName)
 import Distribution.PackageDescription (mkFlagAssignment, mkFlagName)
-import Distribution.Version (anyVersion, mkVersion, thisVersion)
+import Distribution.Version
+  ( anyVersion
+  , earlierVersion
+  , intersectVersionRanges
+  , mkVersion
+  , orLaterVersion
+  , thisVersion
+  )
 
 import Distribution.Parsec (explicitEitherParsec, parsec, parsecCommaList)
 
@@ -20,7 +27,7 @@ import Distribution.Solver.Types.PackageConstraint (PackageProperty (..))
 import Test.Tasty
 import Test.Tasty.HUnit
 
-import Data.List (intercalate)
+import Data.List (intercalate, isInfixOf)
 
 -- Helper function: makes a test group by mapping each element
 -- of a list to a test case.
@@ -49,6 +56,27 @@ tests =
         )
       , -- All examples separated by commas.
         (intercalate ", " exampleStrs, exampleUcs)
+      ]
+  , testGroup
+      "readUserConstraint errors"
+      [ testCase "colon instead of space" $ do
+          let msg = readUserConstraintError "ghc:installed"
+          -- The message shows the text that the user typed.
+          assertContains "\"ghc:installed\"" msg
+          -- The message does not show the internal name of the parser.
+          assertNotContains "<eitherParsec>" msg
+          -- The message shows examples, and the examples use a space.
+          assertContains "- foo installed" msg
+      , testCase "unknown property lists all choices" $ do
+          let msg = readUserConstraintError "foo bar"
+          -- All choices are in the message, not only the last one.
+          mapM_
+            (`assertContains` msg)
+            ["\"installed\"", "\"source\"", "\"test\"", "\"bench\""]
+      , testCase "missing property" $ do
+          let msg = readUserConstraintError "foo"
+          assertContains "\"foo\"" msg
+          assertNotContains "<eitherParsec>" msg
       ]
   ]
   where
@@ -85,6 +113,42 @@ exampleConstraints =
     , UserConstraint
         (UserQualified (UserQualSetup (pn "process")) (pn "bytestring"))
         (PackagePropertyVersion (thisVersion (mkVersion [5, 2])))
+    )
+  , -- The examples in the error message of 'readUserConstraint'.
+
+    ( "foo >=1.2 && <2"
+    , UserConstraint
+        (UserQualified UserQualToplevel (pn "foo"))
+        ( PackagePropertyVersion
+            ( intersectVersionRanges
+                (orLaterVersion (mkVersion [1, 2]))
+                (earlierVersion (mkVersion [2]))
+            )
+        )
+    )
+  ,
+    ( "foo source"
+    , UserConstraint
+        (UserQualified UserQualToplevel (pn "foo"))
+        PackagePropertySource
+    )
+  ,
+    ( "foo test"
+    , UserConstraint
+        (UserQualified UserQualToplevel (pn "foo"))
+        (PackagePropertyStanzas [TestStanzas])
+    )
+  ,
+    ( "foo +flag -other"
+    , UserConstraint
+        (UserQualified UserQualToplevel (pn "foo"))
+        (PackagePropertyFlags (mkFlagAssignment [(fn "flag", True), (fn "other", False)]))
+    )
+  ,
+    ( "bar:setup.foo installed"
+    , UserConstraint
+        (UserQualified (UserQualSetup (pn "bar")) (pn "foo"))
+        PackagePropertyInstalled
     )
   , -- flag MUST be prefixed with - or +
 
@@ -123,6 +187,26 @@ parseUserConstraintTest str uc =
   where
     expected = Right uc
     actual = explicitEitherParsec parsec str
+
+-- | The error message of 'readUserConstraint'. The test fails if the string
+-- is a valid constraint.
+readUserConstraintError :: String -> String
+readUserConstraintError str =
+  case readUserConstraint str of
+    Left msg -> msg
+    Right uc -> error $ "Expected a parse error for " ++ show str ++ ", got: " ++ show uc
+
+assertContains :: String -> String -> Assertion
+assertContains needle haystack =
+  assertBool
+    ("Expected to find " ++ show needle ++ " in:\n" ++ haystack)
+    (needle `isInfixOf` haystack)
+
+assertNotContains :: String -> String -> Assertion
+assertNotContains needle haystack =
+  assertBool
+    ("Expected not to find " ++ show needle ++ " in:\n" ++ haystack)
+    (not (needle `isInfixOf` haystack))
 
 readUserConstraintsTest :: String -> [UserConstraint] -> Assertion
 readUserConstraintsTest str ucs =
