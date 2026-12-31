@@ -34,6 +34,7 @@ module Distribution.Simple.Command
     -- ** Associating actions with commands
   , Command
   , commandAddAction
+  , withGlobalOptionNote
   , noExtraFlags
 
     -- ** Building lists of commands
@@ -592,16 +593,9 @@ commandParseArgs command global args =
     -- reverse the flags here as we want to process the flags left to right
     -- but data flow in function composition is right to left.
     accum flags = foldr (flip (.)) id (rights flags)
-    unrecognised opts =
-      [ "unrecognized "
-        ++ "'"
-        ++ commandName command
-        ++ "'"
-        ++ " option `"
-        ++ opt
-        ++ "'\n"
-      | opt <- opts
-      ]
+    unrecognised [] = []
+    unrecognised [opt] = [unrecognizedOptionMsg (commandName command) opt]
+    unrecognised opts = [unrecognizedOptionsMsg (commandName command) opts]
     -- For unrecognised global flags we put them in the position just after
     -- the command, if there is one. This gives us a chance to parse them
     -- as sub-command rather than global flags.
@@ -643,6 +637,149 @@ commandAddAction command action =
     applyDefaultArgs mkflags args =
       let flags = mkflags (commandDefaultFlags command)
        in action flags args
+
+-- | Make a command's parser aware of the program's global options: when the
+-- parser rejects an argument that the global command would have accepted as
+-- an option (e.g. @cabal get --config-file=foo@), all the options it rejects
+-- are reported as a single message, with a note that the misplaced global
+-- options must be specified before the command.
+withGlobalOptionNote :: CommandUI globalFlags -> Command action -> Command action
+withGlobalOptionNote globalUI (Command name synopsis parse cmdType) =
+  Command name synopsis parse' cmdType
+  where
+    parse' args = case parse args of
+      CommandErrors errs ->
+        CommandErrors
+          ( addMisplacedGlobalOptionNote
+              name
+              errs
+              (misplacedGlobalOptions globalOpts args)
+          )
+      parseResult -> parseResult
+
+    globalOpts = commandGetOpts ParseArgs globalUI
+
+-- | Attach a note about misplaced global options to the errors reported by
+-- the command's parser. The unrecognized-option errors produced by
+-- 'commandParseArgs' are combined into a single message with the note
+-- appended; if the parser reports the errors in any other format (e.g. it is
+-- a custom parser), the note is added as a separate message.
+addMisplacedGlobalOptionNote
+  :: String
+  -- ^ command name
+  -> [String]
+  -- ^ errors reported by the command's parser
+  -> [String]
+  -- ^ global options rejected by the command's parser
+  -> [String]
+addMisplacedGlobalOptionNote _ errs [] = errs
+addMisplacedGlobalOptionNote name errs misplaced =
+  case matchUnrecognizedOptions name errs of
+    Just opts | not (null opts) -> [unrecognizedOptionMessage name opts misplaced]
+    _ -> errs ++ [misplacedGlobalOptionNote misplaced]
+
+-- | One message covering all the options rejected by the command's parser,
+-- with a note appended when some of them are global options.
+unrecognizedOptionMessage :: String -> [String] -> [String] -> String
+unrecognizedOptionMessage cmdName opts misplaced =
+  message ++ note
+  where
+    message = case opts of
+      [opt] -> unrecognizedOptionMsg cmdName opt
+      _ -> unrecognizedOptionsMsg cmdName opts
+    note = misplacedGlobalOptionNote misplaced
+
+-- | Message for a single option rejected by the command's parser, e.g.
+-- @unrecognized 'get' option `--bogus'@.
+unrecognizedOptionMsg :: String -> String -> String
+unrecognizedOptionMsg cmdName opt =
+  "unrecognized '" ++ cmdName ++ "' option `" ++ opt ++ "'\n"
+
+-- | Message for several options rejected by the command's parser, formatted
+-- as a list. Each row begins with a space so that the consumers that lay out
+-- error messages, such as the @cabal@ executable's 'printErrors', recognize
+-- the rows as an option table and keep them verbatim, exactly like the
+-- candidates table of an ambiguous-option error.
+unrecognizedOptionsMsg :: String -> [String] -> String
+unrecognizedOptionsMsg cmdName opts =
+  "unrecognized '"
+    ++ cmdName
+    ++ "' options:\n"
+    ++ unlines ["  " ++ quoted opt | opt <- opts]
+
+-- | If the errors are exactly the ones 'commandParseArgs' reports for
+-- unrecognized options, return the options in order; 'Nothing' otherwise.
+matchUnrecognizedOptions :: String -> [String] -> Maybe [String]
+matchUnrecognizedOptions cmdName errs = case errs of
+  [msg]
+    -- the parser already reported the options as a single grouped message
+    | Just opts <- matchGroupedUnrecognizedOptionsMsg cmdName msg -> Just opts
+  -- the parser reported one message per unrecognized option
+  _ -> traverse (matchUnrecognizedOptionMsg cmdName) errs
+
+-- | If the message is exactly the one 'commandParseArgs' reports for a single
+-- unrecognized option, return the option; 'Nothing' otherwise.
+matchUnrecognizedOptionMsg :: String -> String -> Maybe String
+matchUnrecognizedOptionMsg cmdName msg = do
+  opt <- List.stripPrefix ("unrecognized '" ++ cmdName ++ "' option `") msg
+  if "'\n" `List.isSuffixOf` opt
+    then Just (take (length opt - 2) opt)
+    else Nothing
+
+-- | If the message is exactly the one 'commandParseArgs' reports for several
+-- unrecognized options, return the options; 'Nothing' otherwise.
+matchGroupedUnrecognizedOptionsMsg :: String -> String -> Maybe [String]
+matchGroupedUnrecognizedOptionsMsg cmdName msg = do
+  body <- List.stripPrefix ("unrecognized '" ++ cmdName ++ "' options:\n") msg
+  traverse unbullet (lines body)
+  where
+    unbullet line = do
+      opt <- List.stripPrefix "  `" line
+      if "'" `List.isSuffixOf` opt
+        then Just (take (length opt - 1) opt)
+        else Nothing
+
+-- | The note to show when some options rejected by the command's parser are
+-- actually global options: global options given after the command name.
+--
+-- NB: written as a 'case' rather than as multiple equations, so that no
+-- equation header has the name of this function, which ends in \"Note\",
+-- immediately followed by a bracketed pattern; the lint-notes check would
+-- take that for a broken note reference.
+misplacedGlobalOptionNote :: [String] -> String
+misplacedGlobalOptionNote opts = case opts of
+  [opt] ->
+    "Note: the option "
+      ++ quoted opt
+      ++ " is global and must be specified before the command."
+  _ ->
+    "Note: the options "
+      ++ intercalate ", " (map quoted opts)
+      ++ " are global and must be specified before the command."
+
+quoted :: String -> String
+quoted opt = "`" ++ opt ++ "'"
+
+-- | The arguments rejected by the command's parser that the global command's
+-- parser would have accepted as options: global options given after the
+-- command name.
+misplacedGlobalOptions :: [GetOpt.OptDescr a] -> [String] -> [String]
+misplacedGlobalOptions globalOpts cmdArgs =
+  let (_, nonOptions, unrecognised, _) =
+        GetOpt.getOpt' GetOpt.Permute globalOpts cmdArgs
+   in [ arg
+      | arg <- cmdArgs
+      , isOptionLike arg
+      , arg `notElem` nonOptions
+      , arg `notElem` unrecognised
+      ]
+  where
+    isOptionLike arg = case arg of
+      -- the end-of-options terminator is not an option
+      "--" -> False
+      '-' : '-' : _ -> True
+      '-' : _ : _ -> True
+      _ -> False
 
 -- Print suggested command if edit distance is < 5
 badCommand :: [Command action] -> String -> CommandParse a
