@@ -332,6 +332,7 @@ Flags for target:
  -z, --ignore-project         # Ignore local project configuration (unless
                                 --project-dir or --project-file is also set)
  --project-file-parser=PARSER # Set the parser to use for the project file
+ --output-format=text|json    # Output format of the targets
 
 Examples:
   cabal target all
@@ -342,3 +343,5 @@ Examples:
     Targets of the package in the ./pkgfoo directory
   cabal target cname
     Targets of the component named cname in the project
+  cabal target all --output-format=json
+    Targets as JSON, with the unit of plan.json that each one is in

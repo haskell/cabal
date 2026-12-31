@@ -59,6 +59,12 @@ main = do
     cabal "v2-target" ["a:tests"]
     cabal "v2-target" ["a:benches"]
 
+  cabalTest' "output-format" $ do
+    cabal "v2-target" ["all", "--output-format=text"]
+    cabal "v2-target" ["all", "--output-format=json"]
+    cabal "v2-target" ["a", "--enable-tests", "--output-format=json"]
+    fails $ cabal "v2-target" ["all", "--output-format=xml"]
+
   cabalTest' "missing-target" $ do
     fails $ cabal "v2-target" ["c:exes"]
     fails $ cabal "v2-target" ["c:tests"]
