@@ -1,0 +1,13 @@
+cabal-version: 2.4
+name: needed
+version: 0
+build-type: Simple
+data-dir: data
+data-files: *.txt
+
+library
+  build-depends: base
+  exposed-modules: Needed
+  other-modules: Paths_needed
+  autogen-modules: Paths_needed
+  default-language: Haskell2010

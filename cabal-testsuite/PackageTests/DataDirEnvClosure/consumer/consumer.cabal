@@ -1,0 +1,17 @@
+cabal-version: 2.4
+name: consumer
+version: 0
+build-type: Simple
+data-dir: data
+data-files: *.txt
+
+library
+  build-depends: base, needed
+  exposed-modules: DataDirVars
+  default-language: Haskell2010
+
+executable consumer
+  main-is: Main.hs
+  hs-source-dirs: exe
+  build-depends: base, template-haskell, consumer
+  default-language: Haskell2010

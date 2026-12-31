@@ -23,7 +23,7 @@ module Distribution.Client.ProjectPlanning.Types
   , elabPkgConfigDependencies
   , elabInplaceDependencyBuildCacheFiles
   , elabRequiresRegistration
-  , dataDirsEnvironmentForPlan
+  , dataDirsEnvironmentForUnits
   , elabPlanPackageName
   , elabConfiguredName
   , elabComponentName
@@ -124,6 +124,7 @@ import Data.Foldable (fold)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map as Map
 import Distribution.Verbosity
+import GHC.Stack (HasCallStack)
 import System.FilePath ((</>))
 import Text.PrettyPrint (hsep, parens, text)
 
@@ -441,28 +442,32 @@ elabRequiresRegistration elab =
     is_lib (CLibName _) = True
     is_lib _ = False
 
--- | Construct the environment needed for the data files to work.
--- This consists of a separate @*_datadir@ variable for each
--- inplace package in the plan.
--- | Construct the environment needed for the data files to work.
--- This consists of a separate @*_datadir@ variable for each
--- inplace package in the plan.
---
--- TODO (#10072): each component should only get the `datadir` variables for
--- its dependency closure, not for the whole plan.
-dataDirsEnvironmentForPlan
-  :: DistDirLayout
+-- | Collect all the @<pkg>_datadir@ environment variables needed for the
+-- given units and their transitive dependencies.
+dataDirsEnvironmentForUnits
+  :: HasCallStack
+  => DistDirLayout
   -> ElaboratedInstallPlan
+  -> [UnitId]
+  -- ^ root units (must all be in the install plan)
   -> [(String, Maybe FilePath)]
-dataDirsEnvironmentForPlan distDirLayout plan =
-  -- Components of a package share the data directory of the package,
-  -- so de-duplicate based on package id.
-  Map.elems $
-    Map.fromList
-      [ (packageId elab, var)
-      | elab <- mapMaybe (InstallPlan.foldPlanPackage (const Nothing) Just) (InstallPlan.toList plan)
-      , var <- maybeToList (dataDirEnvVarForPackage distDirLayout elab)
-      ]
+dataDirsEnvironmentForUnits distDirLayout plan units =
+  case filter (isNothing . InstallPlan.lookup plan) units of
+    [] ->
+      -- Components of a package share the data directory of the package,
+      -- so de-duplicate based on package id.
+      Map.elems $
+        Map.fromList
+          [ (packageId elab, var)
+          | elab <-
+              mapMaybe (InstallPlan.foldPlanPackage (const Nothing) Just) $
+                InstallPlan.dependencyClosure plan units
+          , var <- maybeToList (dataDirEnvVarForPackage distDirLayout elab)
+          ]
+    missing ->
+      error $
+        "dataDirsEnvironmentForUnits: units not in the plan: "
+          ++ intercalate ", " (map prettyShow missing)
 
 -- | Construct an environment variable that points
 -- the package's datadir to its correct location.

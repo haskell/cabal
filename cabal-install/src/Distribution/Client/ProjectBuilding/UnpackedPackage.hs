@@ -453,10 +453,6 @@ buildAndRegisterUnpackedPackage
             (setVerbosityHandles mLogFileHandle verbosity)
             scriptOptions
               { useLoggingHandle = mLogFileHandle
-              , useExtraEnvOverrides =
-                  dataDirsEnvironmentForPlan
-                    distDirLayout
-                    plan
               }
             (Just (elabPkgDescription pkg))
             cmd

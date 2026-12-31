@@ -17,10 +17,7 @@ module Distribution.Client.CmdExec
 import Distribution.Client.DistDirLayout
   ( DistDirLayout (..)
   )
-import Distribution.Client.InstallPlan
-  ( GenericPlanPackage (..)
-  , toGraph
-  )
+import qualified Distribution.Client.InstallPlan as InstallPlan
 import Distribution.Client.NixStyleOptions
   ( NixStyleFlags (..)
   , cfgVerbosity
@@ -51,15 +48,22 @@ import Distribution.Client.ProjectPlanOutput
   , updatePostBuildProjectStatus
   )
 import Distribution.Client.ProjectPlanning
-  ( ElaboratedInstallPlan
-  , ElaboratedSharedConfig (..)
+  ( ElaboratedSharedConfig (..)
   )
 import qualified Distribution.Client.ProjectPlanning as Planning
 import Distribution.Client.ProjectPlanning.Types
-  ( dataDirsEnvironmentForPlan
+  ( ElaboratedConfiguredPackage (..)
+  , dataDirsEnvironmentForUnits
+  , elabExeDependencyPaths
   )
 import Distribution.Client.Setup
   ( GlobalFlags
+  )
+import Distribution.Client.Types.PackageSpecifier
+  ( pkgSpecifierTarget
+  )
+import Distribution.Package
+  ( packageName
   )
 import Distribution.Simple.Command
   ( CommandUI (..)
@@ -124,8 +128,9 @@ execCommand =
             ++ " do so.\n"
             ++ "\n"
             ++ "Compiler tools will be configured to see the same subset of the store"
-            ++ " that builds would see. The PATH is modified to make all executables in"
-            ++ " the dependency tree available (provided they have been built already)."
+            ++ " that builds would see. The PATH is modified to make the executables and"
+            ++ " build tools of the project available (provided they have been built"
+            ++ " already)."
             ++ " Commands are also rewritten in the way cabal itself would. For"
             ++ " example, `"
             ++ pname
@@ -164,13 +169,14 @@ execAction flags extraArgs globalFlags = do
       (pkgsBuildStatus buildCtx)
       mempty
 
-  -- Some dependencies may have executables. Let's put those on the PATH.
+  -- Bring the executables of the project into scope.
   let extraPaths = pathAdditions baseCtx buildCtx
       pkgProgs = pkgConfigCompilerProgs (elaboratedShared buildCtx)
       extraEnvVars =
-        dataDirsEnvironmentForPlan
+        dataDirsEnvironmentForUnits
           (distDirLayout baseCtx)
           (elaboratedPlanToExecute buildCtx)
+          (map elabUnitId (projectUnits baseCtx buildCtx))
 
   programDb <-
     prependProgramSearchPath verbosity extraPaths extraEnvVars pkgProgs
@@ -263,32 +269,35 @@ withTempEnvFile verbosity baseCtx buildCtx buildStatus action = do
         action argOverrides envOverrides
     )
 
--- | Get paths to all dependency executables to be included in PATH.
+-- | The directories to add to @PATH@.
+--
+-- In order (with earlier directories taking precedence over later ones):
+--
+--  - executables of the packages of the project (those of local packages first),
+--  - build tools declared by the local packages of the project,
+--  - @extra-prog-path@.
 pathAdditions :: ProjectBaseContext -> ProjectBuildContext -> [FilePath]
-pathAdditions ProjectBaseContext{..} ProjectBuildContext{..} =
-  paths ++ cabalConfigPaths
+pathAdditions baseCtx@ProjectBaseContext{..} buildCtx@ProjectBuildContext{..} =
+  concatMap exeDirs local
+    ++ concatMap exeDirs others
+    ++ concatMap elabExeDependencyPaths local
+    ++ cabalConfigPaths
   where
+    -- If several packages have an executable of the same name, prefer the one
+    -- from a local package.
+    (local, others) = partition elabLocalToProject (projectUnits baseCtx buildCtx)
+    exeDirs = Planning.binDirectories distDirLayout elaboratedShared
     cabalConfigPaths =
       fromNubList
         . projectConfigProgPathExtra
         . projectSharedConfig
         $ projectConfig
-    paths =
-      S.toList $
-        binDirectories distDirLayout elaboratedShared elaboratedPlanToExecute
 
--- | Get paths to all dependency executables to be included in PATH.
-binDirectories
-  :: DistDirLayout
-  -> ElaboratedSharedConfig
-  -> ElaboratedInstallPlan
-  -> Set FilePath
-binDirectories layout config = fromElaboratedInstallPlan
+-- | The units of the packages of the project, including @extra-packages@.
+projectUnits :: ProjectBaseContext -> ProjectBuildContext -> [ElaboratedConfiguredPackage]
+projectUnits ProjectBaseContext{localPackages} ProjectBuildContext{elaboratedPlanToExecute} =
+  filter ((`S.member` listedNames) . packageName) $
+    mapMaybe (InstallPlan.foldPlanPackage (const Nothing) Just) $
+      InstallPlan.toList elaboratedPlanToExecute
   where
-    fromElaboratedInstallPlan = fromGraph . toGraph
-    fromGraph = foldMap fromPlan
-    fromSrcPkg = S.fromList . Planning.binDirectories layout config
-
-    fromPlan (PreExisting _) = mempty
-    fromPlan (Configured pkg) = fromSrcPkg pkg
-    fromPlan (Installed pkg) = fromSrcPkg pkg
+    listedNames = S.fromList (map pkgSpecifierTarget localPackages)

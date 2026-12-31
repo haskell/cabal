@@ -8,11 +8,11 @@ convenient to run these tools in the same way cabal itself would. The `cabal
 exec` command provides a way to do so.
 
 Compiler tools will be configured to see the same subset of the store that
-builds would see. The PATH is modified to make all executables in the
-dependency tree available (provided they have been built already). Commands
-are also rewritten in the way cabal itself would. For example, `cabal exec
-ghc` will consult the configuration to choose an appropriate version of ghc
-and to include any ghc-specific flags requested.
+builds would see. The PATH is modified to make the executables and build tools
+of the project available (provided they have been built already). Commands are
+also rewritten in the way cabal itself would. For example, `cabal exec ghc`
+will consult the configuration to choose an appropriate version of ghc and to
+include any ghc-specific flags requested.
 
 Flags for exec:
  -h, --help                   # Show this help text

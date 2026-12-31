@@ -1471,6 +1471,9 @@ cabal exec
 using the project's environment. That is, passing the right flags to compiler
 invocations and bringing the project's executables into scope.
 
+The executables and build tools of the project are only available if they have
+been built already.
+
 .. _command-group-ship:
 
 Sanity checks and shipping

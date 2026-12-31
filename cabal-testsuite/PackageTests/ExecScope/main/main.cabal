@@ -1,0 +1,15 @@
+cabal-version: 2.4
+name: main
+version: 1.0
+build-type: Simple
+
+library
+  exposed-modules: Lib
+  build-depends: base, dep
+  build-tool-depends: declared-tool:declared-tool
+  default-language: Haskell2010
+
+executable tool
+  main-is: Main.hs
+  build-depends: base
+  default-language: Haskell2010
