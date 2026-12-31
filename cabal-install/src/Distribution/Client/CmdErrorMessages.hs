@@ -400,7 +400,9 @@ renderTargetProblemNoneEnabled verb targetSelector targets =
             ++ "include the "
             ++ renderOptionalStanza Plural stanza
             ++ " for all "
-            ++ "packages, by adding the line 'tests: True' to the "
+            ++ "packages, by adding the line '"
+            ++ stanzaField stanza
+            ++ ": True' to the "
             ++ "'cabal.project.local' file."
         (TargetNotBuildable, _) ->
           renderListCommaAnd
@@ -439,6 +441,9 @@ renderTargetProblemNoneEnabled verb targetSelector targets =
           TargetNotLocal -> Nothing
           _ -> optionalStanza (availableTargetComponentName t)
       )
+
+    stanzaField TestStanzas = "tests"
+    stanzaField BenchStanzas = "benchmarks"
 
 ------------------------------------------------------------
 -- Rendering error messages for TargetProblemNoneEnabled

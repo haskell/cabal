@@ -1,0 +1,16 @@
+cabal-version: 2.2
+name:          DisabledBySolver
+version:       0.1
+build-type:    Simple
+
+test-suite no-plan-test
+  default-language: Haskell2010
+  type:             exitcode-stdio-1.0
+  main-is:          Main.hs
+  build-depends:    base < 4
+
+benchmark no-plan-bench
+  default-language: Haskell2010
+  type:             exitcode-stdio-1.0
+  main-is:          Main.hs
+  build-depends:    base < 4
