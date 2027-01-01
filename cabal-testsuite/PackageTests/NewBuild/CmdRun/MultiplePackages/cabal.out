@@ -26,9 +26,10 @@ Error: [Cabal-7135]
 No targets given and there is no package in the current directory. Specify packages or components by name or location. See 'cabal build --help' for more details on target options.
 # cabal v2-run
 Error: [Cabal-7070]
-The run command is for running a single executable at once. The target 'bar' refers to the package bar-1.0 which includes 
-- executables: bar-exe and foo-exe
-
+The run command is for running a single executable at once, but the target 'bar' refers to the package bar-1.0, with several candidates:
+  bar:exe:bar-exe
+  bar:exe:foo-exe
+Name one of them as the target. 'cabal target' lists all the targets in the project.
 # cabal v2-run
 Error: [Cabal-7132]
 Ambiguous target 'foo-exe'. It could be:

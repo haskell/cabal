@@ -45,7 +45,6 @@ data CabalInstallException
   | NoRemoteRepositories
   | NotATarDotGzFile FilePath
   | ExpectedMatchingFileName
-  | NoTargetProvided
   | OneTargetRequired
   | ThisIsABug
   | NoOrMultipleTargetsGiven
@@ -202,7 +201,6 @@ exceptionCodeCabalInstall e = case e of
   NoRemoteRepositories{} -> 7021
   NotATarDotGzFile{} -> 7022
   ExpectedMatchingFileName{} -> 7023
-  NoTargetProvided{} -> 7024
   OneTargetRequired{} -> 7025
   ThisIsABug -> 7026
   NoOrMultipleTargetsGiven{} -> 7027
@@ -364,7 +362,6 @@ exceptionMessageCabalInstall e = case e of
   NoRemoteRepositories -> "Cannot upload. No remote repositories are configured."
   NotATarDotGzFile paths -> "Not a tar.gz file: " ++ paths
   ExpectedMatchingFileName -> "Expected a file name matching the pattern <pkgid>-docs.tar.gz"
-  NoTargetProvided -> "One target is required, none provided"
   OneTargetRequired -> "One target is required, given multiple"
   ThisIsABug ->
     "No or multiple targets given, but the run "
