@@ -11,9 +11,7 @@ import Distribution.Client.ProjectPlanning
   ( AvailableTarget (..)
   , AvailableTargetStatus (..)
   , CannotPruneDependencies (..)
-  , ComponentTarget (..)
   , TargetRequested (..)
-  , showComponentTarget
   )
 import Distribution.Client.TargetProblem
   ( TargetProblem (..)
@@ -44,10 +42,14 @@ import Distribution.Solver.Types.OptionalStanza
   )
 import Distribution.Types.ComponentName
   ( ComponentName (..)
+  , TargetName (..)
   , showComponentName
   )
 import Distribution.Types.LibraryName
   ( LibraryName (..)
+  )
+import Distribution.Types.UnqualComponentName
+  ( unUnqualComponentName
   )
 
 import qualified Data.List.NonEmpty as NE
@@ -464,13 +466,15 @@ renderTargetSelectorGiven targetSelector =
 -- component, so they fail when a target matches several. This renders an
 -- error message for that case, listing the components as fully qualified
 -- targets (as @cabal target@ shows them) that can be passed back.
+-- Candidates are ordered executables first, then test suites, then
+-- benchmarks.
 renderTargetProblemMatchesMultiple
   :: String
   -- ^ The command, e.g. @"run"@
   -> String
   -- ^ What the command is for, e.g. @"running a single executable"@
   -> TargetSelector
-  -> [AvailableTarget ()]
+  -> NonEmpty (TargetName, PackageName)
   -> String
 renderTargetProblemMatchesMultiple verb purpose targetSelector targets =
   "The "
@@ -496,21 +500,16 @@ renderTargetProblemMatchesMultiple verb purpose targetSelector targets =
           ++ renderTargetSelector targetSelector
           ++ ", with several candidates"
     candidates =
-      [ candidate
-      | (_, candidate) <-
-          sortNub
-            [ ((packageName pkgid, cname), candidate)
-            | AvailableTarget
-                { availableTargetPackageId = pkgid
-                , availableTargetComponentName = cname
-                } <-
-                targets
-            , let candidate =
-                    prettyShow (packageName pkgid)
-                      ++ ":"
-                      ++ showComponentTarget pkgid (ComponentTarget cname WholeComponent)
-            ]
+      [ prettyShow pkgname ++ ":" ++ qualifiedTargetName name
+      | (name, pkgname) <- sortNub (NE.toList targets)
       ]
+
+-- | The copyable, fully qualified name of a run target, as @cabal target@
+-- shows it.
+qualifiedTargetName :: TargetName -> String
+qualifiedTargetName (TargetExeName n) = "exe:" ++ unUnqualComponentName n
+qualifiedTargetName (TargetTestName n) = "test:" ++ unUnqualComponentName n
+qualifiedTargetName (TargetBenchName n) = "bench:" ++ unUnqualComponentName n
 
 -- | Several commands have a @TargetProblemNoTargets@ problem constructor.
 -- This renders an error message for those cases.
