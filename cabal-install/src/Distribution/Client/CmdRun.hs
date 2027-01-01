@@ -249,7 +249,7 @@ runAction flags targetAndArgs globalFlags = do
           singleExeOrElse
             ( reportTargetProblems
                 verbosity
-                [multipleTargetsProblem targets]
+                (multipleTargetsProblem targets :| [])
             )
             targets
 
@@ -610,9 +610,9 @@ isSubComponentProblem pkgid name subcomponent =
   CustomTargetProblem $
     TargetProblemIsSubComponent pkgid name subcomponent
 
-reportTargetProblems :: Verbosity -> [RunTargetProblem] -> IO a
+reportTargetProblems :: Verbosity -> NonEmpty RunTargetProblem -> IO a
 reportTargetProblems verbosity =
-  dieWithException verbosity . CmdRunReportTargetProblems . unlines . map renderRunTargetProblem
+  dieWithException verbosity . CmdRunReportTargetProblems . unlinesNE . fmap renderRunTargetProblem
 
 renderRunTargetProblem :: RunTargetProblem -> String
 renderRunTargetProblem (TargetProblemNoTargets targetSelector) =

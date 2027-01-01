@@ -340,7 +340,7 @@ resolveProjectTarget flags@NixStyleFlags{extraFlags = ReplFlags{..}} targetStrin
               return (ctxMulti, [TargetAllPackages Nothing])
             else
               dieWithException verbosity $
-                RenderReplTargetProblem [render (reportProjectNoTarget projectFile (map Text.unpack pkgs))]
+                RenderReplTargetProblem (render (reportProjectNoTarget projectFile (map Text.unpack pkgs)) :| [])
     _ -> return (ctxMulti, userTargetSelectors)
   where
     verbosity = cfgVerbosity normal flags
@@ -699,7 +699,7 @@ validatedTargets verbosity replFlags ctx compiler elaboratedPlan targetSelectors
   when (Set.size (distinctTargetComponents targets) > 1 && not (useMultiRepl multi_repl_enabled)) $
     reportTargetProblems
       verbosity
-      [multipleTargetsProblem multi_repl_enabled targets]
+      (multipleTargetsProblem multi_repl_enabled targets :| [])
 
   return targets
 
@@ -921,9 +921,9 @@ multipleTargetsProblem
   -> ReplTargetProblem
 multipleTargetsProblem decision = CustomTargetProblem . TargetProblemMultipleTargets decision
 
-reportTargetProblems :: Verbosity -> [TargetProblem ReplProblem] -> IO a
+reportTargetProblems :: Verbosity -> NonEmpty (TargetProblem ReplProblem) -> IO a
 reportTargetProblems verbosity =
-  dieWithException verbosity . RenderReplTargetProblem . map renderReplTargetProblem
+  dieWithException verbosity . RenderReplTargetProblem . fmap renderReplTargetProblem
 
 renderReplTargetProblem :: TargetProblem ReplProblem -> String
 renderReplTargetProblem = renderTargetProblem "open a repl for" renderReplProblem

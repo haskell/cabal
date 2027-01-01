@@ -608,7 +608,7 @@ resolveTargetsFromSolver
   -> ElaboratedInstallPlan
   -> Maybe SourcePackageDb
   -> [TargetSelector]
-  -> Either [TargetProblem err] TargetsMap
+  -> Either (NonEmpty (TargetProblem err)) TargetsMap
 resolveTargetsFromSolver selectPackageTargets selectComponentTarget installPlan sourceDb targetSelectors =
   resolveTargets
     selectPackageTargets
@@ -636,7 +636,7 @@ resolveTargetsFromLocalPackages
      )
   -> [PackageSpecifier UnresolvedSourcePackage]
   -> [TargetSelector]
-  -> Either [TargetProblem err] (TargetsMapX PackageId)
+  -> Either (NonEmpty (TargetProblem err)) (TargetsMapX PackageId)
 resolveTargetsFromLocalPackages selectPackageTargets selectComponentTarget pkgSpecifiers targetSelectors =
   resolveTargets
     selectPackageTargets
@@ -692,14 +692,13 @@ resolveTargets
   -> AvailableTargetIndexes u
   -> Maybe SourcePackageDb
   -> [TargetSelector]
-  -> Either [TargetProblem err] (TargetsMapX u)
+  -> Either (NonEmpty (TargetProblem err)) (TargetsMapX u)
 resolveTargets
   selectPackageTargets
   selectComponentTarget
   AvailableTargetIndexes{..}
   mPkgDb =
     fmap mkTargetsMap
-      . either (Left . toList) Right
       . checkErrors
       . map (\ts -> (,) ts <$> checkTarget ts)
     where

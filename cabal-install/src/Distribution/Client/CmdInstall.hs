@@ -784,20 +784,21 @@ partitionToKnownTargetsAndHackagePackages verbosity pkgDb elaboratedPlan targetS
     Left errs -> do
       -- Not everything is local.
       let
-        (errs', hackageNames) = partitionEithers . flip fmap errs $ \case
+        (errs', hackageNames) = partitionEithersNE . flip fmap errs $ \case
           TargetAvailableInIndex name -> Right name
           err -> Left err
 
       -- report incorrect case for known package.
-      for_ errs' $ \case
-        TargetNotInProject hn ->
-          case searchByName (packageIndex pkgDb) (unPackageName hn) of
-            [] -> return ()
-            xs ->
-              dieWithException verbosity $ UnknownPackage (unPackageName hn) (("- " ++) . unPackageName . fst <$> xs)
-        _ -> return ()
+      for_ errs' $ \problems ->
+        for_ problems $ \case
+          TargetNotInProject hn ->
+            case searchByName (packageIndex pkgDb) (unPackageName hn) of
+              [] -> return ()
+              xs ->
+                dieWithException verbosity $ UnknownPackage (unPackageName hn) (("- " ++) . unPackageName . fst <$> xs)
+          _ -> return ()
 
-      unless (null errs') $ reportBuildTargetProblems verbosity errs'
+      for_ errs' $ reportBuildTargetProblems verbosity
 
       let
         targetSelectors' = flip filter targetSelectors $ \case
@@ -1331,8 +1332,17 @@ selectComponentTarget
   -> Either TargetProblem' k
 selectComponentTarget = selectComponentTargetBasic
 
-reportBuildTargetProblems :: Verbosity -> [TargetProblem'] -> IO a
+reportBuildTargetProblems :: Verbosity -> NonEmpty TargetProblem' -> IO a
 reportBuildTargetProblems verbosity problems = reportTargetProblems verbosity "build" problems
+
+-- | 'partitionEithers' over a 'NonEmpty' input. The input is known to have at
+-- least one element, but its lefts need not; hence the 'Maybe' 'NonEmpty'.
+partitionEithersNE :: NonEmpty (Either a b) -> (Maybe (NonEmpty a), [b])
+partitionEithersNE = foldr f (Nothing, [])
+  where
+    f e (ls, rs) = case e of
+      Left a -> (Just (maybe (a :| []) (a NE.<|) ls), rs)
+      Right b -> (ls, b : rs)
 
 reportCannotPruneDependencies :: Verbosity -> CannotPruneDependencies -> IO a
 reportCannotPruneDependencies verbosity =

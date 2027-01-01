@@ -1823,11 +1823,11 @@ assertTargetProblems elaboratedPlan selectPackageTargets selectComponentTarget =
               Nothing
               [targetSelector]
        in case res of
-            Left [problem] ->
+            Left (problem :| []) ->
               problem @?= expected targetSelector
             unexpected ->
               assertFailure $
-                "expected resolveTargetsFromSolver result: (Left [problem]) "
+                "expected resolveTargetsFromSolver result: (Left (problem :| [])) "
                   ++ "but got: "
                   ++ show unexpected
 

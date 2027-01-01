@@ -288,7 +288,7 @@ outdatedAction flags targetStrings globalFlags =
         let minorSet = S.fromList pkgs
          in (`S.member` minorSet)
 
-reportOutdatedTargetProblem :: Verbosity -> [TargetProblem'] -> IO a
+reportOutdatedTargetProblem :: Verbosity -> NonEmpty TargetProblem' -> IO a
 reportOutdatedTargetProblem verbosity problems =
   reportTargetProblems verbosity "check outdated dependencies for" problems
 

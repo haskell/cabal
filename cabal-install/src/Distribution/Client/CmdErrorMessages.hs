@@ -228,9 +228,9 @@ renderComponentKind Plural ckind = case ckind of
 --
 
 -- | Default implementation of 'reportTargetProblems' simply renders one problem per line.
-reportTargetProblems :: Verbosity -> String -> [TargetProblem'] -> IO a
+reportTargetProblems :: Verbosity -> String -> NonEmpty TargetProblem' -> IO a
 reportTargetProblems verbosity verb =
-  dieWithException verbosity . CmdErrorMessages . map (renderTargetProblem verb absurd)
+  dieWithException verbosity . CmdErrorMessages . fmap (renderTargetProblem verb absurd)
 
 -- | Default implementation of 'renderTargetProblem'.
 renderTargetProblem

@@ -10,6 +10,7 @@ module Distribution.Client.Errors
   ( CabalInstallException (..)
   , exceptionCodeCabalInstall
   , exceptionMessageCabalInstall
+  , unlinesNE
   ) where
 
 import Data.ByteString (ByteString)
@@ -96,7 +97,7 @@ data CabalInstallException
   | ReplCommandDoesn'tSupport
   | ReplTakesNoArguments [String]
   | ReplTakesSingleArgument [String]
-  | RenderReplTargetProblem [String]
+  | RenderReplTargetProblem (NonEmpty String)
   | GetPkgList String WrapError
   | GatherPkgInfo PackageName VersionRange
   | UnableToParseRepo String
@@ -111,7 +112,7 @@ data CabalInstallException
   | ReportParseResult String FilePath String Doc
   | ReportSourceRepoProblems String
   | BenchActionException
-  | RenderBenchTargetProblem [String]
+  | RenderBenchTargetProblem (NonEmpty String)
   | ReportUserTargetProblems [String]
   | ReportUserTargetNonexistentFile [String]
   | ReportUserTargetUnexpectedFile [String]
@@ -138,13 +139,13 @@ data CabalInstallException
   | StatusParseFail URI String
   | TryUpgradeToHttps [String]
   | UnknownHttpTransportSpecified String [String]
-  | CmdHaddockReportTargetProblems [String]
+  | CmdHaddockReportTargetProblems (NonEmpty String)
   | FailedExtractingScriptBlock String
   | FreezeAction [String]
   | TryFindPackageDescErr String
   | DieIfNotHaddockFailureException String
   | ConfigureInstallInternalError
-  | CmdErrorMessages [String]
+  | CmdErrorMessages (NonEmpty String)
   | ReportTargetSelectorProblems [String]
   | UnrecognisedTarget [(String, [String], String)]
   | NoSuchTargetSelectorErr [(String, [(Maybe (String, String), String, String, [String])])]
@@ -460,7 +461,7 @@ exceptionMessageCabalInstall e = case e of
       ++ "use 'repl'."
   ReplTakesNoArguments targetStrings -> "'repl' takes no arguments or a script argument outside a project: " ++ unwords targetStrings
   ReplTakesSingleArgument targetStrings -> "'repl' takes a single argument which should be a script: " ++ unwords targetStrings
-  RenderReplTargetProblem renderProblem -> unlines renderProblem
+  RenderReplTargetProblem renderProblem -> unlinesNE renderProblem
   GetPkgList pat err -> "Failed to compile regex " ++ pat ++ ": " ++ snd err
   GatherPkgInfo name verConstraint ->
     "There is no available version of "
@@ -510,7 +511,7 @@ exceptionMessageCabalInstall e = case e of
     "The bench command does not support '--only-dependencies'. "
       ++ "You may wish to use 'build --only-dependencies' and then "
       ++ "use 'bench'."
-  RenderBenchTargetProblem errorStr -> unlines errorStr
+  RenderBenchTargetProblem errorStr -> unlinesNE errorStr
   ReportUserTargetProblems target ->
     unlines
       [ "Unrecognised target '" ++ name ++ "'."
@@ -640,7 +641,7 @@ exceptionMessageCabalInstall e = case e of
       ++ intercalate
         ", "
         str
-  CmdHaddockReportTargetProblems str -> unlines str
+  CmdHaddockReportTargetProblems str -> unlinesNE str
   FailedExtractingScriptBlock eStr -> "Failed extracting script block: " ++ eStr
   FreezeAction extraArgs ->
     "'freeze' doesn't take any extra arguments: "
@@ -650,7 +651,7 @@ exceptionMessageCabalInstall e = case e of
   ConfigureInstallInternalError ->
     "internal error: configure install plan should have exactly "
       ++ "one local ready package."
-  CmdErrorMessages err -> unlines err
+  CmdErrorMessages err -> unlinesNE err
   ReportTargetSelectorProblems targets ->
     unlines
       [ "Unrecognised target syntax for '" ++ name ++ "'."
@@ -894,3 +895,8 @@ instance Exception (VerboseException CabalInstallException) where
           ]
       )
       ++ exceptionWithMetadata stack timestamp verb (exceptionMessageCabalInstall cabalInstallException)
+
+-- | 'unlines' over a 'NonEmpty': appends a newline to every line, so the
+-- result is never empty and the trailing newline is always present.
+unlinesNE :: NonEmpty String -> String
+unlinesNE = foldMap (<> "\n")

@@ -252,10 +252,10 @@ selectComponentTarget
   -> Either TargetProblem' k
 selectComponentTarget = selectComponentTargetBasic
 
-reportBuildDocumentationTargetProblems :: Verbosity -> [TargetProblem'] -> IO a
+reportBuildDocumentationTargetProblems :: Verbosity -> NonEmpty TargetProblem' -> IO a
 reportBuildDocumentationTargetProblems verbosity problems =
   case problems of
-    [TargetProblemNoneEnabled _ _] -> do
+    TargetProblemNoneEnabled _ _ :| [] -> do
       notice verbosity $
         unwords
           [ "No documentation was generated as this package does not contain a library."
