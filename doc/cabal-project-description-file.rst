@@ -378,8 +378,10 @@ Job and concurrency options
 
     Run *nat* jobs simultaneously when building. If ``$ncpus`` is
     specified, run the number of jobs equal to the number of CPUs.
-    Package building is often quite parallel, so turning on parallelism
-    can speed up build times quite a bit!
+    ``cabal build -j4`` lets Cabal run up to four builds at once, for example
+    when several independent packages are ready. If only one
+    build is ready, the other slots can go unused. To share them with GHC,
+    see :cfg-field:`semaphore`.
 
     The command line variant of this field is ``--jobs=2``; a short form
     ``-j2`` is also supported; a bare ``--jobs`` or ``-j`` is equivalent
@@ -392,12 +394,14 @@ Job and concurrency options
 
     :default: False
 
-    This option instructs cabal to control parallelism by creating a new system semaphore,
-    whose number of tokens is specified by ``--jobs`` (or ``-j``).
-    This semaphore is passed to GHC, which allows it to use any leftover parallelism
-    that ``cabal-install`` is not using.
+    With ``cabal build -j4 --semaphore``, Cabal and GHC share the same four
+    slots. If Cabal has only one component ready to build, GHC can use the
+    remaining slots to compile independent modules within that component.
+    A module that depends on another still has to wait for it.
 
-    Requires ``ghc >= 9.8``.
+    Requires GHC 9.8 or later with compatible semaphore support. If the
+    selected compiler does not support the semaphore, Cabal warns and uses
+    ordinary :cfg-field:`jobs` parallelism instead.
 
     The command line variant of this field is ``--semaphore``.
 
