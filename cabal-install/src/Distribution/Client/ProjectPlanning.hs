@@ -4745,7 +4745,7 @@ determineCoverageFor configuredPkg plan =
         && elabPkgSourceId configuredPkg == pkgSID
         -- Libraries only! We don't cover testsuite modules, so we never need
         -- the paths to their mix dirs. Furthermore, we do not install testsuites...
-        && maybe False (\case CLibName{} -> True; CNotLibName{} -> False) (elabComponentName elab)
+        && maybe False (\case CLibName{} -> True; _ -> False) (elabComponentName elab)
         -- We only want coverage for libraries which are dependencies of the given one
         && pkgSID `elem` map (confSrcId . fst) libDeps
 

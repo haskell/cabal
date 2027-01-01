@@ -438,9 +438,9 @@ haddockProjectAction flags _extraArgs globalFlags = do
           location = fromFlagOrDefault False (True <$ haddockProjectHtmlLocation flags)
        in not hackage && not location
 
-    reportTargetProblems :: Show x => [x] -> IO a
+    reportTargetProblems :: Show x => NonEmpty x -> IO a
     reportTargetProblems =
-      dieWithException verbosity . CmdHaddockReportTargetProblems . map show
+      dieWithException verbosity . CmdHaddockReportTargetProblems . fmap show
 
     -- TODO: this is just a sketch
     selectPackageTargets

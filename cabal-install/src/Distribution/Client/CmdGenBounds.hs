@@ -249,6 +249,6 @@ selectComponentTarget
 selectComponentTarget = selectComponentTargetBasic
 
 -- | Report target problems for gen-bounds command
-reportGenBoundsTargetProblems :: Verbosity -> [TargetProblem'] -> IO a
+reportGenBoundsTargetProblems :: Verbosity -> NonEmpty TargetProblem' -> IO a
 reportGenBoundsTargetProblems verbosity problems =
   reportTargetProblems verbosity "gen-bounds" problems

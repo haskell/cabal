@@ -131,7 +131,7 @@ listbinAction flags args globalFlags = do
           singleComponentOrElse
             ( reportTargetProblems
                 verbosity
-                [multipleTargetsProblem targets]
+                (multipleTargetsProblem targets :| [])
             )
             targets
 
@@ -256,9 +256,9 @@ selectComponentTarget subtarget@WholeComponent t
 selectComponentTarget subtarget t =
   CmdRun.selectComponentTarget subtarget t
 
-reportTargetProblems :: Verbosity -> [RunTargetProblem] -> IO a
+reportTargetProblems :: Verbosity -> NonEmpty RunTargetProblem -> IO a
 reportTargetProblems verbosity =
-  dieWithException verbosity . ListBinTargetException . unlines . map renderListBinTargetProblem
+  dieWithException verbosity . ListBinTargetException . unlinesNE . fmap renderListBinTargetProblem
 
 renderListBinTargetProblem :: RunTargetProblem -> String
 renderListBinTargetProblem (TargetProblemNoTargets targetSelector) =

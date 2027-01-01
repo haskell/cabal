@@ -2,6 +2,7 @@
 
 module Distribution.Types.ComponentName
   ( ComponentName (.., CFLibName, CExeName, CTestName, CBenchName)
+  , TargetName (..)
   , showComponentName
   , componentNameRaw
   , componentNameStanza
@@ -9,44 +10,46 @@ module Distribution.Types.ComponentName
   ) where
 
 import Distribution.Compat.Prelude
-import Prelude ()
-
 import Distribution.Parsec
 import Distribution.Pretty
+import Prelude ()
+
 import Distribution.Types.LibraryName
 import Distribution.Types.UnqualComponentName
 
 import qualified Distribution.Compat.CharParsing as P
 import qualified Text.PrettyPrint as Disp
 
--- Libraries live in a separate namespace, so must distinguish
+-- Libraries live in a separate namespace, so must distinguish them from
+-- the executable-like targets below.
 data ComponentName
   = CLibName LibraryName
-  | CNotLibName NotLibComponentName
+  | CForeignLibName UnqualComponentName
+  | CTargetName TargetName
   deriving (Eq, Generic, Ord, Read, Show)
 
-data NotLibComponentName
-  = CNLFLibName {toCompName :: UnqualComponentName}
-  | CNLExeName {toCompName :: UnqualComponentName}
-  | CNLTestName {toCompName :: UnqualComponentName}
-  | CNLBenchName {toCompName :: UnqualComponentName}
+data TargetName
+  = TargetExeName {toTargetName :: UnqualComponentName}
+  | TargetTestName {toTargetName :: UnqualComponentName}
+  | TargetBenchName {toTargetName :: UnqualComponentName}
   deriving (Eq, Generic, Ord, Read, Show)
 
 pattern CFLibName :: UnqualComponentName -> ComponentName
-pattern CFLibName n = CNotLibName (CNLFLibName n)
+pattern CFLibName n = CForeignLibName n
 
 pattern CExeName :: UnqualComponentName -> ComponentName
-pattern CExeName n = CNotLibName (CNLExeName n)
+pattern CExeName n = CTargetName (TargetExeName n)
 
 pattern CTestName :: UnqualComponentName -> ComponentName
-pattern CTestName n = CNotLibName (CNLTestName n)
+pattern CTestName n = CTargetName (TargetTestName n)
 
 pattern CBenchName :: UnqualComponentName -> ComponentName
-pattern CBenchName n = CNotLibName (CNLBenchName n)
+pattern CBenchName n = CTargetName (TargetBenchName n)
+
 {-# COMPLETE CLibName, CFLibName, CExeName, CTestName, CBenchName #-}
 
-instance Binary NotLibComponentName
-instance Structured NotLibComponentName
+instance Binary TargetName
+instance Structured TargetName
 
 instance Binary ComponentName
 instance Structured ComponentName
@@ -54,10 +57,10 @@ instance Structured ComponentName
 -- Build-target-ish syntax
 instance Pretty ComponentName where
   pretty (CLibName lib) = prettyLibraryNameComponent lib
-  pretty (CFLibName str) = Disp.text "flib:" <<>> pretty str
-  pretty (CExeName str) = Disp.text "exe:" <<>> pretty str
-  pretty (CTestName str) = Disp.text "test:" <<>> pretty str
-  pretty (CBenchName str) = Disp.text "bench:" <<>> pretty str
+  pretty (CForeignLibName str) = Disp.text "flib:" <<>> pretty str
+  pretty (CTargetName (TargetExeName str)) = Disp.text "exe:" <<>> pretty str
+  pretty (CTargetName (TargetTestName str)) = Disp.text "test:" <<>> pretty str
+  pretty (CTargetName (TargetBenchName str)) = Disp.text "bench:" <<>> pretty str
 
 instance Parsec ComponentName where
   -- note: this works as lib/flib/... all start with different character!
@@ -76,21 +79,22 @@ instance Parsec ComponentName where
 
 showComponentName :: ComponentName -> String
 showComponentName (CLibName lib) = showLibraryName lib
-showComponentName (CFLibName name) = "foreign library '" ++ prettyShow name ++ "'"
-showComponentName (CExeName name) = "executable '" ++ prettyShow name ++ "'"
-showComponentName (CTestName name) = "test suite '" ++ prettyShow name ++ "'"
-showComponentName (CBenchName name) = "benchmark '" ++ prettyShow name ++ "'"
+showComponentName (CForeignLibName name) = "foreign library '" ++ prettyShow name ++ "'"
+showComponentName (CTargetName (TargetExeName name)) = "executable '" ++ prettyShow name ++ "'"
+showComponentName (CTargetName (TargetTestName name)) = "test suite '" ++ prettyShow name ++ "'"
+showComponentName (CTargetName (TargetBenchName name)) = "benchmark '" ++ prettyShow name ++ "'"
 
 componentNameRaw :: ComponentName -> String
 componentNameRaw l@(CLibName _) = showComponentName l
-componentNameRaw (CNotLibName x) = prettyShow $ toCompName x
+componentNameRaw (CForeignLibName name) = prettyShow name
+componentNameRaw (CTargetName t) = prettyShow (toTargetName t)
 
 componentNameStanza :: ComponentName -> String
 componentNameStanza (CLibName lib) = libraryNameStanza lib
-componentNameStanza (CFLibName name) = "foreign-library " ++ prettyShow name
-componentNameStanza (CExeName name) = "executable " ++ prettyShow name
-componentNameStanza (CTestName name) = "test-suite " ++ prettyShow name
-componentNameStanza (CBenchName name) = "benchmark " ++ prettyShow name
+componentNameStanza (CForeignLibName name) = "foreign-library " ++ prettyShow name
+componentNameStanza (CTargetName (TargetExeName name)) = "executable " ++ prettyShow name
+componentNameStanza (CTargetName (TargetTestName name)) = "test-suite " ++ prettyShow name
+componentNameStanza (CTargetName (TargetBenchName name)) = "benchmark " ++ prettyShow name
 
 -- | This gets the underlying unqualified component name. In fact, it is
 -- guaranteed to uniquely identify a component, returning
@@ -98,4 +102,5 @@ componentNameStanza (CBenchName name) = "benchmark " ++ prettyShow name
 -- library.
 componentNameString :: ComponentName -> Maybe UnqualComponentName
 componentNameString (CLibName lib) = libraryNameString lib
-componentNameString (CNotLibName x) = Just $ toCompName x
+componentNameString (CForeignLibName name) = Just name
+componentNameString (CTargetName t) = Just (toTargetName t)

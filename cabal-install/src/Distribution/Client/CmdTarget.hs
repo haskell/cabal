@@ -193,7 +193,7 @@ targetAction flags@NixStyleFlags{..} ts globalFlags = do
         flags
         mempty
 
-reportBuildTargetProblems :: Verbosity -> [TargetProblem'] -> IO a
+reportBuildTargetProblems :: Verbosity -> NonEmpty TargetProblem' -> IO a
 reportBuildTargetProblems verbosity = reportTargetProblems verbosity "target"
 
 printTargetForms :: Verbosity -> [String] -> TargetsMap -> ElaboratedInstallPlan -> IO ()

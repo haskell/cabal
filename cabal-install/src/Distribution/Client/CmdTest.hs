@@ -255,17 +255,17 @@ isSubComponentProblem pkgid name subcomponent =
   CustomTargetProblem $
     TargetProblemIsSubComponent pkgid name subcomponent
 
-reportTargetProblems :: Verbosity -> Flag Bool -> [TestTargetProblem] -> IO a
+reportTargetProblems :: Verbosity -> Flag Bool -> NonEmpty TestTargetProblem -> IO a
 reportTargetProblems verbosity failWhenNoTestSuites problems =
   case (failWhenNoTestSuites, problems) of
-    (Flag True, [CustomTargetProblem (TargetProblemNoTests _)]) ->
+    (Flag True, CustomTargetProblem (TargetProblemNoTests _) :| []) ->
       dieWithException verbosity $ ReportTargetProblems problemsMessage
-    (_, [CustomTargetProblem (TargetProblemNoTests selector)]) -> do
+    (_, CustomTargetProblem (TargetProblemNoTests selector) :| []) -> do
       notice verbosity (renderAllowedNoTestsProblem selector)
       System.Exit.exitSuccess
     (_, _) -> dieWithException verbosity $ ReportTargetProblems problemsMessage
   where
-    problemsMessage = unlines . map renderTestTargetProblem $ problems
+    problemsMessage = unlinesNE . fmap renderTestTargetProblem $ problems
 
 -- | Unless @--test-fail-when-no-test-suites@ flag is passed, we don't
 --   @die@ when the target problem is 'TargetProblemNoTests'.

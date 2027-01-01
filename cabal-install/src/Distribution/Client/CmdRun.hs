@@ -13,6 +13,7 @@ module Distribution.Client.CmdRun
   , selectComponentTarget
   , RunProblem (..)
   , RunTargetProblem
+  , renderRunProblem
   , matchesMultipleProblem
   , multipleTargetsProblem
   , noExesProblem
@@ -82,6 +83,11 @@ import Distribution.Client.Utils
   , occursOnlyOrBefore
   )
 
+import Distribution.Package
+  ( PackageName
+  , packageName
+  )
+
 import Distribution.Simple.BuildToolDepends
   ( getAllInternalToolDependencies
   )
@@ -108,6 +114,9 @@ import Distribution.Simple.Utils
   , wrapText
   )
 
+import Distribution.Types.ComponentName
+  ( TargetName (..)
+  )
 import qualified Distribution.Types.Executable as PD
   ( buildInfo
   , exeName
@@ -240,7 +249,7 @@ runAction flags targetAndArgs globalFlags = do
           singleExeOrElse
             ( reportTargetProblems
                 verbosity
-                [multipleTargetsProblem targets]
+                (multipleTargetsProblem targets :| [])
             )
             targets
 
@@ -481,8 +490,12 @@ selectPackageTargets targetSelector targets
   | [target] <- targetsExeLikesBuildable =
       Right [target]
   -- but fail if there are multiple buildable executables.
-  | not (null targetsExeLikesBuildable) =
-      Left (matchesMultipleProblem targetSelector targetsExeLikesBuildable')
+  | (target0 : target1 : moreTargets) <- buildableExeLikeTargets =
+      Left
+        ( matchesMultipleProblem
+            targetSelector
+            (target0 :| target1 : moreTargets)
+        )
   -- If there are executables but none are buildable then we report those
   | not (null targetsExeLikes') =
       Left (TargetProblemNoneEnabled targetSelector targetsExeLikes')
@@ -508,6 +521,12 @@ selectPackageTargets targetSelector targets
       ) = selectBuildableTargets' targetsExeLikes
 
     targetsExeLikes' = forgetTargetsDetail targetsExeLikes
+
+    buildableExeLikeTargets =
+      [ (name, packageName (availableTargetPackageId t))
+      | t <- targetsExeLikesBuildable'
+      , Just name <- [targetNameOf (availableTargetComponentName t)]
+      ]
 
 -- | For a 'TargetComponent' 'TargetSelector', check if the component can be
 -- selected.
@@ -542,8 +561,9 @@ selectComponentTarget subtarget t =
 data RunProblem
   = -- | The 'TargetSelector' matches targets but no executables
     TargetProblemNoExes TargetSelector
-  | -- | A single 'TargetSelector' matches multiple targets
-    TargetProblemMatchesMultiple TargetSelector [AvailableTarget ()]
+  | -- | A single 'TargetSelector' matches multiple executable-like
+    -- targets: their target names and packages, in exe, test, bench order
+    TargetProblemMatchesMultiple TargetSelector (NonEmpty (TargetName, PackageName))
   | -- | Multiple 'TargetSelector's match multiple targets
     TargetProblemMultipleTargets TargetsMap
   | -- | The 'TargetSelector' refers to a component that is not an executable
@@ -557,10 +577,21 @@ type RunTargetProblem = TargetProblem RunProblem
 noExesProblem :: TargetSelector -> RunTargetProblem
 noExesProblem = CustomTargetProblem . TargetProblemNoExes
 
-matchesMultipleProblem :: TargetSelector -> [AvailableTarget ()] -> RunTargetProblem
+matchesMultipleProblem
+  :: TargetSelector
+  -> NonEmpty (TargetName, PackageName)
+  -> RunTargetProblem
 matchesMultipleProblem selector targets =
   CustomTargetProblem $
     TargetProblemMatchesMultiple selector targets
+
+-- | The executable-like name of a component: executables, test suites and
+-- benchmarks are run targets, libraries and foreign libraries are not.
+targetNameOf :: ComponentName -> Maybe TargetName
+targetNameOf (CExeName n) = Just (TargetExeName n)
+targetNameOf (CTestName n) = Just (TargetTestName n)
+targetNameOf (CBenchName n) = Just (TargetBenchName n)
+targetNameOf _ = Nothing
 
 multipleTargetsProblem :: TargetsMap -> TargetProblem RunProblem
 multipleTargetsProblem = CustomTargetProblem . TargetProblemMultipleTargets
@@ -579,9 +610,9 @@ isSubComponentProblem pkgid name subcomponent =
   CustomTargetProblem $
     TargetProblemIsSubComponent pkgid name subcomponent
 
-reportTargetProblems :: Verbosity -> [RunTargetProblem] -> IO a
+reportTargetProblems :: Verbosity -> NonEmpty RunTargetProblem -> IO a
 reportTargetProblems verbosity =
-  dieWithException verbosity . CmdRunReportTargetProblems . unlines . map renderRunTargetProblem
+  dieWithException verbosity . CmdRunReportTargetProblems . unlinesNE . fmap renderRunTargetProblem
 
 renderRunTargetProblem :: RunTargetProblem -> String
 renderRunTargetProblem (TargetProblemNoTargets targetSelector) =

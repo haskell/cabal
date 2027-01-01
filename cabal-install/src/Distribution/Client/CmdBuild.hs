@@ -229,7 +229,7 @@ selectComponentTarget
   -> Either TargetProblem' k
 selectComponentTarget = selectComponentTargetBasic
 
-reportBuildTargetProblems :: Verbosity -> [TargetProblem'] -> IO a
+reportBuildTargetProblems :: Verbosity -> NonEmpty TargetProblem' -> IO a
 reportBuildTargetProblems verbosity problems =
   reportTargetProblems verbosity "build" problems
 

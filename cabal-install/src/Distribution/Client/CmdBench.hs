@@ -242,9 +242,9 @@ isSubComponentProblem pkgid name subcomponent =
   CustomTargetProblem $
     TargetProblemIsSubComponent pkgid name subcomponent
 
-reportTargetProblems :: Verbosity -> [BenchTargetProblem] -> IO a
+reportTargetProblems :: Verbosity -> NonEmpty BenchTargetProblem -> IO a
 reportTargetProblems verbosity =
-  dieWithException verbosity . RenderBenchTargetProblem . map renderBenchTargetProblem
+  dieWithException verbosity . RenderBenchTargetProblem . fmap renderBenchTargetProblem
 
 renderBenchTargetProblem :: BenchTargetProblem -> String
 renderBenchTargetProblem (TargetProblemNoTargets targetSelector) =

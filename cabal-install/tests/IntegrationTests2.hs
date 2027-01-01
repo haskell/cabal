@@ -1198,17 +1198,9 @@ testTargetProblemsListBin config reportSubCase = do
     [
       ( flip
           CmdRun.matchesMultipleProblem
-          [ AvailableTarget
-              "p-0.1"
-              (CExeName "p2")
-              (TargetBuildable () TargetRequestedByDefault)
-              True
-          , AvailableTarget
-              "p-0.1"
-              (CExeName "p1")
-              (TargetBuildable () TargetRequestedByDefault)
-              True
-          ]
+          ( (TargetExeName (mkUnqualComponentName "p2"), mkPackageName "p")
+              :| [(TargetExeName (mkUnqualComponentName "p1"), mkPackageName "p")]
+          )
       , mkTargetPackage "p-0.1"
       )
     ]
@@ -1283,17 +1275,10 @@ testTargetProblemsRun config reportSubCase = do
     [
       ( flip
           CmdRun.matchesMultipleProblem
-          [ AvailableTarget
-              "p-0.1"
-              (CExeName "p2")
-              (TargetBuildable () TargetRequestedByDefault)
-              True
-          , AvailableTarget
-              "p-0.1"
-              (CExeName "p1")
-              (TargetBuildable () TargetRequestedByDefault)
-              True
-          ]
+          ( (TargetExeName (mkUnqualComponentName "p2"), mkPackageName "p")
+              :| [ (TargetExeName (mkUnqualComponentName "p1"), mkPackageName "p")
+                 ]
+          )
       , mkTargetPackage "p-0.1"
       )
     ]
@@ -1838,11 +1823,11 @@ assertTargetProblems elaboratedPlan selectPackageTargets selectComponentTarget =
               Nothing
               [targetSelector]
        in case res of
-            Left [problem] ->
+            Left (problem :| []) ->
               problem @?= expected targetSelector
             unexpected ->
               assertFailure $
-                "expected resolveTargetsFromSolver result: (Left [problem]) "
+                "expected resolveTargetsFromSolver result: (Left (problem :| [])) "
                   ++ "but got: "
                   ++ show unexpected
 
