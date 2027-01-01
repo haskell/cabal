@@ -1,0 +1,12 @@
+cabal-version: 2.2
+name:          pkg
+version:       1.0
+
+executable foo
+  main-is: Main.hs
+  build-depends: base
+
+test-suite pkg-test
+  type: exitcode-stdio-1.0
+  main-is: Test.hs
+  build-depends: base

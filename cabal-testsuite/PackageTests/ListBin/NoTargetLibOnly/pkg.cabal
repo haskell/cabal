@@ -1,0 +1,7 @@
+cabal-version: 2.2
+name:          pkg
+version:       1.0
+
+library
+  exposed-modules: A
+  build-depends: base
