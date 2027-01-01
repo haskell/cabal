@@ -180,6 +180,7 @@ library
         Distribution.Client.ProjectBuilding.UnpackedPackage
         Distribution.Client.ProjectBuilding.PackageFileMonitor
         Distribution.Client.ProjectBuilding.Types
+        Distribution.Client.ProjectBuilding.UnitStamp
         Distribution.Client.ProjectConfig
         Distribution.Client.ProjectConfig.FieldGrammar
         Distribution.Client.ProjectConfig.Import

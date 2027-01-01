@@ -97,7 +97,8 @@ import Distribution.Client.Errors
 import Distribution.Simple.Flag (fromFlagOrDefault)
 
 import Distribution.Client.ProjectBuilding.PackageFileMonitor
-import Distribution.Client.ProjectBuilding.UnpackedPackage (annotateFailureNoLog, buildAndInstallUnpackedPackage, buildInplaceUnpackedPackage)
+import Distribution.Client.ProjectBuilding.UnitStamp
+import Distribution.Client.ProjectBuilding.UnpackedPackage (annotateFailureNoLog, buildAndInstallUnpackedPackage, buildInplaceUnpackedPackage, hasValidHaddockTargets)
 
 ------------------------------------------------------------------------------
 
@@ -170,21 +171,51 @@ import Distribution.Client.ProjectBuilding.UnpackedPackage (annotateFailureNoLog
 rebuildTargetsDryRun
   :: DistDirLayout
   -> ElaboratedSharedConfig
+  -> Bool
+  -- ^ Skip the units that see the same dependencies as in their last build?
   -> ElaboratedInstallPlan
   -> IO BuildStatusMap
-rebuildTargetsDryRun distDirLayout@DistDirLayout{..} shared =
+rebuildTargetsDryRun distDirLayout@DistDirLayout{..} shared skipUnchanged = \installPlan -> do
+  let inplace =
+        [ elab
+        | InstallPlan.Configured elab <- InstallPlan.toList installPlan
+        , isInplaceBuildStyle (elabBuildStyle elab)
+        ]
+      dparams = elabDistDirParams shared
+  depsSinceBuild <-
+    if skipUnchanged
+      then do
+        stamps <-
+          Map.fromList
+            <$> traverse (\elab -> (,) (nodeKey elab) <$> readUnitStamp distDirLayout (dparams elab)) inplace
+        return $ \pkg -> case join (Map.lookup (nodeKey pkg) stamps) of
+          Nothing -> DepsRecordUnusable
+          Just stamp
+            | dependenciesUnchanged (hasValidHaddockTargets pkg) stamp $
+                Map.fromList
+                  [ (nodeKey dep, stampOutputs <$> join (Map.lookup (nodeKey dep) stamps))
+                  | dep <- unitDependencies installPlan pkg
+                  ] ->
+                DepsSame
+            | otherwise -> DepsDiffer
+      else do
+        stale <- filterM (hasUnitStamp distDirLayout . dparams) inplace
+        let staleIds = Set.fromList (map nodeKey stale)
+        return $ \pkg ->
+          if nodeKey pkg `Set.member` staleIds then DepsRecordUnusable else DepsNotRecorded
   -- Do the various checks to work out the 'BuildStatus' of each package
-  foldMInstallPlanDepOrder dryRunPkg
+  foldMInstallPlanDepOrder (dryRunPkg depsSinceBuild) installPlan
   where
     dryRunPkg
-      :: ElaboratedPlanPackage
+      :: (ElaboratedConfiguredPackage -> DepsSinceBuild)
+      -> ElaboratedPlanPackage
       -> [BuildStatus]
       -> IO BuildStatus
-    dryRunPkg (InstallPlan.PreExisting _pkg) _depsBuildStatus =
+    dryRunPkg _ (InstallPlan.PreExisting _pkg) _depsBuildStatus =
       return BuildStatusPreExisting
-    dryRunPkg (InstallPlan.Installed _pkg) _depsBuildStatus =
+    dryRunPkg _ (InstallPlan.Installed _pkg) _depsBuildStatus =
       return BuildStatusInstalled
-    dryRunPkg (InstallPlan.Configured pkg) depsBuildStatus = do
+    dryRunPkg depsSinceBuild (InstallPlan.Configured pkg) depsBuildStatus = do
       mloc <- checkFetched (elabPkgSourceLocation pkg)
       case mloc of
         Nothing -> return BuildStatusDownload
@@ -192,24 +223,25 @@ rebuildTargetsDryRun distDirLayout@DistDirLayout{..} shared =
           -- For the case of a user-managed local dir, irrespective of the
           -- build style, we build from that directory and put build
           -- artifacts under the shared dist directory.
-          dryRunLocalPkg pkg depsBuildStatus srcdir
+          dryRunLocalPkg (depsSinceBuild pkg) pkg depsBuildStatus srcdir
         -- The rest cases are all tarball cases are,
         -- and handled the same as each other though depending on the build style.
         Just (LocalTarballPackage tarball) ->
-          dryRunTarballPkg pkg depsBuildStatus tarball
+          dryRunTarballPkg (depsSinceBuild pkg) pkg depsBuildStatus tarball
         Just (RemoteTarballPackage _ tarball) ->
-          dryRunTarballPkg pkg depsBuildStatus tarball
+          dryRunTarballPkg (depsSinceBuild pkg) pkg depsBuildStatus tarball
         Just (RepoTarballPackage _ _ tarball) ->
-          dryRunTarballPkg pkg depsBuildStatus tarball
+          dryRunTarballPkg (depsSinceBuild pkg) pkg depsBuildStatus tarball
         Just (RemoteSourceRepoPackage _repo tarball) ->
-          dryRunTarballPkg pkg depsBuildStatus tarball
+          dryRunTarballPkg (depsSinceBuild pkg) pkg depsBuildStatus tarball
 
     dryRunTarballPkg
-      :: ElaboratedConfiguredPackage
+      :: DepsSinceBuild
+      -> ElaboratedConfiguredPackage
       -> [BuildStatus]
       -> FilePath
       -> IO BuildStatus
-    dryRunTarballPkg pkg depsBuildStatus tarball =
+    dryRunTarballPkg depsSinceBuild pkg depsBuildStatus tarball =
       case elabBuildStyle pkg of
         BuildAndInstall -> return (BuildStatusUnpack tarball)
         BuildInplaceOnly{} -> do
@@ -217,18 +249,19 @@ rebuildTargetsDryRun distDirLayout@DistDirLayout{..} shared =
           -- than this dir exists test
           exists <- doesDirectoryExist srcdir
           if exists
-            then dryRunLocalPkg pkg depsBuildStatus srcdir
+            then dryRunLocalPkg depsSinceBuild pkg depsBuildStatus srcdir
             else return (BuildStatusUnpack tarball)
       where
         srcdir :: FilePath
         srcdir = distUnpackedSrcDirectory (packageId pkg)
 
     dryRunLocalPkg
-      :: ElaboratedConfiguredPackage
+      :: DepsSinceBuild
+      -> ElaboratedConfiguredPackage
       -> [BuildStatus]
       -> FilePath
       -> IO BuildStatus
-    dryRunLocalPkg pkg depsBuildStatus srcdir = do
+    dryRunLocalPkg depsSinceBuild pkg depsBuildStatus srcdir = do
       -- Go and do lots of I/O, reading caches and probing files to work out
       -- if anything has changed
       change <-
@@ -237,6 +270,7 @@ rebuildTargetsDryRun distDirLayout@DistDirLayout{..} shared =
           pkg
           srcdir
           depsBuildStatus
+          depsSinceBuild
       case change of
         -- It did change, giving us 'BuildStatusRebuild' info on why
         Left rebuild ->
@@ -687,13 +721,33 @@ rebuildTarget
       --
       rebuildPhase :: BuildStatusRebuild -> SymbolicPath CWD (Dir Pkg) -> IO BuildResult
       rebuildPhase buildStatus srcdir = do
-        builddir <- relativeDistDir (distProjectRootDirectory distDirLayout) (getSymbolicPath srcdir) distdir
-        assert
-          (isInplaceBuildStyle $ elabBuildStyle pkg)
-          buildInplace
-          buildStatus
-          srcdir
-          builddir
+        canSkip <- case buildStatus of
+          BuildStatusBuild _ BuildReasonDepsMayChange
+            | not (dependsOnStoreUnitToBuild plan pkg) -> do
+                stamp <- readUnitStamp distDirLayout (elabDistDirParams sharedPackageConfig pkg)
+                deps <- readDependencyOutputs distDirLayout sharedPackageConfig plan pkg
+                return $
+                  maybe False (\s -> dependenciesUnchanged (hasValidHaddockTargets pkg) s deps) stamp
+          _ -> return False
+        if canSkip
+          then do
+            info verbosity $
+              "Skipping " ++ prettyShow (nodeKey pkg) ++ ": its dependencies expose the same as before"
+            return
+              BuildResult
+                { buildResultDocs = DocsNotTried
+                , buildResultTests = TestsNotTried
+                , buildResultLogFile = Nothing
+                , buildResultBenchmark = Nothing
+                }
+          else do
+            builddir <- relativeDistDir (distProjectRootDirectory distDirLayout) (getSymbolicPath srcdir) distdir
+            assert
+              (isInplaceBuildStyle $ elabBuildStyle pkg)
+              buildInplace
+              buildStatus
+              srcdir
+              builddir
         where
           distdir = distBuildDirectory (elabDistDirParams sharedPackageConfig pkg)
 

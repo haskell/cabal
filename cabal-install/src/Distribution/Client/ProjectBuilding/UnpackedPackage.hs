@@ -24,6 +24,7 @@ module Distribution.Client.ProjectBuilding.UnpackedPackage
     -- ** Utilities
   , annotateFailure
   , annotateFailureNoLog
+  , hasValidHaddockTargets
   ) where
 
 import Distribution.Client.Compat.Prelude
@@ -104,6 +105,7 @@ import Distribution.Verbosity (setVerbosityHandles)
 import Distribution.Version
 
 import Distribution.Client.ProjectBuilding.PackageFileMonitor
+import Distribution.Client.ProjectBuilding.UnitStamp
 
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as LBS
@@ -533,7 +535,7 @@ buildInplaceUnpackedPackage
     , distHaddockOutputDir
     }
   maybe_semaphore
-  buildSettings@BuildTimeSettings{buildSettingHaddockOpen}
+  buildSettings@BuildTimeSettings{buildSettingHaddockOpen, buildSettingSkipUnchangedDependents}
   registerLock
   cacheLock
   pkgshared@ElaboratedSharedConfig{pkgConfigPlatform = Platform _ os}
@@ -551,6 +553,15 @@ buildInplaceUnpackedPackage
       verbosity
       True
       (distPackageCacheDirectory dparams)
+
+    depsBefore <-
+      if buildSettingSkipUnchangedDependents
+        then readDependencyOutputs distDirLayout pkgshared plan pkg
+        else return mempty
+    builtSources <- newIORef (Nothing :: Maybe [MonitorFilePath])
+    registered <- newIORef $ case buildStatus of
+      BuildStatusBuild (Just mipkg) _ -> mipkg
+      _ -> Nothing
 
     deferredBenchmark <-
       buildAndRegisterUnpackedPackage
@@ -571,15 +582,18 @@ buildInplaceUnpackedPackage
           PBConfigurePhase{runConfigure} ->
             whenReconfigure $ do
               mbLBI <- runConfigure
+              invalidateUnitStamp distDirLayout dparams
               invalidatePackageRegFileMonitor packageFileMonitor
               updatePackageConfigFileMonitor packageFileMonitor (getSymbolicPath srcdir) pkg
               return mbLBI
           PBBuildPhase{runBuild} ->
-            whenRebuild $ withFileMonitor runBuild
+            whenRebuild $ do
+              invalidateUnitStamp distDirLayout dparams
+              withFileMonitor runBuild >>= writeIORef builtSources . Just
           PBReplPhase{runRepl} ->
-            withFileMonitor runRepl
+            void $ withFileMonitor runRepl
           PBHaddockPhase{runHaddock} -> do
-            withFileMonitor runHaddock
+            void $ withFileMonitor runHaddock
             let haddockTarget = elabHaddockForHackage pkg
             when (haddockTarget == Cabal.ForHackage) $ do
               let dest = distDirectory </> name <.> "tar.gz"
@@ -624,6 +638,12 @@ buildInplaceUnpackedPackage
                   else return Nothing
 
               updatePackageRegFileMonitor packageFileMonitor (getSymbolicPath srcdir) mipkg
+              writeIORef registered mipkg
+
+            sources <- readIORef builtSources
+            mipkg <- readIORef registered
+            when buildSettingSkipUnchangedDependents . for_ sources $ \srcs ->
+              newUnitStamp verbosity distDirLayout pkgshared pkg srcdir builddir srcs mipkg depsBefore
           PBTestPhase{runTest} -> runTest
           PBBenchPhase{runBench} -> runBench
 
@@ -644,7 +664,7 @@ buildInplaceUnpackedPackage
 
       packageFileMonitor = newPackageFileMonitor pkgshared distDirLayout dparams
 
-      withFileMonitor :: IO [MonitorFilePath] -> IO ()
+      withFileMonitor :: IO [MonitorFilePath] -> IO [MonitorFilePath]
       withFileMonitor runAction = do
         timestamp <- beginUpdateFileMonitor
         monitors' <-
@@ -669,13 +689,15 @@ buildInplaceUnpackedPackage
             | otherwise ->
                 listSimple
 
-        let dep_monitors =
-              map monitorFileHashed $
-                elabInplaceDependencyBuildCacheFiles
-                  distDirLayout
-                  pkgshared
-                  plan
-                  pkg
+        let dep_monitors
+              | buildSettingSkipUnchangedDependents = []
+              | otherwise =
+                  map monitorFileHashed $
+                    elabInplaceDependencyBuildCacheFiles
+                      distDirLayout
+                      pkgshared
+                      plan
+                      pkg
         updatePackageBuildFileMonitor
           packageFileMonitor
           (getSymbolicPath srcdir)
@@ -684,6 +706,7 @@ buildInplaceUnpackedPackage
           buildStatus
           (monitors ++ monitors' ++ dep_monitors)
           buildResult
+        return (monitors ++ monitors')
 
       whenReconfigure :: IO (Maybe Cabal.LocalBuildInfo) -> IO (Maybe Cabal.LocalBuildInfo)
       whenReconfigure configure_action =

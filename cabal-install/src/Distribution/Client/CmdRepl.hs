@@ -492,6 +492,7 @@ targetedRepl
           rebuildTargetsDryRun
             distDirLayout
             elaboratedShared'
+            (buildSettingSkipUnchangedDependents buildSettings)
             elaboratedPlan'
 
         let elaboratedPlan'' =
