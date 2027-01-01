@@ -92,6 +92,7 @@ projectConfigBuildOnlyFieldGrammar = do
   projectConfigSymlinkBinDir <- optionalFieldDefAla "symlink-bindir" (alaFlag FilePathNT) L.projectConfigSymlinkBinDir mempty
   projectConfigNumJobs <- optionalFieldDefAla "jobs" (alaFlag NumJobs) L.projectConfigNumJobs mempty
   projectConfigUseSemaphore <- optionalFieldDef "semaphore" L.projectConfigUseSemaphore mempty
+  projectConfigSkipUnchangedDependents <- optionalFieldDef "skip-unchanged-dependents" L.projectConfigSkipUnchangedDependents mempty
   projectConfigKeepGoing <- optionalFieldDef "keep-going" L.projectConfigKeepGoing mempty
   projectConfigOfflineMode <- optionalFieldDef "offline" L.projectConfigOfflineMode mempty
   projectConfigKeepTempFiles <- optionalFieldDef "haddock-keep-temp-files" L.projectConfigKeepTempFiles mempty

@@ -2244,6 +2244,7 @@ data InstallFlags = InstallFlags
   , installPerComponent :: Flag Bool
   , installNumJobs :: Flag (Maybe Int)
   , installUseSemaphore :: Flag Bool
+  , installSkipUnchangedDependents :: Flag Bool
   , installKeepGoing :: Flag Bool
   , installRunTests :: Flag Bool
   , installOfflineMode :: Flag Bool
@@ -2289,6 +2290,7 @@ defaultInstallFlags =
     , installPerComponent = Flag True
     , installNumJobs = mempty
     , installUseSemaphore = Flag False
+    , installSkipUnchangedDependents = Flag False
     , installKeepGoing = Flag False
     , installRunTests = mempty
     , installOfflineMode = Flag False
@@ -2778,6 +2780,13 @@ installOptions showOrParseArgs =
           "Use a semaphore so GHC can compile components in parallel"
           installUseSemaphore
           (\v flags -> flags{installUseSemaphore = v})
+          (yesNoOpt showOrParseArgs)
+       , option
+          []
+          ["skip-unchanged-dependents"]
+          "Do not build a package again when the packages it depends on were built again but expose the same as before."
+          installSkipUnchangedDependents
+          (\v flags -> flags{installSkipUnchangedDependents = v})
           (yesNoOpt showOrParseArgs)
        , optionNumJobs
           installNumJobs

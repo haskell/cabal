@@ -263,6 +263,7 @@ installOptionNames =
   , "remote-build-reporting"
   , "report-planning-failure"
   , "semaphore"
+  , "skip-unchanged-dependents"
   , "jobs"
   , "keep-going"
   , "offline"
