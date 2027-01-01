@@ -1,0 +1,2 @@
+packages: package-a package-c package-d package-f
+multi-repl: true

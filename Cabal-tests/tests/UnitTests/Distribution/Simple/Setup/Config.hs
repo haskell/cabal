@@ -1,9 +1,15 @@
+{-# LANGUAGE OverloadedStrings #-}
+
 module UnitTests.Distribution.Simple.Setup.Config
   ( tests
   ) where
 
+import Data.Map qualified as Map
+import Data.Set qualified as Set
+import Distribution.Backpack (OpenModule (..), OpenUnitId (..), mkDefUnitId)
+import Distribution.Backpack.ModuleShape (ModuleShape (..), emptyModuleShape)
 import Distribution.Compiler (CompilerFlavor (..))
-import Distribution.Simple.Command (CommandParse (..), commandParseArgs)
+import Distribution.Simple.Command (CommandParse (..), commandParseArgs, commandShowOptions)
 import Distribution.Simple.Compiler (DebugInfoLevel (..))
 import Distribution.Simple.Flag qualified as Flag
 import Distribution.Simple.Program.Db (emptyProgramDb)
@@ -12,6 +18,7 @@ import Distribution.Simple.Setup
   , configureCommand
   , emptyConfigFlags
   )
+import Distribution.Types.GivenComponent (PromisedComponent (..))
 
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit
@@ -44,7 +51,31 @@ tests =
         , testCase "--disable-debug-info sets NoDebugInfo" $
             configDebugInfo (parse ["--disable-debug-info"]) @?= Flag.Flag NoDebugInfo
         ]
+    , testGroup
+        "--promised-dependency"
+        [ testCase "without modules" $
+            promisedShape "foo-0.1=foo-0.1-inplace" @?= emptyModuleShape
+        , testCase "with modules" $
+            promisedShape "foo-0.1=foo-0.1-inplace (Foo, Bar from bar-0.2:Bar.Internal) requires (Sig)"
+              @?= ModuleShape
+                { modShapeProvides =
+                    Map.fromList
+                      [ ("Foo", moduleFrom "foo-0.1-inplace" "Foo")
+                      , ("Bar", moduleFrom "bar-0.2" "Bar.Internal")
+                      ]
+                , modShapeRequires = Set.fromList ["Sig"]
+                }
+        , testCase "prints what it parses" $
+            let arg = "--promised-dependency=foo-0.1:sub=foo-0.1-inplace-sub (Bar from bar-0.2:Bar, Foo) requires (Sig)"
+             in commandShowOptions (configureCommand emptyProgramDb) (parse [arg]) @?= [arg]
+        ]
     ]
+  where
+    promisedShape arg =
+      case configPromisedDependencies (parse ["--promised-dependency=" ++ arg]) of
+        [pc] -> promisedComponentShape pc
+        pcs -> error $ "unexpected promised dependencies: " ++ show pcs
+    moduleFrom cid = OpenModule (DefiniteUnitId (mkDefUnitId cid Map.empty))
 
 -- | Parse the given @configure@ command line arguments starting from
 -- 'emptyConfigFlags', so that only the options actually given are set.

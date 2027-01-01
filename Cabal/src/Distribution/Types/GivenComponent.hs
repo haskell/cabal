@@ -5,6 +5,7 @@ module Distribution.Types.GivenComponent
 
 import Distribution.Compat.Prelude
 
+import Distribution.Backpack.ModuleShape
 import Distribution.Types.ComponentId
 import Distribution.Types.LibraryName
 import Distribution.Types.PackageId
@@ -38,6 +39,11 @@ data PromisedComponent = PromisedComponent
   , promisedComponentName :: LibraryName -- --dependency is for libraries
   -- only, not for any component
   , promisedComponentId :: ComponentId
+  , promisedComponentShape :: ModuleShape
+  -- ^ The modules that the library exposes. They are not in a package
+  -- database, because the library is not built yet.
+  --
+  -- @since 3.19.0.0
   }
   deriving (Generic, Read, Show, Eq)
 

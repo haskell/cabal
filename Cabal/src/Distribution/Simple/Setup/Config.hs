@@ -43,7 +43,11 @@ module Distribution.Simple.Setup.Config
 import Distribution.Compat.Prelude hiding (get)
 import Prelude ()
 
+import qualified Data.Map as Map
 import Data.Semigroup (Last (..))
+import qualified Data.Set as Set
+import Distribution.Backpack
+import Distribution.Backpack.ModuleShape
 import qualified Distribution.Compat.CharParsing as P
 import Distribution.Compat.Stack
 import Distribution.Compiler
@@ -61,6 +65,7 @@ import Distribution.Simple.Setup.Common
 import Distribution.Simple.Utils
 import Distribution.Types.ComponentId
 import Distribution.Types.DumpBuildInfo
+import Distribution.Types.ExposedModule
 import Distribution.Types.GivenComponent
 import Distribution.Types.Module
 import Distribution.Types.PackageVersionConstraint
@@ -779,11 +784,11 @@ configureOptions showOrParseArgs =
        , option
           ""
           ["promised-dependency"]
-          "A list of promised dependencies. E.g., --promised-dependency=\"void-0.5.8=void-0.5.8-177d5cdf20962d0581fe2e4932a6c309\""
+          "A list of promised dependencies with the modules that they expose. E.g., --promised-dependency=\"void-0.5.8=void-0.5.8-177d5cdf20962d0581fe2e4932a6c309 (Data.Void)\""
           configPromisedDependencies
           (\v flags -> flags{configPromisedDependencies = v})
           ( reqArg
-              "NAME-VER[:COMPONENT_NAME]=CID"
+              "NAME-VER[:COMPONENT_NAME]=CID[ (MODULES)]"
               (parsecToReadE (const "dependency expected") ((\x -> [x]) `fmap` parsecPromisedComponent))
               (map prettyPromisedComponent)
           )
@@ -925,16 +930,48 @@ parsecPromisedComponent = do
         then LMainLibName
         else LSubLibName ucn
   _ <- P.char '='
-  PromisedComponent pn ln <$> parsec
+  cid <- parsec
+  P.spaces
+  provides <- P.option [] $ parsecList parsec
+  requires <- P.option [] $ P.string "requires" *> P.spaces *> parsecList parsec
+  return $
+    PromisedComponent pn ln cid $
+      ModuleShape
+        { modShapeProvides =
+            Map.fromList
+              [ (mn, fromMaybe (promisedModule cid mn) reexport)
+              | ExposedModule mn reexport <- provides
+              ]
+        , modShapeRequires = Set.fromList requires
+        }
+  where
+    parsecList p =
+      P.between
+        (P.char '(' *> P.spaces)
+        (P.char ')' *> P.spaces)
+        (P.sepBy (p <* P.spaces) (P.char ',' *> P.spaces))
 
 prettyPromisedComponent :: PromisedComponent -> String
-prettyPromisedComponent (PromisedComponent pn cn cid) =
+prettyPromisedComponent (PromisedComponent pn cn cid shape) =
   prettyShow pn
     ++ case cn of
       LMainLibName -> ""
       LSubLibName n -> ":" ++ prettyShow n
     ++ "="
     ++ prettyShow cid
+    ++ prettyList " " provides
+    ++ prettyList " requires " (Set.toList (modShapeRequires shape))
+  where
+    provides =
+      [ ExposedModule mn (if m == promisedModule cid mn then Nothing else Just m)
+      | (mn, m) <- Map.toList (modShapeProvides shape)
+      ]
+    prettyList _ [] = ""
+    prettyList prefix xs = prefix ++ "(" ++ intercalate ", " (map prettyShow xs) ++ ")"
+
+-- | A module that a promised component defines itself.
+promisedModule :: ComponentId -> ModuleName -> OpenModule
+promisedModule cid = OpenModule (DefiniteUnitId (mkDefUnitId cid Map.empty))
 
 parsecGivenComponent :: ParsecParser GivenComponent
 parsecGivenComponent = do

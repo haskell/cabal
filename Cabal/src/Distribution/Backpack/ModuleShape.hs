@@ -28,7 +28,7 @@ data ModuleShape = ModuleShape
   { modShapeProvides :: OpenModuleSubst
   , modShapeRequires :: Set ModuleName
   }
-  deriving (Eq, Show, Generic)
+  deriving (Eq, Read, Show, Generic)
 
 instance Binary ModuleShape
 instance Structured ModuleShape

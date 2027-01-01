@@ -14,7 +14,6 @@ import Distribution.Backpack
 import Distribution.Compat.Binary (encode)
 import Distribution.Compat.ResponseFile
 import Distribution.InstalledPackageInfo (InstalledPackageInfo)
-import qualified Distribution.InstalledPackageInfo as IPI
 import qualified Distribution.InstalledPackageInfo as InstalledPackageInfo
 import Distribution.Package
 import Distribution.PackageDescription as PD
@@ -46,6 +45,7 @@ import Distribution.Simple.Setup.Repl
 import Distribution.Simple.Utils
 import Distribution.System
 import Distribution.Types.ComponentLocalBuildInfo
+import Distribution.Types.GivenComponent
 import Distribution.Utils.NubList
 import Distribution.Utils.Path
 import Distribution.Verbosity
@@ -725,10 +725,23 @@ runReplOrWriteFlags ghcProg verbHandles lbi rflags ghcOpts pkg_name target =
         Flag out_dir -> do
           let uid = componentUnitId clbi
               this_unit = prettyShow uid
-              getOpenModName (OpenModule _ mn) = Just mn
-              getOpenModName (OpenModuleVar{}) = Nothing
+              -- GHC looks for the original name in the scope of this component.
+              -- A mixin or a reexport in a dependency can rename a module, so
+              -- this is not always the name of the module in its own package.
               reexported_modules =
-                [ (from_mn, to_mn) | LibComponentLocalBuildInfo{componentExposedModules = exposed_mods} <- [clbi], IPI.ExposedModule to_mn (Just m) <- exposed_mods, Just from_mn <- [getOpenModName m]
+                [ (moduleReexportOriginalName m, moduleReexportName m)
+                | CLib lib <- [targetComponent target]
+                , m <- reexportedModules lib
+                ]
+              -- GHC ignores the renaming of a module from a unit of the same
+              -- session (https://gitlab.haskell.org/ghc/ghc/-/issues/20888).
+              promised_units = map (newSimpleUnitId . promisedComponentId) (toList (promisedPkgs lbi))
+              renamed_modules =
+                [ (from_mn, to_mn)
+                | (dep, ModuleRenaming rns) <- componentIncludes clbi
+                , abstractUnitId dep `elem` promised_units
+                , (from_mn, to_mn) <- rns
+                , from_mn /= to_mn
                 ]
               renderReexportedModule (from_mn, to_mn)
                 | reexportedAsSupported comp =
@@ -751,6 +764,9 @@ runReplOrWriteFlags ghcProg verbHandles lbi rflags ghcOpts pkg_name target =
                          ]
                       ++ [ ["-hidden-module", prettyShow m] | m <- hidden_modules
                          ]
+          for_ renamed_modules $ \(from_mn, to_mn) ->
+            dieWithException verbosity $
+              MultiReplDoesNotSupportRenamingMixins pkg_name cname from_mn to_mn
           -- Create "paths" subdirectory if it doesn't exist. This is where we write
           -- information about how the PATH was augmented.
           createDirectoryIfMissing False (out_dir </> "paths")

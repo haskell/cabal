@@ -4304,12 +4304,22 @@ setupHsConfigureFlags
 
       cidToPromisedComponent :: ConfiguredId -> PromisedComponent
       cidToPromisedComponent (ConfiguredId srcid mb_cn cid) =
-        PromisedComponent srcid ln cid
+        PromisedComponent srcid ln cid shape
         where
           ln = case mb_cn of
             Just (CLibName lname) -> lname
             Just _ -> error "non-library dependency"
             Nothing -> LMainLibName
+          shape =
+            maybe emptyModuleShape (closeUnits . snd . snd . mkShapeMapping) $
+              InstallPlan.lookup plan (newSimpleUnitId cid)
+          -- The package database has a 'DefiniteUnitId' for a unit without
+          -- holes. Use the same form, or Cabal sees a module that this library
+          -- reexports as different from the same module of the installed package.
+          closeUnits sh = sh{modShapeProvides = Map.map closeUnit (modShapeProvides sh)}
+          closeUnit (OpenModule (IndefFullUnitId dep insts) mn)
+            | Map.null insts = OpenModule (DefiniteUnitId (mkDefUnitId dep Map.empty)) mn
+          closeUnit m = m
 
 setupHsConfigureArgs
   :: ElaboratedConfiguredPackage

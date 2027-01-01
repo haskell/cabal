@@ -1,0 +1,2 @@
+packages: package-a package-missing
+multi-repl: true

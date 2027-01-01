@@ -1,0 +1,11 @@
+cabal-version:      3.0
+name:               package-d
+version:            0.1.0.0
+build-type:         Simple
+
+library
+    exposed-modules:    PackageD
+    reexported-modules: MyList, PackageA
+    build-depends:      base, package-a
+    mixins:             base, base (Data.List as MyList)
+    default-language:   Haskell2010

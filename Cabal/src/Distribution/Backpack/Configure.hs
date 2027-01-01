@@ -23,7 +23,6 @@ import Distribution.Backpack.LinkedComponent
 import Distribution.Backpack.PreExistingComponent
 import Distribution.Backpack.ReadyComponent
 
-import Distribution.Backpack.ModuleShape
 import Distribution.Compat.Graph (Graph, IsNode (..))
 import qualified Distribution.Compat.Graph as Graph
 import Distribution.InstalledPackageInfo
@@ -117,7 +116,7 @@ configureComponentLocalBuildInfos
               ++
               -- Promised dependencies
               [ (pkg, Map.singleton (ann_cname aid) aid)
-              | ConfiguredPromisedComponent pkg aid <- promisedPkgDeps
+              | ConfiguredPromisedComponent pkg aid _ <- promisedPkgDeps
               ]
     graph1 <-
       toConfiguredComponents
@@ -147,10 +146,10 @@ configureComponentLocalBuildInfos
                       ( unsafeMkDefUnitId
                           (mkUnitId (unComponentId (ann_id aid)))
                       )
-                  , emptyModuleShape
+                  , shape
                   )
                 )
-              | ConfiguredPromisedComponent _ aid <- promisedPkgDeps
+              | ConfiguredPromisedComponent _ aid shape <- promisedPkgDeps
               ]
         uid_lookup def_uid
           | Just pkg <- PackageIndex.lookupUnitId installedPackageSet uid =
