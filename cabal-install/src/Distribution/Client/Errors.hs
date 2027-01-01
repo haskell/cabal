@@ -821,11 +821,11 @@ exceptionMessageCabalInstall e = case e of
       ++ ". Overwriting them may break other packages. Use --force-reinstalls to proceed anyway. Packages: "
       ++ intercalate ", " name
   ConfigTests ->
-    "--enable-tests was specified, but tests can't "
-      ++ "be enabled in a remote package"
+    "--enable-tests was specified, but 'cabal install' "
+      ++ "does not install test suites"
   ConfigBenchmarks ->
-    "--enable-benchmarks was specified, but benchmarks can't "
-      ++ "be enabled in a remote package"
+    "--enable-benchmarks was specified, but 'cabal install' "
+      ++ "does not install benchmarks"
   UnknownPackage hn name ->
     concat
       [ "Unknown package \""
