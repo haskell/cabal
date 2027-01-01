@@ -372,16 +372,22 @@ Job and concurrency options
 
 .. cfg-field:: jobs: nat or $ncpus
                -j[NUM], --jobs[=NUM], --jobs=$ncpus
-    :synopsis: Number of builds running in parallel.
+    :synopsis: Number of package build jobs running in parallel.
 
     :default: 1
 
-    Run *nat* jobs simultaneously when building. If ``$ncpus`` is
+    Run *nat* package build jobs simultaneously. If ``$ncpus`` is
     specified, run the number of jobs equal to the number of CPUs.
-    ``cabal build -j4`` lets Cabal run up to four builds at once, for example
-    when several independent packages are ready. If only one
-    build is ready, the other slots can go unused. To share them with GHC,
-    see :cfg-field:`semaphore`.
+    For example, ``cabal build -j4`` allows up to four package build jobs
+    at once. This does not itself enable module-level parallelism: GHC
+    still compiles modules within a package one at a time by default.
+
+    GHC's own ``-j`` option controls module-level parallelism. For example,
+    in a clean build, ``cabal build -j1 --ghc-options=-j4`` limits Cabal to
+    one package build job while allowing GHC to compile up to four
+    independent modules at once. Without :cfg-field:`semaphore`, setting
+    both Cabal's and GHC's ``-j`` to more than one gives each a separate
+    limit and can oversubscribe the CPUs.
 
     The command line variant of this field is ``--jobs=2``; a short form
     ``-j2`` is also supported; a bare ``--jobs`` or ``-j`` is equivalent
@@ -394,10 +400,12 @@ Job and concurrency options
 
     :default: False
 
-    With ``cabal build -j4 --semaphore``, Cabal and GHC share the same four
-    slots. If Cabal has only one component ready to build, GHC can use the
-    remaining slots to compile independent modules within that component.
-    A module that depends on another still has to wait for it.
+    Use ``cabal build -j4 --semaphore`` instead of specifying separate
+    ``-j`` limits for Cabal and GHC. This lets Cabal and GHC coordinate
+    their parallel work within a single limit of four jobs. For example,
+    if only one package build job is ready, GHC can use the remaining
+    capacity to compile independent modules. Do not also specify GHC's
+    ``-j`` option: it can override semaphore-based parallelism.
 
     Requires GHC 9.8 or later with compatible semaphore support. If the
     selected compiler does not support the semaphore, Cabal warns and uses
