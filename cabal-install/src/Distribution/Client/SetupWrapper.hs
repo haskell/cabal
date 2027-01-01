@@ -68,6 +68,7 @@ import Distribution.Simple.BuildPaths
 import Distribution.Simple.Compiler
 import Distribution.Simple.Configure
   hiding ( getInstalledPackages )
+import Distribution.Simple.Glob (matchDirFileGlobWithDie)
 import Distribution.Simple.PackageDescription
   ( readGenericPackageDescription
   )
@@ -92,6 +93,7 @@ import Distribution.Version
   , intersectVersionRanges
   , mkVersion
   , orLaterVersion
+  , thisVersion
   , versionNumbers
   , withinRange
   )
@@ -100,7 +102,10 @@ import Distribution.Client.Config
   ( defaultCacheDir
   )
 import Distribution.Client.FileMonitor
-  ( MonitorFilePath )
+  ( MonitorFilePath
+  , monitorFileHashed
+  , monitorFileHashedSearchPath
+  )
 import Distribution.Client.IndexUtils
   ( getInstalledPackages
   )
@@ -109,6 +114,7 @@ import Distribution.Client.JobControl
   , criticalSection
   )
 import Distribution.Client.Types
+import Distribution.Client.Utils.MakeDepend (parseMakeDepend)
 import Distribution.Client.Utils
   ( existsAndIsMoreRecentThan
   , makeRelativeToDirS
@@ -178,6 +184,7 @@ import qualified Data.ByteString.Lazy as BS
 import Data.Kind (Type, Constraint)
 import qualified Data.Map.Lazy as Map
 import qualified Data.Text as Text
+import qualified Data.Text.IO as Text
 import Data.Type.Equality  ( type (==) )
 import Data.Type.Bool      ( If )
 import System.Directory
@@ -185,9 +192,10 @@ import System.Directory
   , doesDirectoryExist
   , doesFileExist
   , listDirectory
+  , makeAbsolute
   , renameFile
   )
-import System.FilePath ((<.>), (</>))
+import System.FilePath (splitDirectories, takeExtension, (<.>), (</>))
 import Data.Functor ((<&>))
 import System.IO (Handle, hPutStr)
 import System.Process (StdStream (..))
@@ -249,7 +257,7 @@ type family SetupRunnerRes (spec :: SetupWrapperSpec) where
   SetupRunnerRes (TryInLibrary phase) = InLibraryPhaseRes phase
 
 type family InLibraryPhaseRes flags where
-  InLibraryPhaseRes ConfigFlags  = Maybe LocalBuildInfo
+  InLibraryPhaseRes ConfigFlags  = (Maybe LocalBuildInfo, [MonitorFilePath])
   InLibraryPhaseRes BuildFlags   = [MonitorFilePath]
   InLibraryPhaseRes HaddockFlags = [MonitorFilePath]
   InLibraryPhaseRes ReplFlags    = [MonitorFilePath]
@@ -263,6 +271,8 @@ data Setup spec = Setup
   , setupVersion :: Version
   , setupBuildType :: BuildType
   , setupPackage :: PackageDescription
+  , setupMonitorFiles :: [MonitorFilePath]
+  -- ^ files that make the package need configuring again when they change
   }
 
 -- | @SetupMethod@ represents one of the methods used to run Cabal commands.
@@ -484,20 +494,38 @@ getSetup verbosity options mpkg mbLibraryMethod = do
       buildType' = case (buildType pkg, isMainLibOrExeComponent options) of
         (Configure, False) -> Simple
         (bt, _) -> bt
-  (version, method, options'') <-
+  (version, method, options'', sourceFiles) <-
     chooseSetupMethod verbosity options' pkg buildType' mbLibraryMethod
+  configureFiles <-
+    if buildType' == Configure
+      then configureScriptFiles verbosity mbWorkDir pkg
+      else return []
   return Setup
     { setupMethod = method
     , setupScriptOptions = options''
     , setupVersion = version
     , setupBuildType = buildType'
     , setupPackage = pkg
+    , setupMonitorFiles = configureFiles ++ sourceFiles
     }
   where
     mbWorkDir = useWorkingDir options
     getPkg =
       (tryFindPackageDesc verbosity mbWorkDir >>= readGenericPackageDescription verbosity mbWorkDir . relativeSymbolicPath)
         <&> packageDescription
+
+-- | The @configure@ script of a package, and the templates (@*.in@) for it that
+-- are listed in @extra-source-files@.
+configureScriptFiles
+  :: Verbosity
+  -> Maybe (SymbolicPath CWD (Dir Pkg))
+  -> PackageDescription
+  -> IO [MonitorFilePath]
+configureScriptFiles verbosity mbWorkDir pkg = do
+  templates <-
+    for (filter ((== ".in") . takeExtension . getSymbolicPath) (extraSrcFiles pkg)) $
+      matchDirFileGlobWithDie verbosity (\_ _ -> return []) (specVersion pkg) mbWorkDir
+  return $ map monitorFileHashed ("configure" : map getSymbolicPath (concat templates))
 
 -- | Decide if we're going to be able to do a direct internal call to the
 -- entry point in the Cabal library or if we're going to have to compile
@@ -509,7 +537,7 @@ chooseSetupMethod
   -> BuildType
   -> Maybe (SetupMethod spec)
   -- ^ the in-library method, if the arguments permit one
-  -> IO (Version, SetupMethod spec, SetupScriptOptions)
+  -> IO (Version, SetupMethod spec, SetupScriptOptions, [MonitorFilePath])
 chooseSetupMethod verbosity options pkg buildType' mbLibraryMethod =
   case mbLibraryMethod of
     Nothing -> externalMethod
@@ -522,7 +550,7 @@ chooseSetupMethod verbosity options pkg buildType' mbLibraryMethod =
       | buildType' == Hooks -> do
           -- NB: needs 'hooksMain' available in Cabal to compile the external
           -- hooks executable, hence the 'not hasHooksMain' guard above.
-          compileExternalExe verbosity options pkg buildType' WantHooks
+          hooksFiles <- compileExternalExe verbosity options pkg buildType' WantHooks
           externalHooksABI <-
             externalSetupHooksABI verbosity $
               hooksProgFilePath (useWorkingDir options) (useDistPref options)
@@ -530,13 +558,13 @@ chooseSetupMethod verbosity options pkg buildType' mbLibraryMethod =
           if externalHooksABI == internalHooksABI
             then do
               debug verbosity "Using in-library setup method with build-type Hooks."
-              return (cabalVersion, libraryMethod, options)
+              return (cabalVersion, libraryMethod, options, hooksFiles)
             else do
               debug verbosity "Hooks ABI mismatch; falling back to external setup method."
               externalMethod
       | otherwise -> do
           debug verbosity $ "Using in-library setup method with build-type " ++ show buildType'
-          return (cabalVersion, libraryMethod, options)
+          return (cabalVersion, libraryMethod, options, [])
   where
     hasHooksMain =
       case cabalLibFromOptions options of
@@ -551,9 +579,9 @@ chooseSetupMethod verbosity options pkg buildType' mbLibraryMethod =
         ImplicitSetupDeps deps ->
           "Using implicit dependencies: "
             ++ show (map (prettyShow . snd) deps)
-      (version, path, options') <-
+      (version, path, options', setupFiles) <-
         compileExternalExe verbosity options pkg buildType' WantSetup
-      return (version, ExternalMethod (externalSetup options' buildType' version path), options')
+      return (version, ExternalMethod (externalSetup options' buildType' version path), options', setupFiles)
 
 runSetupMethod :: WithCallStack (Version -> SetupMethod UseGeneralSetup -> SetupRunner UseGeneralSetup)
 runSetupMethod version (ExternalMethod ext) = externalSetupMethod version ext
@@ -773,7 +801,7 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
        NotInLibrary -> ()
        InLibraryArgs libArgs ->
          case libArgs of
-           InLibraryConfigureArgs {} -> Nothing
+           InLibraryConfigureArgs {} -> (Nothing, setupMonitorFiles setup)
            InLibraryPostConfigureArgs sPhase _ ->
              case sPhase of
                SBuildPhase    -> []
@@ -816,7 +844,7 @@ setupWrapper verbosity options mpkg cmd getFlags getExtraArgs wrapperArgs = do
       -- skip re-configuring; we retrieve the LocalBuildInfo stored on disk from
       -- the previous invocation of 'configure' and pass it to 'build'.
       writePersistBuildConfig mbWorkDir distPref lbi
-      return (Just lbi)
+      return (Just lbi, setupMonitorFiles setup)
     LibraryMethod (InLibraryPostConfigureArgs sPhase lbi) ->
       case sPhase of
         SBuildPhase    -> InLibrary.build    verbHandles flags lbi extraArgs
@@ -983,16 +1011,22 @@ compileExternalExe
   -> PackageDescription
   -> BuildType
   -> WantedExternalExe exe
-  -> IO (If (exe == HooksExe) () (Version, FilePath, SetupScriptOptions))
+  -> IO
+      ( If
+          (exe == HooksExe)
+          [MonitorFilePath]
+          (Version, FilePath, SetupScriptOptions, [MonitorFilePath])
+      )
+  -- ^ includes the source files of the package that the executable is made of
 compileExternalExe verbosity options pkg bt wantedExe = do
   createDirectoryIfMissingVerbose verbosity True $ i (setupDir options)
-  (cabalLibVersion, mCabalLibInstalledPkgId, options') <-
+  (cabalLibVersion, mCabalLibInstalledPkgId, options', scriptFiles) <-
     cabalLibVersionToUse verbosity options (package pkg) bt wantedExe
   debug verbosity $ "Using Cabal library version " ++ prettyShow cabalLibVersion
-  exePath <-
+  (exePath, importedFiles) <-
     if useCachedSetupExecutable bt
       then
-        getCachedSetupExecutable
+        (, []) <$> getCachedSetupExecutable
           verbosity
           platform
           (package pkg)
@@ -1010,7 +1044,6 @@ compileExternalExe verbosity options pkg bt wantedExe = do
           options'
           cabalLibVersion
           mCabalLibInstalledPkgId
-          False
 
   -- Since useWorkingDir can change the relative path, the path argument must
   -- be turned into an absolute path. On some systems, runProcess' will take
@@ -1030,10 +1063,11 @@ compileExternalExe verbosity options pkg bt wantedExe = do
   let win32CleanHackNeeded = False
 #endif
   let options'' = options'{useWin32CleanHack = win32CleanHackNeeded}
+      sourceFiles = scriptFiles ++ importedFiles
 
   case wantedExe of
-    WantHooks -> return ()
-    WantSetup -> return (cabalLibVersion, exePath', options'')
+    WantHooks -> return sourceFiles
+    WantSetup -> return (cabalLibVersion, exePath', options'', sourceFiles)
   where
     mbWorkDir = useWorkingDir options
     -- See Note [Symbolic paths] in Distribution.Utils.Path
@@ -1066,13 +1100,14 @@ cabalLibVersionToUse
   -> PackageId
   -> BuildType
   -> WantedExternalExe exe
-  -> IO (Version, Maybe ComponentId, SetupScriptOptions)
+  -> IO (Version, Maybe ComponentId, SetupScriptOptions, [MonitorFilePath])
+  -- ^ includes the result of 'updateSetupScript'
 cabalLibVersionToUse verbosity options pkgId bt wantedExe =
   case cabalLibFromOptions options of
     Just (version, mUnitId) -> do
-      updateSetupScript verbosity options version bt
+      scriptFiles <- updateSetupScript verbosity options version bt
       writeSetupVersionFile version
-      return (version, mUnitId, options)
+      return (version, mUnitId, options, scriptFiles)
     Nothing ->
       v1CabalLibVersionToUse verbosity options pkgId bt wantedExe
   where
@@ -1082,8 +1117,9 @@ cabalLibVersionToUse verbosity options pkgId bt wantedExe =
         (interpretSymbolicPath (useWorkingDir options) (setupVersionFile options))
         (show version ++ "\n")
 
--- | Update a Setup.hs script, creating it if necessary.
-updateSetupScript :: Verbosity -> SetupScriptOptions -> Version -> BuildType -> IO ()
+-- | Update a Setup.hs script, creating it if necessary. Returns the script of
+-- the package that it comes from, if any.
+updateSetupScript :: Verbosity -> SetupScriptOptions -> Version -> BuildType -> IO [MonitorFilePath]
 updateSetupScript verbosity options _ Custom = do
   useHs <- doesFileExist customSetupHs
   useLhs <- doesFileExist customSetupLhs
@@ -1093,12 +1129,14 @@ updateSetupScript verbosity options _ Custom = do
       srcNewer <- customSetupLhs `moreRecentFile` i (setupHs options)
       when srcNewer $
         runSimplePreProcessor ppUnlit customSetupLhs (i (setupHs options)) verbosity
+      return $ monitorFileHashedSearchPath ["Setup.hs"] "Setup.lhs"
     (True, _) -> do
       when useLhs $
         notice verbosity "Setup.hs and Setup.lhs files are both present. Ignoring the latter."
       srcNewer <- customSetupHs `moreRecentFile` i (setupHs options)
       when srcNewer $
         copyFileVerbose verbosity customSetupHs (i (setupHs options))
+      return [monitorFileHashed "Setup.hs"]
   where
     customSetupHs = workingDir options </> "Setup.hs"
     customSetupLhs = workingDir options </> "Setup.lhs"
@@ -1116,11 +1154,13 @@ updateSetupScript verbosity options cabalLibVersion Hooks = do
     (False, True) -> do
       runSimplePreProcessor ppUnlit setupHooksLhs (i (setupHooks options)) verbosity
       rewriteFiles
+      return $ monitorFileHashedSearchPath ["SetupHooks.hs"] "SetupHooks.lhs"
     (True, _) -> do
       when useLhs $
         notice verbosity "Using 'build-type: Hooks' and SetupHooks.hs and SetupHooks.lhs files are both present. Ignoring the latter."
       copyFileVerbose verbosity setupHooksHs (i (setupHooks options))
       rewriteFiles
+      return [monitorFileHashed "SetupHooks.hs"]
   where
     setupHooksHs = workingDir options </> "SetupHooks.hs"
     setupHooksLhs = workingDir options </> "SetupHooks.lhs"
@@ -1131,11 +1171,11 @@ updateSetupScript verbosity options cabalLibVersion Hooks = do
 updateSetupScript verbosity _ _ Make =
   die' verbosity "'build-type: Make' is no longer supported."
 updateSetupScript verbosity options cabalLibVersion Simple =
-  rewriteFileLBS verbosity (i (setupHs options)) (buildTypeScript SimpleSetupScript cabalLibVersion)
+  [] <$ rewriteFileLBS verbosity (i (setupHs options)) (buildTypeScript SimpleSetupScript cabalLibVersion)
   where
     i = interpretSymbolicPath (useWorkingDir options)
 updateSetupScript verbosity options cabalLibVersion Configure =
-  rewriteFileLBS verbosity (i (setupHs options)) (buildTypeScript ConfigureSetupScript cabalLibVersion)
+  [] <$ rewriteFileLBS verbosity (i (setupHs options)) (buildTypeScript ConfigureSetupScript cabalLibVersion)
   where
     i = interpretSymbolicPath (useWorkingDir options)
 
@@ -1279,7 +1319,7 @@ getCachedSetupExecutable
               "Found cached setup executable: " ++ cachedSetupProgFile
           else do
             debug verbosity "Setup executable not found in the cache."
-            src <-
+            (src, _) <-
               compileExe
                 verbosity
                 platform
@@ -1289,7 +1329,6 @@ getCachedSetupExecutable
                 options'
                 cabalLibVersion
                 maybeCabalLibInstalledPkgId
-                True
             createDirectoryIfMissingVerbose verbosity True setupCacheDir
             installExecutableFile verbosity src cachedSetupProgFile
             -- Add the relevant PATH overrides for the package to the
@@ -1306,7 +1345,7 @@ getCachedSetupExecutable
     where
       criticalSection' = maybe id criticalSection $ setupCacheLock options'
 
--- | If the Setup.hs is out of date wrt the executable then recompile it.
+-- | Compile the Setup.hs. GHC decides whether there is anything to recompile.
 -- Currently this is GHC only. It should really be generalised.
 compileExe
   :: Verbosity
@@ -1317,14 +1356,13 @@ compileExe
   -> SetupScriptOptions
   -> Version
   -> Maybe ComponentId
-  -> Bool
-  -> IO FilePath
-compileExe verbosity platform pkgId bt wantedExe opts ver mbCompId forceCompile =
+  -> IO (FilePath, [MonitorFilePath])
+compileExe verbosity platform pkgId bt wantedExe opts ver mbCompId =
   case wantedExe of
     WantHooks ->
-      compileHooksScript verbosity platform pkgId opts ver mbCompId forceCompile
+      compileHooksScript verbosity platform pkgId opts ver mbCompId
     WantSetup ->
-      compileSetupScript verbosity platform pkgId bt opts ver mbCompId forceCompile
+      compileSetupScript verbosity platform pkgId bt opts ver mbCompId
 
 compileSetupScript
   :: Verbosity
@@ -1334,12 +1372,11 @@ compileSetupScript
   -> SetupScriptOptions
   -> Version
   -> Maybe ComponentId
-  -> Bool
-  -> IO FilePath
-compileSetupScript verbosity platform pkgId bt opts ver mbCompId forceCompile =
+  -> IO (FilePath, [MonitorFilePath])
+compileSetupScript verbosity platform pkgId bt opts ver mbCompId =
   compileSetupX "Setup"
     [setupHs opts] (setupProgFile opts)
-    verbosity platform pkgId bt opts ver mbCompId forceCompile
+    verbosity platform pkgId bt opts ver mbCompId
 
 compileHooksScript
   :: Verbosity
@@ -1348,12 +1385,11 @@ compileHooksScript
   -> SetupScriptOptions
   -> Version
   -> Maybe ComponentId
-  -> Bool
-  -> IO FilePath
-compileHooksScript verbosity platform pkgId opts ver mbCompId forceCompile =
+  -> IO (FilePath, [MonitorFilePath])
+compileHooksScript verbosity platform pkgId opts ver mbCompId =
   compileSetupX "SetupHooks"
     [setupHooks opts, hooksHs opts] (hooksProgFile opts)
-    verbosity platform pkgId Hooks opts ver mbCompId forceCompile
+    verbosity platform pkgId Hooks opts ver mbCompId
 
 setupDir :: SetupScriptOptions -> SymbolicPath Pkg (Dir setup)
 setupDir opts = useDistPref opts Cabal.Path.</> makeRelativePathEx "setup"
@@ -1377,8 +1413,7 @@ compileSetupX
   -> SetupScriptOptions
   -> Version
   -> Maybe ComponentId
-  -> Bool
-  -> IO FilePath
+  -> IO (FilePath, [MonitorFilePath])
 compileSetupX
   what
   inPaths outPath
@@ -1388,106 +1423,120 @@ compileSetupX
   bt
   options'
   cabalLibVersion
-  maybeCabalLibInstalledPkgId
-  forceCompile = do
-    setupXHsNewer <-
-      or <$> for inPaths (\ inPath -> i inPath `moreRecentFile` i outPath)
-    cabalVersionNewer <- i (setupVersionFile options') `moreRecentFile` i outPath
-    let outOfDate = setupXHsNewer || cabalVersionNewer
-    when (outOfDate || forceCompile) $ do
-      debug verbosity $ what ++ " executable needs to be updated, compiling..."
-      (compiler, progdb, options'') <- configureCompiler verbosity options'
-      pkgDbs <- traverse (traverse (makeRelativeToDirS mbWorkDir)) (coercePackageDBStack (usePackageDB options''))
-      let cabalPkgid = PackageIdentifier (mkPackageName "Cabal") cabalLibVersion
-          cabalDep =
-            maybe
-              []
-              (\ipkgid -> [(ipkgid, cabalPkgid)])
-              maybeCabalLibInstalledPkgId
+  maybeCabalLibInstalledPkgId = do
+    debug verbosity $ "Compiling the " ++ what ++ " executable, if it is out of date..."
+    (compiler, progdb, options'') <- configureCompiler verbosity options'
+    pkgDbs <- traverse (traverse (makeRelativeToDirS mbWorkDir)) (coercePackageDBStack (usePackageDB options''))
+    let cabalPkgid = PackageIdentifier (mkPackageName "Cabal") cabalLibVersion
+        cabalDep =
+          maybe
+            []
+            (\ipkgid -> [(ipkgid, cabalPkgid)])
+            maybeCabalLibInstalledPkgId
 
-          setupDeps = useSetupDependencies options'
-          hideAllPackages = case setupDeps of
-            ExplicitSetupDeps{} -> True
-            ImplicitSetupDeps{} -> False
+        setupDeps = useSetupDependencies options'
+        hideAllPackages = case setupDeps of
+          ExplicitSetupDeps{} -> True
+          ImplicitSetupDeps{} -> False
 
-          selectedDeps = case setupDeps of
-            ExplicitSetupDeps ds -> ds
-            ImplicitSetupDeps ds
-              | any (isCabalPkgId . snd) ds -> ds
-              | otherwise -> ds ++ cabalDep
-          addRenaming (ipid, _) =
-            -- Assert 'DefUnitId' invariant
-            ( Backpack.DefiniteUnitId (unsafeMkDefUnitId (newSimpleUnitId ipid))
-            , defaultRenaming
-            )
-          cppMacrosFile = setupDir options' Cabal.Path.</> makeRelativePathEx "setup_macros.h"
-          ghcOptions =
-            mempty
-              { -- Respect -v0, but don't crank up verbosity on GHC if
-                -- Cabal verbosity is requested. For that, use
-                -- --ghc-option=-v instead!
-                ghcOptVerbosity = Flag $ min (verbosityLevel verbosity) Normal
-              , ghcOptMode = Flag GhcModeMake
-              , ghcOptInputFiles = toNubListR inPaths
-              , ghcOptOutputFile = Flag outPath
-              , ghcOptObjDir = Flag (setupDir options')
-              , ghcOptHiDir = Flag (setupDir options')
-              , ghcOptSourcePathClear = Flag True
-              , ghcOptSourcePath = case bt of
-                  Custom -> toNubListR [sameDirectory]
-                  Hooks -> toNubListR [sameDirectory]
-                  _ -> mempty
-              , ghcOptPackageDBs = pkgDbs
-              , ghcOptHideAllPackages = Flag hideAllPackages
-              , ghcOptCabal = Flag hideAllPackages
-              , ghcOptPackages = toNubListR $ map addRenaming selectedDeps
-              -- With 'useVersionMacros', use a version CPP macros .h file.
-              , ghcOptCppIncludes =
-                  toNubListR
-                    [ cppMacrosFile
-                    | useVersionMacros options'
-                    ]
-              , ghcOptExtra = ["-threaded"]
-              , ghcOptExtensions = toNubListR $
-                  [ Simple.DisableExtension Simple.ImplicitPrelude
-                  | not $ bt == Custom || any (isBasePkgId . snd) selectedDeps
+        selectedDeps = case setupDeps of
+          ExplicitSetupDeps ds -> ds
+          ImplicitSetupDeps ds
+            | any (isCabalPkgId . snd) ds -> ds
+            | otherwise -> ds ++ cabalDep
+        addRenaming (ipid, _) =
+          -- Assert 'DefUnitId' invariant
+          ( Backpack.DefiniteUnitId (unsafeMkDefUnitId (newSimpleUnitId ipid))
+          , defaultRenaming
+          )
+        cppMacrosFile = setupDir options' Cabal.Path.</> makeRelativePathEx "setup_macros.h"
+        ghcOptions =
+          mempty
+            { -- Respect -v0, but don't crank up verbosity on GHC if
+              -- Cabal verbosity is requested. For that, use
+              -- --ghc-option=-v instead!
+              ghcOptVerbosity = Flag $ min (verbosityLevel verbosity) Normal
+            , ghcOptMode = Flag GhcModeMake
+            , ghcOptInputFiles = toNubListR inPaths
+            , ghcOptOutputFile = Flag outPath
+            , ghcOptObjDir = Flag (setupDir options')
+            , ghcOptHiDir = Flag (setupDir options')
+            , ghcOptSourcePathClear = Flag True
+            , ghcOptSourcePath = case bt of
+                Custom -> toNubListR [sameDirectory]
+                Hooks -> toNubListR [sameDirectory]
+                _ -> mempty
+            , ghcOptPackageDBs = pkgDbs
+            , ghcOptHideAllPackages = Flag hideAllPackages
+            , ghcOptCabal = Flag hideAllPackages
+            , ghcOptPackages = toNubListR $ map addRenaming selectedDeps
+            -- With 'useVersionMacros', use a version CPP macros .h file.
+            , ghcOptCppIncludes =
+                toNubListR
+                  [ cppMacrosFile
+                  | useVersionMacros options'
                   ]
-                  -- Pass -WNoImplicitPrelude to avoid depending on base
-                  -- when compiling a simple Setup.hs file.
-              , ghcOptExtensionMap = Map.fromList . Simple.compilerExtensions $ compiler
-              }
-      -- Sanity check: if we generated Setup.hs ourselves (the non-Custom case),
-      -- make sure we provide a Cabal dependency when building it.
-      -- This allows us to report a custom message for #11416 instead of giving
-      -- the user a confusing GHC error.
-      when (hideAllPackages && bt /= Custom && not (any (isCabalPkgId . snd) selectedDeps)) $
-        die' verbosity $ unwords
-          [ "internal error: no Cabal library is available to compile the"
-          , what
-          , "executable for the"
-          , prettyShow bt
-          , "package"
-          , prettyShow pkgId ++ "."
-          ]
-      let ghcCmdLine = map Text.unpack (renderGhcOptions compiler platform ghcOptions)
-      when (useVersionMacros options') $
-        rewriteFileEx verbosity (i cppMacrosFile) $
-          generatePackageVersionMacros (pkgVersion pkgId) (map snd selectedDeps)
-      case useLoggingHandle options' of
-        Nothing -> runDbProgramCwd verbosity mbWorkDir ghcProgram progdb ghcCmdLine
-        -- If build logging is enabled, redirect compiler output to
-        -- the log file.
-        Just logHandle -> do
-          output <-
-            getDbProgramOutputCwd
-              verbosity
-              mbWorkDir
-              ghcProgram
-              progdb
-              ghcCmdLine
-          hPutStr logHandle output
-    return $ i outPath
+            , ghcOptExtra = ["-threaded"]
+            , ghcOptExtensions = toNubListR $
+                [ Simple.DisableExtension Simple.ImplicitPrelude
+                | not $ bt == Custom || any (isBasePkgId . snd) selectedDeps
+                ]
+                -- Pass -WNoImplicitPrelude to avoid depending on base
+                -- when compiling a simple Setup.hs file.
+            , ghcOptExtensionMap = Map.fromList . Simple.compilerExtensions $ compiler
+            }
+    -- Sanity check: if we generated Setup.hs ourselves (the non-Custom case),
+    -- make sure we provide a Cabal dependency when building it.
+    -- This allows us to report a custom message for #11416 instead of giving
+    -- the user a confusing GHC error.
+    when (hideAllPackages && bt /= Custom && not (any (isCabalPkgId . snd) selectedDeps)) $
+      die' verbosity $ unwords
+        [ "internal error: no Cabal library is available to compile the"
+        , what
+        , "executable for the"
+        , prettyShow bt
+        , "package"
+        , prettyShow pkgId ++ "."
+        ]
+    when (useVersionMacros options') $
+      rewriteFileEx verbosity (i cppMacrosFile) $
+        generatePackageVersionMacros (pkgVersion pkgId) (map snd selectedDeps)
+    let runGhc opts = do
+          let ghcCmdLine = map Text.unpack (renderGhcOptions compiler platform opts)
+          case useLoggingHandle options' of
+            Nothing -> runDbProgramCwd verbosity mbWorkDir ghcProgram progdb ghcCmdLine
+            -- If build logging is enabled, redirect compiler output to
+            -- the log file.
+            Just logHandle -> do
+              output <-
+                getDbProgramOutputCwd
+                  verbosity
+                  mbWorkDir
+                  ghcProgram
+                  progdb
+                  ghcCmdLine
+              hPutStr logHandle output
+    runGhc ghcOptions
+    importedFiles <-
+      if bt `elem` [Custom, Hooks]
+        then do
+          relinked <- i outPath `moreRecentFile` i depsFile
+          when relinked $
+            runGhc
+              ghcOptions
+                { ghcOptMode = NoFlag
+                , ghcOptOutputFile = NoFlag
+                , ghcOptExtra = ["-M", "-dep-suffix", "", "-dep-makefile", Text.pack (getSymbolicPath depsFile)]
+                }
+          filterM (fmap not . isGenerated) . parseMakeDepend =<< Text.readFile (i depsFile)
+        else return []
+    return (i outPath, map monitorFileHashed importedFiles)
   where
+    depsFile = outPath Cabal.Path.<.> "deps"
+    isGenerated file = do
+      dir <- makeAbsolute $ i (setupDir options')
+      path <- makeAbsolute $ workingDir options' </> file
+      return $ splitDirectories dir `isPrefixOf` splitDirectories path
     mbWorkDir = useWorkingDir options'
     -- See Note [Symbolic paths] in Distribution.Utils.Path
     i :: SymbolicPathX allowAbs Pkg to -> FilePath
@@ -1522,18 +1571,23 @@ v1CabalLibVersionToUse
   -> PackageId
   -> BuildType
   -> WantedExternalExe exe
-  -> IO (Version, Maybe ComponentId, SetupScriptOptions)
+  -> IO (Version, Maybe ComponentId, SetupScriptOptions, [MonitorFilePath])
 v1CabalLibVersionToUse verbosity options pkgId bt wantedExe = do
   savedVer <- savedVersion
   case savedVer of
     Just version | version `withinRange` useCabalVersion options ->
       do
-        updateSetupScript verbosity options version bt
+        scriptFiles <- updateSetupScript verbosity options version bt
         -- Does the previously compiled setup executable
         -- still exist and is it up-to date?
         useExisting <- canUseExistingSetup version
         if useExisting
-          then return (version, Nothing, options)
+          then do
+            (_, mipkgid, options') <-
+              if useCachedSetupExecutable bt
+                then return (version, Nothing, options)
+                else findInstalled options{useCabalVersion = thisVersion version}
+            return (version, mipkgid, options', scriptFiles)
           else installedVersion
     _ -> installedVersion
   where
@@ -1553,9 +1607,6 @@ v1CabalLibVersionToUse verbosity options pkgId bt wantedExe = do
         [(version, s)] | all isSpace s -> return (Just version)
         _ -> return Nothing
 
-    -- This check duplicates the checks in 'getCachedSetupExecutable' /
-    -- 'compileExe'. Unfortunately, we have to perform it twice because the
-    -- selected Cabal version may change as a result of this check.
     canUseExistingSetup :: Version -> IO Bool
     canUseExistingSetup version =
       if useCachedSetupExecutable bt
@@ -1572,14 +1623,17 @@ v1CabalLibVersionToUse verbosity options pkgId bt wantedExe = do
               <$> i (hooksProgFile options) `existsAndIsMoreRecentThan` i (setupHooks options)
               <*> i (hooksProgFile options) `existsAndIsMoreRecentThan` i (setupVersionFile options)
 
-    installedVersion :: IO (Version, Maybe ComponentId, SetupScriptOptions)
+    installedVersion :: IO (Version, Maybe ComponentId, SetupScriptOptions, [MonitorFilePath])
     installedVersion = do
-      (comp, progdb, options') <- configureCompiler verbosity options
-      (version, mipkgid, options'') <-
-        installedCabalVersion verbosity pkgId bt options' comp progdb
-      updateSetupScript verbosity options version bt
+      (version, mipkgid, options') <- findInstalled options
+      scriptFiles <- updateSetupScript verbosity options version bt
       writeSetupVersionFile version
-      return (version, mipkgid, options'')
+      return (version, mipkgid, options', scriptFiles)
+
+    findInstalled :: SetupScriptOptions -> IO (Version, Maybe ComponentId, SetupScriptOptions)
+    findInstalled opts = do
+      (comp, progdb, opts') <- configureCompiler verbosity opts
+      installedCabalVersion verbosity pkgId bt opts' comp progdb
 
 -- | **v1-only**
 --

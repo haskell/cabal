@@ -1,0 +1,12 @@
+cabal-version: 3.14
+name: pkg
+version: 0
+build-type: Hooks
+
+custom-setup
+  setup-depends: base, Cabal, Cabal-syntax, Cabal-hooks
+
+library
+  exposed-modules: Lib
+  build-depends: base
+  default-language: Haskell2010

@@ -212,17 +212,21 @@ checkPackageFileMonitorChanged
 updatePackageConfigFileMonitor
   :: PackageFileMonitor
   -> FilePath
+  -> MonitorTimestamp
   -> ElaboratedConfiguredPackage
+  -> [MonitorFilePath]
   -> IO ()
 updatePackageConfigFileMonitor
   PackageFileMonitor{pkgFileMonitorConfig}
   srcdir
-  pkg =
+  timestamp
+  pkg
+  monitors =
     updateFileMonitor
       pkgFileMonitorConfig
       srcdir
-      Nothing
-      []
+      (Just timestamp)
+      monitors
       pkgconfig
       ()
     where

@@ -16,6 +16,7 @@ import qualified UnitTests.Distribution.Client.IndexUtils.Timestamp
 import qualified UnitTests.Distribution.Client.Init
 import qualified UnitTests.Distribution.Client.InstallPlan
 import qualified UnitTests.Distribution.Client.JobControl
+import qualified UnitTests.Distribution.Client.MakeDepend
 import qualified UnitTests.Distribution.Client.NixStyleOptions
 import qualified UnitTests.Distribution.Client.ProjectConfig
 import qualified UnitTests.Distribution.Client.ProjectPlanning
@@ -77,6 +78,9 @@ main = do
       , testGroup
           "UnitTests.Distribution.Client.JobControl"
           UnitTests.Distribution.Client.JobControl.tests
+      , testGroup
+          "UnitTests.Distribution.Client.MakeDepend"
+          UnitTests.Distribution.Client.MakeDepend.tests
       , testGroup
           "UnitTests.Distribution.Client.NixStyleOptions"
           UnitTests.Distribution.Client.NixStyleOptions.tests
