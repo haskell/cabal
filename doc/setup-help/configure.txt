@@ -129,9 +129,11 @@ Flags for configure:
  --dependency=NAME[:COMPONENT_NAME]=CID
                               # A list of exact dependencies. E.g.,
                                 --dependency="void=void-0.5.8-177d5cdf20962d0581fe2e4932a6c309"
- --promised-dependency=NAME-VER[:COMPONENT_NAME]=CID
-                              # A list of promised dependencies. E.g.,
-                                --promised-dependency="void-0.5.8=void-0.5.8-177d5cdf20962d0581fe2e4932a6c309"
+ --promised-dependency=NAME-VER[:COMPONENT_NAME]=CID[ (MODULES)]
+                              # A list of promised dependencies with the
+                                modules that they expose. E.g.,
+                                --promised-dependency="void-0.5.8=void-0.5.8-177d5cdf20962d0581fe2e4932a6c309
+                                (Data.Void)"
  --instantiate-with=NAME=MOD  # A mapping of signature names to concrete
                                 module instantiations.
  --[enable|disable]-tests     # Toggle dependency checking and compilation for

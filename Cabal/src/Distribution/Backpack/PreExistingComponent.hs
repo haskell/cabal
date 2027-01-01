@@ -27,6 +27,7 @@ import Distribution.Types.AnnotatedId
 data ConfiguredPromisedComponent = ConfiguredPromisedComponent
   { pr_pkgname :: PackageName
   , pr_cid :: AnnotatedId ComponentId
+  , pr_shape :: ModuleShape
   }
 
 instance Package ConfiguredPromisedComponent where

@@ -171,6 +171,8 @@ data CabalException
   | MultiReplDoesNotSupportComplexReexportedModules PackageName ComponentName
   | StandaloneBytecodeNotSupportedYet
   | ShellDirectoryUnexpectedOutput FilePath String
+  | -- | The original name and the new name of the module.
+    MultiReplDoesNotSupportRenamingMixins PackageName ComponentName ModuleName ModuleName
   deriving (Show)
 
 data WhatToFind
@@ -322,6 +324,7 @@ exceptionCode e = case e of
   MultiReplDoesNotSupportComplexReexportedModules{} -> 9355
   StandaloneBytecodeNotSupportedYet -> 9356
   ShellDirectoryUnexpectedOutput{} -> 9357
+  MultiReplDoesNotSupportRenamingMixins{} -> 9358
 
 versionRequirement :: VersionRange -> String
 versionRequirement range
@@ -818,3 +821,15 @@ exceptionMessage e = case e of
       ++ "; it printed "
       ++ show out
       ++ "."
+  MultiReplDoesNotSupportRenamingMixins pname cname from to ->
+    "Cannot start the repl for "
+      ++ showComponentName cname
+      ++ " from package "
+      ++ prettyShow pname
+      ++ ", because a mixin renames the module '"
+      ++ prettyShow from
+      ++ "' to '"
+      ++ prettyShow to
+      ++ "'.\n"
+      ++ "GHC cannot rename a module of another package in the same multi-repl session yet, see\n"
+      ++ "https://gitlab.haskell.org/ghc/ghc/-/issues/20888"

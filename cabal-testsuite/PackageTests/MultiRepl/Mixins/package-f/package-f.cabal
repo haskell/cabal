@@ -1,0 +1,10 @@
+cabal-version:      3.0
+name:               package-f
+version:            0.1.0.0
+build-type:         Simple
+
+library
+    exposed-modules:    PackageF
+    reexported-modules: PackageA
+    build-depends:      base, package-a, package-d
+    default-language:   Haskell2010

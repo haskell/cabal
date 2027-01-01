@@ -1,0 +1,13 @@
+cabal-version:      3.0
+name:               package-c
+version:            0.1.0.0
+build-type:         Custom
+
+custom-setup
+    setup-depends: base, Cabal
+
+library
+    exposed-modules:  PackageC
+    build-depends:    base, package-d
+    mixins:           package-d (MyList, PackageA)
+    default-language: Haskell2010

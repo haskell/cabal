@@ -934,11 +934,15 @@ Miscellaneous options
     *pkgname* in a :pkg-field:`build-depends` should be resolved to
     *ipid*.
 
-.. option:: --promised-dependency[=pkgname=IPID]
+.. option:: --promised-dependency[=pkgname-version=IPID (modules)]
 
     Very much like ``--dependency`` but the package doesn't need to already
     be installed. This is useful when attempting to start multiple component
     sessions with cabal's multi-repl or projects such as Haskell Language Server.
+
+    The optional list names the modules that the package exposes, for example
+    ``(Foo, Bar from baz-0.1-inplace:Bar)``, where ``Bar`` is a reexported module.
+    Without the list, a :pkg-field:`mixins` field cannot import a module of the package by name.
 
     Several checks which are enabled for ``--dependency``s are disabled for promised
     dependencies, so prefer to use ``--dependency`` if you know that the dependency

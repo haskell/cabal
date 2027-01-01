@@ -130,6 +130,7 @@ import Distribution.Utils.NubList
 import Distribution.Solver.Types.ConstraintSource
 import Distribution.Solver.Types.Settings
 
+import Distribution.Backpack.ModuleShape (emptyModuleShape)
 import Distribution.Client.GlobalFlags
   ( GlobalFlags (..)
   , RepoContext (..)
@@ -681,7 +682,7 @@ filterConfigureFlags' :: ConfigFlags -> Version -> ConfigFlags
 filterConfigureFlags' flags cabalLibVersion
   -- NB: we expect the latest version to be the most common case,
   -- so test it first.
-  | cabalLibVersion >= mkVersion [3, 17, 0] = flags_latest
+  | cabalLibVersion >= mkVersion [3, 19, 0] = flags_latest
   -- The naming convention is that flags_version gives flags with
   -- all flags *introduced* in version eliminated.
   -- It is NOT the latest version of Cabal library that
@@ -705,6 +706,7 @@ filterConfigureFlags' flags cabalLibVersion
   | cabalLibVersion < mkVersion [3, 11, 0] = flags_3_11_0
   | cabalLibVersion < mkVersion [3, 13, 0] = flags_3_13_0
   | cabalLibVersion < mkVersion [3, 17, 0] = flags_3_17_0
+  | cabalLibVersion < mkVersion [3, 19, 0] = flags_3_19_0
   | otherwise = error "the impossible just happened" -- see first guard
   where
     flags_latest =
@@ -716,8 +718,18 @@ filterConfigureFlags' flags cabalLibVersion
           configConstraints = []
         }
 
-    flags_3_17_0 =
+    flags_3_19_0 =
       flags_latest
+        { -- Cabal < 3.19 does not understand the modules in the
+          -- --promised-dependency flag. An empty shape is not printed.
+          configPromisedDependencies =
+            [ pc{promisedComponentShape = emptyModuleShape}
+            | pc <- configPromisedDependencies flags
+            ]
+        }
+
+    flags_3_17_0 =
+      flags_3_19_0
         { configBytecodeLib = NoFlag
         , configInstallDirs = (configInstallDirs flags){bytecodelibdir = NoFlag}
         }
@@ -737,7 +749,7 @@ filterConfigureFlags' flags cabalLibVersion
               -- --promised-dependency flag, by setting the version to nullVersion,
               -- it won't be printed.
               configPromisedDependencies =
-                map scrubVersion (configPromisedDependencies flags)
+                map scrubVersion (configPromisedDependencies flags_3_17_0)
             }
 
     flags_3_11_0 =

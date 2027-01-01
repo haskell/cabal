@@ -1,0 +1,10 @@
+cabal-version:      3.0
+name:               package-missing
+version:            0.1.0.0
+build-type:         Simple
+
+library
+    exposed-modules:  PackageMissing
+    build-depends:    base, package-a
+    mixins:           package-a (NoSuchModule)
+    default-language: Haskell2010
