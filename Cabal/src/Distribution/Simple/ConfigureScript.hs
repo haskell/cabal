@@ -103,15 +103,15 @@ runConfigureScript verbHandles cfg flags comp programDb hp = do
   -- package is configured with, not whatever @ghc@ is on PATH.
   let (hcProg, hcPkgProg) = compilerPrograms comp programDb
   hcPath <- getShortPathName (programPath hcProg)
-  hcPkgPath <- getShortPathName (programPath hcPkgProg)
+  mbHcPkgPath <- traverse (getShortPathName . programPath) hcPkgProg
   let hcArgs =
         ["--with-compiler=" ++ hcPath]
-          ++ ["--with-hc-pkg=" ++ hcPkgPath]
+          ++ ["--with-hc-pkg=" ++ hcPkgPath | Just hcPkgPath <- [mbHcPkgPath]]
           -- The standard autoconf spelling (#2947). It comes before the
           -- user's configure options so that they can override it.
           ++ ["HC=" ++ hcPath]
       hcEnv = case compilerFlavor comp of
-        GHC -> [("GHC", Just hcPath), ("GHC_PKG", Just hcPkgPath)]
+        GHC -> [("GHC", Just hcPath), ("GHC_PKG", mbHcPkgPath)]
         _ -> []
 
   -- autoconf is fussy about filenames, and has a set of forbidden

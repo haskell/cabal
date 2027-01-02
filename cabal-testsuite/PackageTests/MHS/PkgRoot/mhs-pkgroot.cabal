@@ -1,0 +1,10 @@
+cabal-version: 3.0
+name:          mhs-pkgroot
+version:       1.0
+build-type:    Simple
+license:       BSD-3-Clause
+
+executable mhs-pkgroot
+  main-is:          Main.hs
+  build-depends:    base, dep
+  default-language: Haskell2010
