@@ -71,6 +71,7 @@ import Language.Haskell.Extension
 
 import qualified Data.ByteString as BS
 import Data.List (stripPrefix)
+import qualified Data.List.NonEmpty as NE
 import qualified Data.Set as Set (singleton)
 import qualified Data.Text as Text
 import System.Directory (canonicalizePath, doesDirectoryExist, getDirectoryContents, getHomeDirectory, makeAbsolute, removeDirectoryRecursive)
@@ -265,15 +266,17 @@ packageDbDirs
 packageDbDirs verbosity comp progdb mbWorkDir packagedbs =
   ordNub . concat <$> traverse dirsOf packagedbs
   where
-    dirsOf GlobalPackageDB = globalPackageDbDirs verbosity progdb
+    dirsOf GlobalPackageDB = toList <$> globalPackageDbDirs verbosity progdb
     dirsOf UserPackageDB = (: []) <$> userPackageDbDir comp
     dirsOf (SpecificPackageDB dir) = return [interpretSymbolicPath mbWorkDir dir]
 
 -- | The default package search path of mhs.
-globalPackageDbDirs :: Verbosity -> ProgramDb -> IO [FilePath]
+globalPackageDbDirs :: Verbosity -> ProgramDb -> IO (NonEmpty FilePath)
 globalPackageDbDirs verbosity progdb = do
   mhsProperties <- mhsInfo verbosity progdb
-  return [dir | ("Package directory", dir) <- mhsProperties]
+  case [dir | ("Package directory", dir) <- mhsProperties] of
+    dir : dirs -> return (dir :| dirs)
+    [] -> dieWithException verbosity MhsNoGlobalPackageDb
 
 -- | Where MicroCabal installs packages for the user: ~/.mcabal/mhs-<version>,
 -- or $CABALDIR/mhs-<version>.
@@ -727,7 +730,7 @@ installInPackageDirectory verbosity comp progdb packageDbs unitIds mbDir = do
   dir <- maybe (userPackageDbDir comp) makeAbsolute mbDir
   -- mhs lists the directories of its search path as it reaches them, such as
   -- /path/to/bin/../mhs-0.16.9.0, so directories are compared canonicalized.
-  searched <- traverse canonicalizePath =<< globalPackageDbDirs verbosity progdb
+  searched <- traverse canonicalizePath . toList =<< globalPackageDbDirs verbosity progdb
   canonicalDir <- canonicalizePath dir
   closure <- closureIn verbosity index unitIds
   installed <- fmap catMaybes $ for closure $ \ipi -> do
@@ -804,11 +807,7 @@ registerPackage
   -> IO ()
 registerPackage verbosity mbWorkDir comp progdb packageDbs installedPkgInfo = do
   dbDir <- case registrationPackageDB packageDbs of
-    GlobalPackageDB -> do
-      dirs <- globalPackageDbDirs verbosity progdb
-      case dirs of
-        dir : _ -> return dir
-        [] -> dieWithException verbosity MhsNoGlobalPackageDb
+    GlobalPackageDB -> NE.head <$> globalPackageDbDirs verbosity progdb
     UserPackageDB -> userPackageDbDir comp
     SpecificPackageDB dir -> return (interpretSymbolicPath mbWorkDir dir)
   createDirectoryIfMissingVerbose verbosity True dbDir
@@ -848,7 +847,7 @@ mhsExceptionCode err = case err of
 mhsExceptionMessage :: MhsException -> String
 mhsExceptionMessage err = case err of
   MhsNoGlobalPackageDb ->
-    "mhs does not report a package directory to register the package in (see 'mhs --info')."
+    "mhs does not report a package directory (see 'mhs --info')."
   MhsCannotParseInfo ->
     "Can't parse the output of 'mhs --info'"
   MhsPackageFileNotFound unitId dirs ->
