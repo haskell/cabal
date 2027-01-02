@@ -59,6 +59,7 @@ import Distribution.Simple.PackageIndex (InstalledPackageIndex)
 import qualified Distribution.Simple.PackageIndex as PackageIndex
 import Distribution.Simple.Program
 import Distribution.Simple.Program.HcPkg (mungePackagePaths)
+import Distribution.Simple.Program.Run (getProgramInvocationOutputAndErrors)
 import Distribution.Simple.Utils
 import Distribution.System (Platform, platformFromTriple)
 import Distribution.Types.MungedPackageId (computeCompatPackageId)
@@ -332,8 +333,10 @@ readRegistrationFile verbosity file = do
 -- >   ...
 describePackageFile :: Verbosity -> ProgramDb -> FilePath -> IO [InstalledPackageInfo]
 describePackageFile verbosity progdb pkgFile = do
-  output <- getDbProgramOutput verbosity mhsProgram progdb ["-L" ++ pkgFile]
-  let fields = parseFields output
+  (mhs, _) <- requireProgram verbosity mhsProgram progdb
+  (output, _, exitCode) <-
+    getProgramInvocationOutputAndErrors verbosity (programInvocation mhs ["-L" ++ pkgFile])
+  let fields = if exitCode == ExitSuccess then parseFields output else []
       field name = fromMaybe [] (lookup name fields)
       modules :: String -> [ModuleName]
       modules name = mapMaybe simpleParsec (field name)
