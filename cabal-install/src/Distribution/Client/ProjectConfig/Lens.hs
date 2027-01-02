@@ -138,6 +138,10 @@ projectConfigUseSemaphore :: Lens' ProjectConfigBuildOnly (Flag Bool)
 projectConfigUseSemaphore f s = fmap (\x -> s{T.projectConfigUseSemaphore = x}) (f (T.projectConfigUseSemaphore s))
 {-# INLINEABLE projectConfigUseSemaphore #-}
 
+projectConfigSkipUnchangedDependents :: Lens' ProjectConfigBuildOnly (Flag Bool)
+projectConfigSkipUnchangedDependents f s = fmap (\x -> s{T.projectConfigSkipUnchangedDependents = x}) (f (T.projectConfigSkipUnchangedDependents s))
+{-# INLINEABLE projectConfigSkipUnchangedDependents #-}
+
 projectConfigKeepGoing :: Lens' ProjectConfigBuildOnly (Flag Bool)
 projectConfigKeepGoing f s = fmap (\x -> s{T.projectConfigKeepGoing = x}) (f (T.projectConfigKeepGoing s))
 {-# INLINEABLE projectConfigKeepGoing #-}

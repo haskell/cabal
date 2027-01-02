@@ -461,6 +461,7 @@ resolveBuildTimeSettings
       buildSettingSymlinkBinDir = flagToList projectConfigSymlinkBinDir
       buildSettingNumJobs = resolveNumJobsSetting projectConfigUseSemaphore projectConfigNumJobs
       buildSettingKeepGoing = fromFlag projectConfigKeepGoing
+      buildSettingSkipUnchangedDependents = fromFlag projectConfigSkipUnchangedDependents
       buildSettingOfflineMode = fromFlag projectConfigOfflineMode
       buildSettingKeepTempFiles = fromFlag projectConfigKeepTempFiles
       buildSettingRemoteRepos = fromNubList projectConfigRemoteRepos
@@ -488,6 +489,7 @@ resolveBuildTimeSettings
           , projectConfigBuildReports = toFlag NoReports
           , projectConfigReportPlanningFailure = toFlag False
           , projectConfigKeepGoing = toFlag False
+          , projectConfigSkipUnchangedDependents = toFlag False
           , projectConfigOfflineMode = toFlag False
           , projectConfigKeepTempFiles = toFlag False
           , projectConfigIgnoreExpiry = toFlag False

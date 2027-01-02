@@ -114,6 +114,9 @@ data BuildReason
   = -- | The dependencies of this package have been (re)built so the build
     -- phase needs to be rerun.
     BuildReasonDepsRebuilt
+  | -- | Only a dependency is about to be (re)built. The build phase is skipped
+    -- if the dependencies then expose the same as before.
+    BuildReasonDepsMayChange
   | -- | Changes in files within the package (or first run or corrupt cache)
     BuildReasonFilesChanged (MonitorChangedReason ())
   | -- | An important special case is that no files have changed but the

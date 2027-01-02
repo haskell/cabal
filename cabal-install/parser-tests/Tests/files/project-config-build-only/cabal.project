@@ -6,6 +6,7 @@ report-planning-failure: True
 symlink-bindir: some-bindir
 jobs: 4
 semaphore: True
+skip-unchanged-dependents: True
 keep-going: True
 offline: True
 haddock-keep-temp-files:  True

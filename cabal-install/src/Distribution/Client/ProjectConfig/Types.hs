@@ -261,6 +261,7 @@ data ProjectConfigBuildOnly = ProjectConfigBuildOnly
   , projectConfigNumJobs :: Flag (Maybe Int)
   -- ^ Use 'Just n' for number of jobs, 'Nothing' for number of jobs equal to the number of CPUs and 'NoFlag' if flag is not given.
   , projectConfigUseSemaphore :: Flag Bool
+  , projectConfigSkipUnchangedDependents :: Flag Bool
   , projectConfigKeepGoing :: Flag Bool
   , projectConfigOfflineMode :: Flag Bool
   , projectConfigKeepTempFiles :: Flag Bool
@@ -591,6 +592,7 @@ data BuildTimeSettings = BuildTimeSettings
   , buildSettingSymlinkBinDir :: [FilePath]
   , buildSettingNumJobs :: ParStratInstall
   , buildSettingKeepGoing :: Bool
+  , buildSettingSkipUnchangedDependents :: Bool
   , buildSettingOfflineMode :: Bool
   , buildSettingKeepTempFiles :: Bool
   , buildSettingRemoteRepos :: [RemoteRepo]
@@ -624,6 +626,7 @@ instance NFData BuildTimeSettings where
       , buildSettingSymlinkBinDir
       , buildSettingNumJobs
       , buildSettingKeepGoing
+      , buildSettingSkipUnchangedDependents
       , buildSettingOfflineMode
       , buildSettingKeepTempFiles
       , buildSettingRemoteRepos
@@ -649,6 +652,7 @@ instance NFData BuildTimeSettings where
         , rnf buildSettingSymlinkBinDir
         , rnf buildSettingNumJobs
         , rnf buildSettingKeepGoing
+        , rnf buildSettingSkipUnchangedDependents
         , rnf buildSettingOfflineMode
         , rnf buildSettingKeepTempFiles
         , rnf buildSettingRemoteRepos

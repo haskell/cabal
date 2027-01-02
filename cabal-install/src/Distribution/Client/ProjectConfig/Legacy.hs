@@ -898,6 +898,7 @@ convertLegacyBuildOnlyFlags
         , installSymlinkBinDir = projectConfigSymlinkBinDir
         , installNumJobs = projectConfigNumJobs
         , installUseSemaphore = projectConfigUseSemaphore
+        , installSkipUnchangedDependents = projectConfigSkipUnchangedDependents
         , installKeepGoing = projectConfigKeepGoing
         , installOfflineMode = projectConfigOfflineMode
         , installBuildTimings = projectConfigBuildTimings
@@ -1033,6 +1034,7 @@ convertToLegacySharedConfig
           , installPerComponent = projectConfigPerComponent
           , installNumJobs = projectConfigNumJobs
           , installUseSemaphore = projectConfigUseSemaphore
+          , installSkipUnchangedDependents = projectConfigSkipUnchangedDependents
           , installKeepGoing = projectConfigKeepGoing
           , installRunTests = mempty
           , installOfflineMode = projectConfigOfflineMode
@@ -1473,6 +1475,7 @@ legacySharedConfigFieldDescrs constraintSrc =
           , "report-planning-failure"
           , "jobs"
           , "semaphore"
+          , "skip-unchanged-dependents"
           , "keep-going"
           , "offline"
           , "per-component"

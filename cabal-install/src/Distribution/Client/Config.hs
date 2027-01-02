@@ -445,6 +445,7 @@ instance Semigroup SavedConfig where
           , installPerComponent = combine installPerComponent
           , installNumJobs = combine installNumJobs
           , installUseSemaphore = combine installUseSemaphore
+          , installSkipUnchangedDependents = combine installSkipUnchangedDependents
           , installKeepGoing = combine installKeepGoing
           , installRunTests = combine installRunTests
           , installOfflineMode = combine installOfflineMode

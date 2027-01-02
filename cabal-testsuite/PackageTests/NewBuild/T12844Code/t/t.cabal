@@ -1,0 +1,9 @@
+cabal-version: 2.2
+name:          t
+version:       1.0
+build-type:    Simple
+
+library
+  default-language: Haskell2010
+  exposed-modules:  T
+  build-depends:    base, p, template-haskell

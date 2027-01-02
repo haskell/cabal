@@ -2269,6 +2269,7 @@ executePlan
       rebuildTargetsDryRun
         distDirLayout
         elaboratedShared
+        (buildSettingSkipUnchangedDependents buildSettings)
         elaboratedPlan'
 
     let elaboratedPlan'' =

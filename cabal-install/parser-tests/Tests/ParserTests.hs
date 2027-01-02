@@ -173,6 +173,7 @@ testProjectConfigBuildOnly = do
     projectConfigSymlinkBinDir = toFlag "some-bindir"
     projectConfigNumJobs = toFlag $ Just 4
     projectConfigUseSemaphore = toFlag True
+    projectConfigSkipUnchangedDependents = toFlag True
     projectConfigKeepGoing = toFlag True
     projectConfigOfflineMode = toFlag True
     projectConfigKeepTempFiles = toFlag True

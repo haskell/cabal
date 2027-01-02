@@ -401,6 +401,7 @@ runProjectPreBuildPhase
     , localPackages
     , localConfigPackages
     , installedPackages
+    , buildSettings
     }
   selectPlanSubset = do
     -- Take the project configuration and make a plan for how to build
@@ -431,6 +432,7 @@ runProjectPreBuildPhase
       rebuildTargetsDryRun
         distDirLayout
         elaboratedShared
+        (buildSettingSkipUnchangedDependents buildSettings)
         elaboratedPlan'
 
     -- Improve the plan by marking up-to-date packages as installed.
@@ -1234,6 +1236,7 @@ printPlan
           BuildStatusConfigure mreason -> showMonitorChangedReason mreason
           BuildStatusBuild _ buildreason -> case buildreason of
             BuildReasonDepsRebuilt -> "dependency rebuilt"
+            BuildReasonDepsMayChange -> "dependency rebuilt"
             BuildReasonFilesChanged
               mreason -> showMonitorChangedReason mreason
             BuildReasonExtraTargets _ -> "additional components to build"

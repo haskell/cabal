@@ -80,6 +80,17 @@ newPackageFileMonitor
           newFileMonitor (distPackageCacheFile dparams "registration")
       }
 
+-- | What the record of the last build of a unit says about its dependencies.
+-- A record is kept with @skip-unchanged-dependents@ only.
+data DepsSinceBuild
+  = -- | No record is kept, and none is left from when one was.
+    DepsNotRecorded
+  | -- | The record is missing where one is kept, or left where none is.
+    DepsRecordUnusable
+  | DepsSame
+  | DepsDiffer
+  deriving (Eq)
+
 -- | Helper function for 'checkPackageFileMonitorChanged',
 -- 'updatePackageConfigFileMonitor' and 'updatePackageBuildFileMonitor'.
 --
@@ -135,12 +146,14 @@ checkPackageFileMonitorChanged
   -> ElaboratedConfiguredPackage
   -> FilePath
   -> [BuildStatus]
+  -> DepsSinceBuild
   -> IO (Either BuildStatusRebuild BuildResult)
 checkPackageFileMonitorChanged
   PackageFileMonitor{..}
   pkg
   srcdir
-  depsBuildStatus = do
+  depsBuildStatus
+  depsSinceBuild = do
     -- TODO: [nice to have] some debug-level message about file
     -- changes, like rerunIfChanged
     configChanged <-
@@ -158,7 +171,16 @@ checkPackageFileMonitorChanged
         | any buildStatusRequiresBuild depsBuildStatus -> do
             regChanged <- checkFileMonitorChanged pkgFileMonitorReg srcdir ()
             let mreg = changedToMaybe regChanged
-            return (Left (BuildStatusBuild mreg BuildReasonDepsRebuilt))
+            case regChanged of
+              MonitorUnchanged{}
+                | depsSinceBuild `elem` [DepsSame, DepsDiffer]
+                , not (pkgHasEphemeralBuildTargets pkg) -> do
+                    buildChanged <-
+                      checkFileMonitorChanged pkgFileMonitorBuild srcdir buildComponents
+                    return . Left . BuildStatusBuild mreg $ case buildChanged of
+                      MonitorUnchanged{} -> BuildReasonDepsMayChange
+                      MonitorChanged{} -> BuildReasonDepsRebuilt
+              _ -> return (Left (BuildStatusBuild mreg BuildReasonDepsRebuilt))
         | otherwise -> do
             buildChanged <-
               checkFileMonitorChanged
@@ -190,6 +212,10 @@ checkPackageFileMonitorChanged
               (MonitorUnchanged _ _, MonitorUnchanged _ _)
                 | pkgHasEphemeralBuildTargets pkg ->
                     return (Left (BuildStatusBuild mreg buildReason))
+                | depsSinceBuild == DepsDiffer ->
+                    return (Left (BuildStatusBuild mreg BuildReasonDepsRebuilt))
+                | depsSinceBuild == DepsRecordUnusable ->
+                    return (Left (BuildStatusBuild mreg (BuildReasonFilesChanged MonitorFirstRun)))
                 where
                   buildReason = BuildReasonEphemeralTargets
               (MonitorUnchanged buildResult _, MonitorUnchanged _ _) ->
