@@ -503,8 +503,6 @@ installAction flags@NixStyleFlags{extraFlags, configFlags, installFlags, project
               packageDbs
               [unitId | GhcEnvFilePackageId unitId <- entriesForLibraryComponents (targetsMap buildCtx)]
               (flagToMaybe (cinstEnvironmentPath clientInstallFlags))
-          -- This should probably be GHC rather than a catch-all, as
-          -- installLibraries writes GHC environment files.
           _ ->
             installLibraries
               verbosity

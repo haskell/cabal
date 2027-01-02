@@ -109,9 +109,10 @@ packages of these directories have no registration file: they are described by
 what 'mhs -L<pkgfile>' reports about them, with <name>-<version> as their unit
 id. A directory given as SpecificPackageDB may hold such packages too.
 
-The base of mhs is versioned like mhs itself (base-0.17.1.0, say), and it
-bundles the modules of packages that are separate on Hackage: bytestring,
-text, deepseq, stm, directory, process, hashable and integer-logarithms.
+The base of mhs is versioned like mhs itself (base-0.18.8.0, say), and it
+bundles the modules of packages that are separate on Hackage: array,
+bytestring, text, deepseq, stm, directory, process, hashable and
+integer-logarithms.
 Packages from Hackage depend on base-4.x and on those packages by name. The
 installer of mhs says so in registration files next to the packages it
 installs: base at a GHC-era version, with the modules it does not
@@ -325,8 +326,8 @@ readRegistrationFile verbosity file = do
 -- @mhs -L<pkgfile>@ reports about it:
 --
 -- > name: base
--- > version: 0.16.9.0
--- > compiler: mhs-0.16.9.0
+-- > version: 0.18.8.0
+-- > compiler: mhs-0.18.8.0
 -- > depends:
 -- > linker opts: -lm
 -- > exposed-modules:
@@ -574,7 +575,6 @@ runMhs verbosity pkg_descr lbi bi clbi generatedDir args = do
           -- those that hsc2hs generated, for the C that mhs generates for
           -- their foreign imports. See 'layOutCSources'.
           ++ ["-I" ++ dropExtension pkgFile </> "cbits" | pkgFile <- pkgFiles]
-          ++ map Text.unpack (hcOptions MHS bi)
           ++ concat [["-optl", opt] | opt <- linkerOptions]
       linkerOptions =
         ["-L" ++ dir | dir <- libDirs]
@@ -728,8 +728,6 @@ installInPackageDirectory
 installInPackageDirectory verbosity comp progdb packageDbs unitIds mbDir = do
   index <- getInstalledPackages verbosity comp Nothing (coercePackageDBStack packageDbs) progdb
   dir <- maybe (userPackageDbDir comp) makeAbsolute mbDir
-  -- mhs lists the directories of its search path as it reaches them, such as
-  -- /path/to/bin/../mhs-0.16.9.0, so directories are compared canonicalized.
   searched <- traverse canonicalizePath . toList =<< globalPackageDbDirs verbosity progdb
   canonicalDir <- canonicalizePath dir
   closure <- closureIn verbosity index unitIds

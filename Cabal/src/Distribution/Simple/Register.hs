@@ -252,15 +252,12 @@ registerAll verbHandles pkg lbi regFlags ipis =
               (IPI.showInstalledPackageInfo installedPkgInfo)
 
     writeRegisterScript =
-      case compilerFlavor (compiler lbi) of
-        MHS -> notice verbosity "Registration scripts not needed for mhs"
-        _ ->
-          withHcPkg
-            verbosity
-            "Registration scripts are not implemented for this compiler"
-            (compiler lbi)
-            (withPrograms lbi)
-            (writeHcPkgRegisterScript verbosity mbWorkDir ipis packageDbs)
+      withHcPkg
+        verbosity
+        "Registration scripts are not implemented for this compiler"
+        (compiler lbi)
+        (withPrograms lbi)
+        (writeHcPkgRegisterScript verbosity mbWorkDir ipis packageDbs)
 
 generateRegistrationInfo
   :: Verbosity
