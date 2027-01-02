@@ -725,14 +725,15 @@ getCppOptions bi lbi =
 platformDefines :: LocalBuildInfo -> [String]
 platformDefines lbi =
   case compilerFlavor comp of
-    GHC ->
-      ["-D__GLASGOW_HASKELL__=" ++ versionInt version]
-        ++ ["-D" ++ os ++ "_BUILD_OS=1"]
+    GHC -> ("-D__GLASGOW_HASKELL__=" ++ versionInt version) : osAndArchDefines
+    MHS -> "-D__MHS__" : osAndArchDefines
+    _ -> []
+  where
+    osAndArchDefines =
+      ["-D" ++ os ++ "_BUILD_OS=1"]
         ++ ["-D" ++ arch ++ "_BUILD_ARCH=1"]
         ++ map (\os' -> "-D" ++ os' ++ "_HOST_OS=1") osStr
         ++ map (\arch' -> "-D" ++ arch' ++ "_HOST_ARCH=1") archStr
-    _ -> []
-  where
     comp = compiler lbi
     Platform hostArch hostOS = hostPlatform lbi
     version = compilerVersion comp
