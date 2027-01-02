@@ -1224,6 +1224,17 @@ feature was added.
     that MicroHs cannot compile have to be taken from their forks, see
     :ref:`building with a fork of a package<source-repository-package-forks>`.
 
+    Some of what works with GHC does not with ``mhs``:
+
+    - Packages with ``build-type: Custom`` or ``Hooks`` cannot be built.
+    - A ``.cabal`` file has no field for the options of ``mhs``. Give them
+      with ``--mhs-options`` or in a ``program-options`` section.
+    - The C sources of a library are compiled when a program that uses the
+      library is linked. They find the headers beside them and the
+      ``install-includes`` of the library, but no other header from its
+      ``include-dirs``, and the ``cc-options`` of the library are not applied
+      to them.
+
 .. cfg-field:: tests: boolean
                --enable-tests
                --disable-tests

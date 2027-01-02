@@ -1078,6 +1078,10 @@ into the directory given with ``--package-env``. ``cabal`` then says whether
 ``mhs`` searches the directory, or has to be given it with ``-a``, as in
 ``mhs -a/path/to/dir Main.hs``.
 
+``cabal`` knows the packages of these directories by name and version only.
+When a library is installed again with the same version, the packages that
+were built with it before are not built again.
+
 cabal haddock
 ^^^^^^^^^^^^^
 
