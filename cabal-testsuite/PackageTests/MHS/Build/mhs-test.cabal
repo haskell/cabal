@@ -20,6 +20,6 @@ library punctuation
 
 executable mhs-test
     main-is:          Main.hs
-    build-depends:    base ^>=4.19, mhs-test
+    build-depends:    base >=4.19 && <5, mhs-test
     hs-source-dirs:   app
     default-language: Haskell2010

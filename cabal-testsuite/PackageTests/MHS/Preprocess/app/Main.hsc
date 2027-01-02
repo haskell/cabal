@@ -1,6 +1,6 @@
 module Main (main) where
 
-import Sizes (incr, intSize)
+import Sizes (compiler, incr, intSize)
 
 #include <limits.h>
 
@@ -13,3 +13,4 @@ main = do
   putStrLn ("sizeof int = " ++ show intSize)
   putStrLn ("char bits = " ++ show charBits)
   putStrLn ("incr 41 = " ++ show (incr 41))
+  putStrLn ("compiler = " ++ compiler)

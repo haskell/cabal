@@ -5,9 +5,9 @@ import Test.Cabal.Prelude
 -- executable come from .hsc files, which hsc2hs turns into Haskell in the
 -- build directories, where mhs has to find them. The library module defines a
 -- C function with #def, which hsc2hs writes beside it with a header, and
--- imports it through that header.
+-- imports it through that header. hsc2hs is told that the compiler is mhs.
 main = cabalTest $ do
-    skipUnless "no mhs" =<< isAvailableProgram mhsProgram
+    skipUnlessMhs
     skipUnless "no hsc2hs" =<< isAvailableProgram hsc2hsProgram
     recordMode DoNotRecord $ do
         cabal "v2-build" ["all"]
@@ -15,3 +15,4 @@ main = cabalTest $ do
         assertOutputContains "sizeof int = 4" out
         assertOutputContains "char bits = 8" out
         assertOutputContains "incr 41 = 42" out
+        assertOutputContains "compiler = mhs" out

@@ -5,7 +5,7 @@ import System.Directory (createDirectory)
 -- A registration names the directory of its package file from ${pkgroot}, the
 -- parent of the package database, as that of the base of mhs does.
 main = cabalTest $ do
-    skipUnless "no mhs" =<< isAvailableProgram mhsProgram
+    skipUnlessMhs
     env <- getTestEnv
     let lib = testCurrentDir env </> "lib"
     recordMode DoNotRecord $ do

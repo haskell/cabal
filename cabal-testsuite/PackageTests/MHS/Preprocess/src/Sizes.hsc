@@ -1,4 +1,4 @@
-module Sizes (intSize, incr) where
+module Sizes (intSize, incr, compiler) where
 
 import Foreign.C.Types (CInt (..))
 
@@ -12,3 +12,11 @@ intSize = #size int
 #def int sizes_incr(int x) { return x + 1; }
 
 foreign import ccall "Sizes_hsc.h sizes_incr" incr :: CInt -> CInt
+
+-- | The compiler that hsc2hs was told about.
+compiler :: String
+#ifdef __MHS__
+compiler = "mhs"
+#else
+compiler = "unknown"
+#endif

@@ -1,0 +1,9 @@
+cabal-version:      3.0
+name:               mhs-unreadable
+version:            1.0
+build-type:         Simple
+
+executable mhs-unreadable
+    main-is:          Main.hs
+    build-depends:    base
+    default-language: Haskell2010

@@ -6,7 +6,7 @@ import System.Directory (listDirectory)
 -- C source and its header, goes where MicroCabal installs packages, from where
 -- mhs compiles a program that uses it, without cabal.
 main = cabalTest $ do
-    skipUnless "no mhs" =<< isAvailableProgram mhsProgram
+    skipUnlessMhs
     env <- getTestEnv
     -- Where MicroCabal installs: $CABALDIR, set here to a directory of the
     -- test, as the home directory that the test sets is not honoured on Windows.

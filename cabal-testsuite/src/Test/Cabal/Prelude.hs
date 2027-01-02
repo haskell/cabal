@@ -1319,6 +1319,14 @@ isGhcVersion range = do
 skipUnlessGhcVersion :: String -> TestM ()
 skipUnlessGhcVersion range = skipUnless ("needs ghc " ++ range) =<< isGhcVersion range
 
+-- | Skip a test unless there is a MicroHs that Cabal builds with.
+skipUnlessMhs :: TestM ()
+skipUnlessMhs = do
+  env <- getTestEnv
+  progdb <- liftIO $ configureProgram (testVerbosity env) mhsProgram (testProgramDb env)
+  skipUnless "no mhs 0.18.8.0 or later" $
+    maybe False (>= mkVersion [0, 18, 8, 0]) (programVersion =<< lookupProgram mhsProgram progdb)
+
 skipIfGhcVersion :: String -> TestM ()
 skipIfGhcVersion range = skipIf ("incompatible with ghc " ++ range) =<< isGhcVersion range
 

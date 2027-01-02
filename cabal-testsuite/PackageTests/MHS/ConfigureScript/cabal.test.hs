@@ -4,5 +4,5 @@ import Test.Cabal.Prelude
 main = do
     skipIfWindows "relies on a POSIX shell script"
     cabalTest $ do
-        skipUnless "no mhs" =<< isAvailableProgram mhsProgram
+        skipUnlessMhs
         recordMode DoNotRecord $ cabal "v2-build" ["all"]

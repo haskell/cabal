@@ -6,7 +6,7 @@ import Test.Cabal.Prelude
 -- comes from a repository and is installed in the store; mhs-csources is
 -- built in place.
 main = cabalTest $ do
-    skipUnless "no mhs" =<< isAvailableProgram mhsProgram
+    skipUnlessMhs
     recordMode DoNotRecord $ withRepo "repo" $ do
         cabal "v2-build" ["all"]
         out <- cabal' "v2-run" ["mhs-csources"]
